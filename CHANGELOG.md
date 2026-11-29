@@ -7,6 +7,11 @@ Writing an entry: a `- ` line per change people will notice, in plain words, und
 between backticks. Each change is translated like the texts of the program: `cargo run -p rustinput-i18n --example
 update-po` puts it in `po/` (context `changelog`), and the window shows it in the language of the windows.
 
+## 0.60.0
+
+- Windows: with `login_screen = false` in the configuration, RustInput runs for an administrator without administrator rights, like the other programs of the user, so windows of programs run as administrator are out of its reach then (by default, working at the lock screen, they are not).
+- Windows: the installer always installs into Program Files, and the folder of RustInput can only be changed by the administrators (the service runs what is in it).
+
 ## 0.59.0
 
 - Someone on the network without authorization can no longer keep your computers from connecting by starting connections and never finishing them, nor fill the memory of RustInput or the list of computers found on the network.
