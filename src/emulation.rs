@@ -304,6 +304,10 @@ impl ListenTask {
                         self.event_tx.send(EmulationEvent::Connected { addr, fingerprint }).expect("channel closed");
                     }
                     Some(ListenEvent::Rejected { fingerprint }) => {
+                        // one entry per stranger certificate: the old ones go (0.59.0)
+                        if rejected_connections.len() >= 256 {
+                            rejected_connections.retain(|_, at: &mut Instant| at.elapsed() < Duration::from_secs(2));
+                        }
                         if rejected_connections.insert(fingerprint.clone(), Instant::now())
                             .is_none_or(|i| i.elapsed() >= Duration::from_secs(2)) {
                                 self.event_tx.send(EmulationEvent::ConnectionAttempt { fingerprint }).expect("channel closed");

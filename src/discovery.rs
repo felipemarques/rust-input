@@ -42,6 +42,10 @@ const QUERY_EVERY: Duration = Duration::from_secs(5);
 const FORGET_AFTER: Duration = Duration::from_secs(3 * ANNOUNCE_EVERY.as_secs());
 /// largest message taken
 const MAX_MESSAGE: usize = 1024;
+/// Computers kept in the list, at most (0.59.0): anyone may send datagrams
+/// with a new fingerprint each, and each one was kept for three minutes and
+/// sorted and sent to the window with all the others.
+const MAX_SEEN: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -244,6 +248,10 @@ impl Discovery {
             Kind::Announce | Kind::Answer => {}
         }
         let fingerprint = message.fingerprint.clone();
+        if !self.seen.contains_key(&fingerprint) && self.seen.len() >= MAX_SEEN {
+            log::debug!("discovery: {from} not listed, {MAX_SEEN} computers are");
+            return;
+        }
         self.seen.insert(
             fingerprint,
             Seen {

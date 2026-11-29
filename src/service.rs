@@ -53,6 +53,9 @@ pub enum ServiceError {
     Certificate(#[from] crypto::Error),
 }
 
+/// introductions of other computers waiting for the user, at most
+const MAX_INTRODUCTIONS: usize = 8;
+
 /// the answer of a computer to a stream handed out: its handle, its
 /// fingerprint, the stream, whether it sends
 type SoundAnswer = (
@@ -1822,6 +1825,11 @@ impl Service {
             || self.declined_introductions.contains(&fingerprint)
             || self.introductions.contains_key(&fingerprint);
         if known || fingerprint.is_empty() {
+            return;
+        }
+        // each one waits for the user in a window of its own (0.59.0)
+        if self.introductions.len() >= MAX_INTRODUCTIONS {
+            log::info!("an introduction from {from} is dropped: {MAX_INTRODUCTIONS} wait already");
             return;
         }
         let by = self

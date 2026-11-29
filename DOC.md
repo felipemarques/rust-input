@@ -1446,6 +1446,39 @@ defaults, which offer it, so they still connect either way. `listen::tests::only
 does real handshakes on 127.0.0.1: RustInput with RustInput, with the defaults both ways, and a
 peer offering only CBC refused both ways (while the defaults take it, so the refusal is ours).
 
+### Limits on the network (0.59.0)
+
+What a stranger on the network, with no certificate authorized, could do to
+the daemon, from the security audit:
+
+- **Keep everyone out of DTLS.** `webrtc_dtls::listener` made one handshake
+  at a time (each held for up to 2 s by the workaround in `listen.rs`), so a
+  ClientHello every 2 s, never answered, kept the devices out; and the UDP
+  demultiplexer under it never forgot an address that sent one, each with a
+  buffer without limit. `dtls_listen::DtlsListener` takes its place: each
+  handshake in a task of its own for at most 5 s; handshakes under way
+  limited from one address (4) and in all (64), a new one dropping the
+  oldest under way rather than being refused (the source of a datagram can
+  be forged: refusing would let someone fill the place of a device); at most
+  256 connections through; 256 datagrams waiting each; a connection
+  forgotten as it closes or after 30 s without a datagram.
+  `a_stranger_that_never_finishes_keeps_nobody_out` connects while twenty
+  handshakes hang from the same address.
+- **One connection per device.** A new DTLS connection with a certificate
+  closes the older one of the same certificate: it is dead, or a way to hold
+  one clipboard transfer (64 MiB) per connection.
+- **Fill the list of discovery.** At most 64 computers are listed
+  (`MAX_SEEN`): a datagram with a new fingerprint each was kept 3 minutes,
+  and sorted and sent to the window with all the others, on the thread that
+  also carries the input.
+- **Hold the arrangement channel.** A stranger's question is read only up
+  to 64 KiB and for 2 s before the refusal (1 MiB and 10 s before); it is
+  read rather than left, as closing with it unread resets the connection
+  and the asker would not see why.
+- **Grow maps.** The strangers whose certificate was refused are kept for
+  the window at most 256 at once, and at most 8 introductions wait for the
+  user.
+
 ## The Windows installer
 
 `rustinput-windows-x86_64-setup.exe`, built with Inno Setup 6 from
