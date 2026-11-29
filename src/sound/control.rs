@@ -4,7 +4,7 @@
 //! asking over the network; this decides.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     net::{IpAddr, SocketAddr},
     time::{Duration, Instant},
 };
@@ -13,16 +13,21 @@ use rustinput_ipc::{ClientHandle, SoundSource, SoundState};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use super::{
-    Listener, OFFER_LIFETIME, OFFER_PERIOD, Sender, from_hex, new_stream, to_hex, wire::StreamId,
+    KEPT_STREAMS, Listener, OFFER_LIFETIME, OFFER_PERIOD, Sender, from_hex, new_stream, to_hex,
+    wire::StreamId,
 };
 
 /// after sending failed by itself, offers are refused this long
 const REFUSE_AFTER_FAILURE: Duration = Duration::from_secs(60);
+/// the streams this computer sent under, with the number it got to
+const KEPT_NUMBERS: usize = 32;
 
-/// the stream handed out to one computer of the list
+/// the streams handed out to one computer of the list
 struct Offer {
-    stream: StreamId,
-    key: [u8; 32],
+    /// the newest last: a new one at every offer (0.56.0), so that a
+    /// sending computer that starts again never uses a key it used, which
+    /// would repeat its nonces
+    streams: Vec<(StreamId, [u8; 32])>,
     name: String,
     fingerprint: Option<String>,
     answer: Option<Result<(), String>>,
@@ -43,6 +48,7 @@ pub(crate) struct OfferRequest {
     pub(crate) handle: ClientHandle,
     pub(crate) fingerprint: Option<String>,
     pub(crate) port: u16,
+    pub(crate) id: StreamId,
     pub(crate) stream: String,
     pub(crate) key: String,
 }
@@ -56,6 +62,10 @@ pub(crate) struct SoundControl {
     offers: HashMap<ClientHandle, Offer>,
     next_offers: Instant,
     sending: Option<Sending>,
+    /// the streams sent under and the number reached: a listening computer
+    /// older than 0.56.0 hands out the same stream again, and numbering from
+    /// 0 again under its key would repeat nonces
+    numbers: VecDeque<(StreamId, u32)>,
     error: Option<String>,
     refuse: Option<(Instant, String)>,
     failures_tx: UnboundedSender<String>,
@@ -75,6 +85,7 @@ impl SoundControl {
             offers: HashMap::new(),
             next_offers: Instant::now(),
             sending: None,
+            numbers: VecDeque::new(),
             error: None,
             refuse: None,
             failures_tx,
@@ -98,7 +109,7 @@ impl SoundControl {
         }
         if on && self.listener.is_none() {
             // a computer that listens does not send its own sound
-            self.sending = None;
+            self.stop_sending();
             let failures = self.failures_tx.clone();
             match Listener::start(self.port, move |e| {
                 let _ = failures.send(e);
@@ -130,10 +141,32 @@ impl SoundControl {
         Vec::new()
     }
 
+    /// stops sending, keeping the number reached; whether it was sending
+    fn stop_sending(&mut self) -> bool {
+        let Some(sending) = self.sending.take() else {
+            return false;
+        };
+        let (stream, next) = sending.sender.finish();
+        self.numbers.retain(|(s, _)| *s != stream);
+        self.numbers.push_back((stream, next));
+        if self.numbers.len() > KEPT_NUMBERS {
+            self.numbers.pop_front();
+        }
+        true
+    }
+
+    /// the first number to send under `stream`
+    fn first_number(&self, stream: &StreamId) -> u32 {
+        self.numbers
+            .iter()
+            .find(|(s, _)| s == stream)
+            .map_or(0, |(_, next)| *next)
+    }
+
     pub(crate) fn set_send(&mut self, on: bool) {
         self.send = on;
         if !on {
-            self.sending = None;
+            self.stop_sending();
         }
     }
 
@@ -141,7 +174,7 @@ impl SoundControl {
         if self.keep_speakers != on {
             self.keep_speakers = on;
             // started again with or without the speakers at the next offer
-            self.sending = None;
+            self.stop_sending();
         }
     }
 
@@ -168,24 +201,30 @@ impl SoundControl {
             .copied()
             .collect();
         for handle in gone {
-            if let Some(offer) = self.offers.remove(&handle) {
-                listener.remove(&offer.stream);
+            if self.offers.remove(&handle).is_some() {
+                listener.remove(handle);
             }
         }
         let port = listener.port();
         clients
             .iter()
             .map(|(handle, name, fingerprint)| {
-                let offer = self.offers.entry(*handle).or_insert_with(|| {
-                    let (stream, key) = new_stream();
-                    Offer {
-                        stream,
-                        key,
-                        name: name.clone(),
-                        fingerprint: None,
-                        answer: None,
-                    }
+                let offer = self.offers.entry(*handle).or_insert_with(|| Offer {
+                    streams: Vec::new(),
+                    name: name.clone(),
+                    fingerprint: None,
+                    answer: None,
                 });
+                let (stream, key) = new_stream();
+                offer.streams.push((stream, key));
+                if offer.streams.len() > KEPT_STREAMS {
+                    offer.streams.remove(0);
+                }
+                // a computer sending already moves to it as soon as it is
+                // told: ready for it before the answer
+                if listener.receives(*handle) {
+                    listener.add(*handle, stream, &key, 100, false);
+                }
                 offer.name = name.clone();
                 if offer.fingerprint.is_none() {
                     offer.fingerprint = fingerprint.clone();
@@ -194,19 +233,21 @@ impl SoundControl {
                     handle: *handle,
                     fingerprint: offer.fingerprint.clone(),
                     port,
-                    stream: to_hex(&offer.stream),
-                    key: to_hex(&offer.key),
+                    id: stream,
+                    stream: to_hex(&stream),
+                    key: to_hex(&key),
                 }
             })
             .collect()
     }
 
-    /// The answer of a computer to its stream. Once it is known whose
-    /// certificate it has, its sound is received at `volume`.
+    /// The answer of a computer to its stream `stream`. Once it is known
+    /// whose certificate it has, its sound is received at `volume`.
     pub(crate) fn answered(
         &mut self,
         handle: ClientHandle,
         fingerprint: Option<String>,
+        stream: StreamId,
         answer: Result<(), String>,
         volume: (u8, bool),
     ) {
@@ -216,9 +257,10 @@ impl SoundControl {
         if fingerprint.is_some() {
             offer.fingerprint = fingerprint;
         }
-        if let Some(listener) = &self.listener {
-            if answer.is_ok() {
-                listener.add(offer.stream, &offer.key, volume.0, volume.1);
+        if let (Some(listener), Ok(())) = (&self.listener, &answer) {
+            // a stream handed out not long ago
+            if let Some((_, key)) = offer.streams.iter().find(|(s, _)| *s == stream) {
+                listener.add(handle, stream, key, volume.0, volume.1);
             }
         }
         offer.answer = Some(answer);
@@ -230,8 +272,8 @@ impl SoundControl {
     }
 
     pub(crate) fn set_volume(&self, handle: ClientHandle, volume: u8, muted: bool) {
-        if let (Some(listener), Some(offer)) = (&self.listener, self.offers.get(&handle)) {
-            listener.set_volume(&offer.stream, volume, muted);
+        if let (Some(listener), true) = (&self.listener, self.offers.contains_key(&handle)) {
+            listener.set_volume(handle, volume, muted);
         }
     }
 
@@ -277,9 +319,12 @@ impl SoundControl {
                 return Ok(());
             }
         }
+        // to another listening computer, whose time ran out
+        self.stop_sending();
         let failures = self.failures_tx.clone();
+        let first = self.first_number(&stream);
         self.sending = Some(Sending {
-            sender: Sender::start(to, stream, &key, self.keep_speakers, move |e| {
+            sender: Sender::start(to, stream, &key, first, self.keep_speakers, move |e| {
                 let _ = failures.send(e);
             }),
             listener: from.to_owned(),
@@ -300,13 +345,13 @@ impl SoundControl {
     /// the computer with the certificate `from` no longer listens
     pub(crate) fn stopped(&mut self, from: &str) {
         if self.sending.as_ref().is_some_and(|s| s.listener == from) {
-            self.sending = None;
+            self.stop_sending();
         }
     }
 
     /// recording or playing stopped by itself
     pub(crate) fn failed(&mut self, why: String) {
-        if self.sending.take().is_some() {
+        if self.stop_sending() {
             self.refuse = Some((Instant::now() + REFUSE_AFTER_FAILURE, why.clone()));
         }
         self.error = Some(why);
@@ -321,7 +366,7 @@ impl SoundControl {
             .is_some_and(|s| Instant::now() >= s.until)
         {
             log::info!("sound: the listening computer went quiet");
-            self.sending = None;
+            self.stop_sending();
             return true;
         }
         false
@@ -340,10 +385,7 @@ impl SoundControl {
                     volume,
                     muted,
                     answer: offer.answer.clone(),
-                    heard: self
-                        .listener
-                        .as_ref()
-                        .is_some_and(|l| l.heard(&offer.stream)),
+                    heard: self.listener.as_ref().is_some_and(|l| l.heard(*handle)),
                 }
             })
             .collect();
@@ -357,5 +399,43 @@ impl SoundControl {
             sending_to: self.sending.as_ref().map(|s| s.name.clone()),
             error: self.error.clone(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_offer_hands_out_a_new_key() {
+        // listening only: nothing is recorded, and with nothing received
+        // nothing plays on the computer running the test
+        let mut control = SoundControl::new(true, false, false, 0);
+        if control.listener.is_none() {
+            return;
+        }
+        let clients = vec![(7, "k11".to_owned(), Some("aa".to_owned()))];
+        let first = control.offers_due(&clients);
+        control.next_offers = Instant::now();
+        let second = control.offers_due(&clients);
+        assert_eq!((first.len(), second.len()), (1, 1));
+        assert_ne!(first[0].key, second[0].key);
+        assert_ne!(first[0].stream, second[0].stream);
+        let listener = control.listener.as_ref().expect("listening");
+        assert!(!listener.receives(7));
+        // the answer to the first offer: its stream is received
+        control.answered(7, None, first[0].id, Ok(()), (100, false));
+        assert!(control.listener.as_ref().expect("listening").receives(7));
+        // a stream never handed out is not
+        control.offers.clear();
+        control.answered(7, None, [9; 8], Ok(()), (100, false));
+    }
+
+    #[test]
+    fn sending_again_under_a_key_goes_on_with_its_numbers() {
+        let mut control = SoundControl::new(false, false, false, 0);
+        control.numbers.push_back(([1; 8], 500));
+        assert_eq!(control.first_number(&[1; 8]), 500);
+        assert_eq!(control.first_number(&[2; 8]), 0);
     }
 }
