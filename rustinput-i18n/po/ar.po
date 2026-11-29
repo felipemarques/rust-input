@@ -591,7 +591,7 @@ msgstr "صدر RustInput {version}"
 msgid "This computer has {current}"
 msgstr "الإصدار على هذا الكمبيوتر: {current}"
 
-#: rustinput-gtk/src/transfers.rs:38
+#: rustinput-gtk/src/transfers.rs:39
 msgid "{count} file"
 msgid_plural "{count} files"
 msgstr[0] "{count} ملف"
@@ -601,99 +601,99 @@ msgstr[3] "{count} ملفات"
 msgstr[4] "{count} ملفًا"
 msgstr[5] "{count} ملف"
 
-#: rustinput-gtk/src/transfers.rs:44
+#: rustinput-gtk/src/transfers.rs:45
 msgid "{s} s"
 msgstr "{s} ث"
 
-#: rustinput-gtk/src/transfers.rs:45
+#: rustinput-gtk/src/transfers.rs:46
 msgid "{m} min {s} s"
 msgstr "{m} د {s} ث"
 
-#: rustinput-gtk/src/transfers.rs:46
+#: rustinput-gtk/src/transfers.rs:47
 msgid "{h} h {m} min"
 msgstr "{h} س {m} د"
 
-#: rustinput-gtk/src/transfers.rs:59
+#: rustinput-gtk/src/transfers.rs:60
 msgid "Preparing files for {name}"
 msgstr "جارٍ تجهيز الملفات لإرسالها إلى {name}"
 
-#: rustinput-gtk/src/transfers.rs:62
+#: rustinput-gtk/src/transfers.rs:63
 msgid "Sending {files} to {name}"
 msgstr "{files} إلى {name}: جارٍ الإرسال"
 
-#: rustinput-gtk/src/transfers.rs:65
+#: rustinput-gtk/src/transfers.rs:66
 msgid "Receiving {files} from {name}"
 msgstr "{files} من {name}: جارٍ الاستلام"
 
-#: rustinput-gtk/src/transfers.rs:67
+#: rustinput-gtk/src/transfers.rs:68
 msgid "{files} sent to {name}"
 msgstr "{files} إلى {name}: تم الإرسال"
 
-#: rustinput-gtk/src/transfers.rs:68
+#: rustinput-gtk/src/transfers.rs:69
 msgid "{files} from {name}: ready to paste"
 msgstr "{files} من {name}: بانتظار اللصق"
 
-#: rustinput-gtk/src/transfers.rs:69
+#: rustinput-gtk/src/transfers.rs:70
 msgid "{files} from {name}: pasted"
 msgstr "{files} من {name}: تم اللصق"
 
-#: rustinput-gtk/src/transfers.rs:70
+#: rustinput-gtk/src/transfers.rs:71
 msgid "{files} from {name}: not pasted"
 msgstr "{files} من {name}: لم يتم اللصق"
 
-#: rustinput-gtk/src/transfers.rs:71
+#: rustinput-gtk/src/transfers.rs:72
 msgid "Sending {files} to {name} failed"
 msgstr "{files} إلى {name}: فشل الإرسال"
 
-#: rustinput-gtk/src/transfers.rs:72
+#: rustinput-gtk/src/transfers.rs:73
 msgid "Receiving {files} from {name} failed"
 msgstr "{files} من {name}: فشل الاستلام"
 
-#: rustinput-gtk/src/transfers.rs:74
+#: rustinput-gtk/src/transfers.rs:75
 msgid "Sending {files} to {name}: interrupted"
 msgstr "{files} إلى {name}: توقّف الإرسال"
 
-#: rustinput-gtk/src/transfers.rs:77
+#: rustinput-gtk/src/transfers.rs:78
 msgid "Receiving {files} from {name}: interrupted"
 msgstr "{files} من {name}: توقّف الاستلام"
 
-#: rustinput-gtk/src/transfers.rs:96
+#: rustinput-gtk/src/transfers.rs:97
 msgid "{size}, the last {rest} in {time} ({speed}/s): it went on where it had stopped"
 msgstr "{size}، آخر {rest} في {time} ({speed}/ث): استُكمل من حيث توقّف"
 
-#: rustinput-gtk/src/transfers.rs:105
+#: rustinput-gtk/src/transfers.rs:106
 msgid "{size} in {time} ({speed}/s)"
 msgstr "{size} في {time} ({speed}/ث)"
 
-#: rustinput-gtk/src/transfers.rs:109
+#: rustinput-gtk/src/transfers.rs:110
 msgid "Listing the files…"
 msgstr "جارٍ سرد الملفات…"
 
-#: rustinput-gtk/src/transfers.rs:110
+#: rustinput-gtk/src/transfers.rs:111
 msgid "{size}, waiting for the transfer before it"
 msgstr "{size}، بانتظار انتهاء النقل السابق"
 
-#: rustinput-gtk/src/transfers.rs:115
+#: rustinput-gtk/src/transfers.rs:116
 msgid "{done} of {size}"
 msgstr "{done} من {size}"
 
-#: rustinput-gtk/src/transfers.rs:137
+#: rustinput-gtk/src/transfers.rs:138
 msgid "{time} left"
 msgstr "المتبقي: {time}"
 
-#: rustinput-gtk/src/transfers.rs:145
+#: rustinput-gtk/src/transfers.rs:146
 msgid "{took}. On the clipboard: paste them in a folder to move them there"
 msgstr "{took}. في الحافظة: الصقها في مجلد لنقلها إليه"
 
-#: rustinput-gtk/src/transfers.rs:149
+#: rustinput-gtk/src/transfers.rs:150
 msgid "{size}, moved to where they were pasted. Nothing is left in the temporary folder"
 msgstr "{size}، نُقلت إلى حيث لُصقت. لم يتبقَّ شيء في المجلد المؤقت"
 
-#: rustinput-gtk/src/transfers.rs:154
+#: rustinput-gtk/src/transfers.rs:155
 msgid "Removed from the temporary folder without being pasted"
 msgstr "أُزيلت من المجلد المؤقت دون لصقها"
 
-#: rustinput-gtk/src/transfers.rs:156
+#: rustinput-gtk/src/transfers.rs:157
 msgid "{reason}, after {done} of {count} file"
 msgid_plural "{reason}, after {done} of {count} files"
 msgstr[0] "{reason}، بعد {done} من {count} ملف"
@@ -703,63 +703,67 @@ msgstr[3] "{reason}، بعد {done} من {count} ملفات"
 msgstr[4] "{reason}، بعد {done} من {count} ملفًا"
 msgstr[5] "{reason}، بعد {done} من {count} ملف"
 
-#: rustinput-gtk/src/transfers.rs:162
+#: rustinput-gtk/src/transfers.rs:163
 msgid "{done} of {size}. The connection was lost: it goes on from here when {name} is back"
 msgstr "{done} من {size}. انقطع الاتصال: يُستكمل من هنا عند عودة {name}"
 
-#: rustinput-gtk/src/transfers.rs:203
+#: rustinput-gtk/src/transfers.rs:204
 msgid "a link to a folder"
 msgstr "رابط إلى مجلد"
 
-#: rustinput-gtk/src/transfers.rs:204
+#: rustinput-gtk/src/transfers.rs:205
+msgid "a link to a file outside the folder"
+msgstr "رابط إلى ملف خارج المجلد"
+
+#: rustinput-gtk/src/transfers.rs:206
 msgid "could not be read: {error}"
 msgstr "تعذّرت قراءته: {error}"
 
-#: rustinput-gtk/src/transfers.rs:205
+#: rustinput-gtk/src/transfers.rs:207
 msgid "not a file or a folder"
 msgstr "ليس ملفًا ولا مجلدًا"
 
-#: rustinput-gtk/src/transfers.rs:206
+#: rustinput-gtk/src/transfers.rs:208
 msgid "changed while it was sent"
 msgstr "تغيّر أثناء الإرسال"
 
-#: rustinput-gtk/src/transfers.rs:207
+#: rustinput-gtk/src/transfers.rs:209
 msgid "removed before it was sent"
 msgstr "حُذف قبل إرساله"
 
-#: rustinput-gtk/src/transfers.rs:230
+#: rustinput-gtk/src/transfers.rs:232
 msgid "{count} more"
 msgstr "{count} أخرى"
 
-#: rustinput-gtk/src/transfers.rs:245
+#: rustinput-gtk/src/transfers.rs:247
 msgid "Not sent: {list}"
 msgstr "لم يُرسل: {list}"
 
-#: rustinput-gtk/src/transfers.rs:246
+#: rustinput-gtk/src/transfers.rs:248
 msgid "Did not come: {list}"
 msgstr "لم يصل: {list}"
 
-#: rustinput-gtk/src/transfers.rs:256
+#: rustinput-gtk/src/transfers.rs:258
 msgid "Renamed, the name is not allowed here: {list}"
 msgstr "أُعيدت تسميته، فالاسم غير مسموح هنا: {list}"
 
-#: rustinput-gtk/src/transfers.rs:334
+#: rustinput-gtk/src/transfers.rs:336
 msgid "Open log"
 msgstr "فتح السجل"
 
-#: rustinput-gtk/src/transfers.rs:335
+#: rustinput-gtk/src/transfers.rs:337
 msgid "Everything sent and received, with every file"
 msgstr "كل ما أُرسل واستُلم، مع كل ملف"
 
-#: rustinput-gtk/src/transfers.rs:342
+#: rustinput-gtk/src/transfers.rs:344
 msgid "Remove unpasted files"
 msgstr "إزالة الملفات غير الملصقة"
 
-#: rustinput-gtk/src/transfers.rs:343
+#: rustinput-gtk/src/transfers.rs:345
 msgid "Removes the received files that were not pasted from the temporary folder"
 msgstr "يزيل من المجلد المؤقت الملفات المستلمة التي لم تُلصق"
 
-#: rustinput-gtk/src/transfers.rs:515
+#: rustinput-gtk/src/transfers.rs:517
 msgid "Open the temporary folder with the received files"
 msgstr "فتح المجلد المؤقت الذي يحتوي على الملفات المستلمة"
 
@@ -1565,145 +1569,160 @@ msgstr "أشر إلى إجراء ثم أفلِت"
 
 #: CHANGELOG.md:12
 msgctxt "changelog"
+msgid "Files: an offer whose sizes do not add up, or of more than a million items, is refused; before, one could get past the check of the free space and fill the disk, or freeze RustInput for hours."
+msgstr "الملفات: يُرفض العرض الذي لا تتطابق أحجامه أو الذي يضم أكثر من مليون عنصر؛ في السابق كان قادرًا على تجاوز فحص المساحة الحرة وملء القرص، أو تجميد RustInput لساعات."
+
+#: CHANGELOG.md:13
+msgctxt "changelog"
+msgid "Files: inside a folder you send, a link to a file outside that folder is left out (and said so); a link you pick yourself is still sent."
+msgstr "الملفات: داخل مجلد ترسله، يُستبعد الرابط إلى ملف خارج ذلك المجلد (ويُذكر ذلك)؛ أما الرابط الذي تختاره بنفسك فلا يزال يُرسل."
+
+#: CHANGELOG.md:14
+msgctxt "changelog"
+msgid "Files: a transfer kept to go on with, put aside by a new one, shows up as interrupted, so you can remove it."
+msgstr "الملفات: يظهر النقل المحفوظ للمتابعة، الذي أزاحه نقل جديد، على أنه متوقف، كي تتمكن من إزالته."
+
+#: CHANGELOG.md:18
+msgctxt "changelog"
 msgid "A computer switched off in the list can no longer switch itself back on by sending an arrangement, nor look at or take the clipboard of this one, lock its screen or show the numbers of its monitors."
 msgstr "لم يعد الحاسوب المعطَّل في القائمة قادرًا على إعادة تفعيل نفسه بإرسال ترتيب، ولا على رؤية حافظة هذا الحاسوب أو أخذها، ولا على قفل شاشته أو إظهار أرقام شاشاته."
 
-#: CHANGELOG.md:13
+#: CHANGELOG.md:19
 msgctxt "changelog"
 msgid "Removing the authorization of a computer now ends its connections at once: before, the connections it already had went on (mouse, keyboard, clipboard and files) until it disconnected by itself."
 msgstr "إلغاء تفويض حاسوب يُنهي الآن اتصالاته فورًا: في السابق كانت الاتصالات التي لديه تستمر (الفأرة ولوحة المفاتيح والحافظة والملفات) إلى أن ينقطع من تلقاء نفسه."
 
-#: CHANGELOG.md:17
+#: CHANGELOG.md:23
 msgctxt "changelog"
 msgid "Shared sound: the computer with the headphones hands out a new key every few seconds, so a computer that starts sending again never reuses one. Before, someone capturing the network could decode or forge parts of the sound in that case; a sound recorded on the way can no longer be played again either."
 msgstr "الصوت المشترك: الحاسوب المتصل بسماعات الرأس يسلّم مفتاحًا جديدًا كل بضع ثوانٍ، فلا يعيد حاسوب يستأنف إرسال الصوت استخدام مفتاح أبدًا. في السابق، كان من يلتقط الشبكة قادرًا في هذه الحالة على فك أجزاء من الصوت أو تزويرها؛ ولم يعد ممكنًا أيضًا إعادة تشغيل صوت سُجِّل في الطريق."
 
-#: CHANGELOG.md:21
+#: CHANGELOG.md:27
 msgctxt "changelog"
 msgid "Linux: \"Update now\" installs only the signed files of the version it announces, newer than the running one: the signed files of an older version can no longer be put in their place to bring that version back."
 msgstr "لينكس: «حدِّث الآن» يثبّت فقط الملفات الموقّعة للإصدار الذي يعلنه، الأحدث من الإصدار العامل: لم يعد ممكنًا وضع الملفات الموقّعة لإصدار أقدم مكانها لإعادة ذلك الإصدار."
 
-#: CHANGELOG.md:22
+#: CHANGELOG.md:28
 msgctxt "changelog"
 msgid "Linux: RustInput started from the terminal of another AppImage no longer takes that AppImage for its own (an update could have replaced it)."
 msgstr "لينكس: لم يعد RustInput الذي يُشغَّل من طرفية AppImage آخر يعدّ ذلك الـ AppImage ملكه (كان التحديث قد يستبدله)."
 
-#: CHANGELOG.md:26
+#: CHANGELOG.md:32
 msgctxt "changelog"
 msgid "The connection for mouse, keyboard and clipboard now takes only its modern encryption (AES-GCM): an older and weaker kind it still allowed, never used in practice, is refused. Lan Mouse and older versions of RustInput still connect."
 msgstr "اتصال الفأرة ولوحة المفاتيح والحافظة يقبل الآن تشفيره الحديث فقط (AES-GCM): نوع أقدم وأضعف كان لا يزال يسمح به، ولم يُستخدم عمليًا قط، صار مرفوضًا. ولا يزال Lan Mouse والإصدارات السابقة من RustInput تتصل."
 
-#: CHANGELOG.md:30
+#: CHANGELOG.md:36
 msgctxt "changelog"
 msgid "A computer switched off in the list of connections can no longer control this one either (it could before): switched off, neither controls the other, and it does not fill the clipboard of this one or get its sound. Its window says that this computer switched it off."
 msgstr "الحاسوب المعطَّل في قائمة الاتصالات لم يعد يتحكم في هذا الحاسوب أيضًا (كان يستطيع ذلك من قبل): عند تعطيله لا يتحكم أيٌّ منهما في الآخر، ولا يملأ حافظة هذا الحاسوب ولا يتلقى صوته. وتُظهر نافذته أن هذا الحاسوب عطَّله."
 
-#: CHANGELOG.md:34
+#: CHANGELOG.md:40
 msgctxt "changelog"
 msgid "The sound of every computer in the headphones of one: switch on \"Hear the other computers here\" in Preferences on the computer with the headphones. The others send it their sound, encrypted, with their speakers silent meanwhile; each one has its volume and mute there."
 msgstr "صوت كل الحواسيب في سماعات حاسوب واحد: فعِّل «الاستماع إلى الحواسيب الأخرى هنا» في «التفضيلات» على الحاسوب الذي فيه السماعات. ترسل الحواسيب الأخرى صوتها إليه مشفَّرًا، وتصمت مكبرات صوتها في أثناء ذلك؛ ولكل منها مستوى صوته وكتمه هناك."
 
-#: CHANGELOG.md:38
+#: CHANGELOG.md:44
 msgctxt "changelog"
 msgid "Linux: \"Update now\" downloads the new version, checks the signature of its release and installs it in place of this one; it runs after \"Restart now\". AI agents can do it too (apply_update)."
 msgstr "Linux: «التحديث الآن» ينزّل الإصدار الجديد ويتحقق من توقيع إصداره ويثبّته مكان هذا؛ ويعمل بعد «إعادة التشغيل الآن». ويمكن لوكلاء الذكاء الاصطناعي فعل ذلك أيضًا (apply_update)."
 
-#: CHANGELOG.md:42
+#: CHANGELOG.md:48
 msgctxt "changelog"
 msgid "An AI agent (Claude Code, Claude Desktop or any MCP client) can see where the mouse and keyboard are, move them, send files and look for a new version: `claude mcp add rustinput -- rustinput mcp`. It can never authorize a computer, type or read a clipboard."
 msgstr "يمكن لوكيل ذكاء اصطناعي (Claude Code أو Claude Desktop أو أي عميل MCP) أن يرى أين الماوس ولوحة المفاتيح، وينقلهما إلى حاسوب آخر، ويرسل الملفات، ويبحث عن إصدار جديد: `claude mcp add rustinput -- rustinput mcp`. لا يمكنه أبدًا تخويل حاسوب أو الكتابة أو قراءة الحافظة."
 
-#: CHANGELOG.md:46
+#: CHANGELOG.md:52
 msgctxt "changelog"
 msgid "Português (Portugal): the windows, the menus, what is new and the installer for Windows also speak the Portuguese of Portugal."
 msgstr "Português (Portugal): النوافذ والقوائم وما الجديد ومثبّت Windows تتحدث أيضًا البرتغالية الأوروبية."
 
-#: CHANGELOG.md:50
+#: CHANGELOG.md:56
 msgctxt "changelog"
 msgid "After an update, the window shows what is new, once."
 msgstr "بعد التحديث، تعرض النافذة ما الجديد مرة واحدة."
 
-#: CHANGELOG.md:51
+#: CHANGELOG.md:57
 msgctxt "changelog"
 msgid "The list of computers shows the version of RustInput each one runs, and says when one is older than this one."
 msgstr "تعرض قائمة أجهزة الكمبيوتر إصدار RustInput الذي يعمل على كل جهاز، وتنبّه عندما يكون أحدها أقدم من هذا."
 
-#: CHANGELOG.md:55
+#: CHANGELOG.md:61
 msgctxt "changelog"
 msgid "Linux: \"Start RustInput with the session\" in Preferences starts it without its window when you log in."
 msgstr "Linux: خيار «تشغيل RustInput مع الجلسة» في «التفضيلات» يشغّله دون نافذته عند تسجيل الدخول."
 
-#: CHANGELOG.md:59
+#: CHANGELOG.md:65
 msgctxt "changelog"
 msgid "`rustinput status`, `rustinput go <computer>` and `rustinput home` from a terminal, and `rustinput status --waybar` for a module of Waybar."
 msgstr "`rustinput status` و `rustinput go <computer>` و `rustinput home` من الطرفية، و `rustinput status --waybar` لوحدة في Waybar."
 
-#: CHANGELOG.md:64
+#: CHANGELOG.md:70
 msgctxt "changelog"
 msgid "Search the copies: above the cards of the Clipboards tab, it looks into the history of every computer at once."
 msgstr "البحث في النسخ: فوق بطاقات تبويب «الحوافظ»، يبحث في سجل كل أجهزة الكمبيوتر دفعة واحدة."
 
-#: CHANGELOG.md:68
+#: CHANGELOG.md:74
 msgctxt "changelog"
 msgid "The clipboard only when you ask: switch off \"Bring the clipboard along with the pointer\" in Preferences, then AltGr + right Shift + C takes it to the computer the pointer is on, or brings the one of the computer it came from."
 msgstr "الحافظة عند الطلب فقط: عطّل «نقل الحافظة مع المؤشر» في «التفضيلات»، وعندها ينقل AltGr + Shift الأيمن + C الحافظة إلى الكمبيوتر الذي عليه المؤشر، أو يجلب حافظة الكمبيوتر الذي جاء منه."
 
-#: CHANGELOG.md:73
+#: CHANGELOG.md:79
 msgctxt "changelog"
 msgid "The tray icon shows where the mouse and keyboard are (a blue sign while they are on another computer), and its menu moves them to any computer."
 msgstr "تُظهر أيقونة شريط النظام مكان الماوس ولوحة المفاتيح (علامة زرقاء ما داما على كمبيوتر آخر)، وتنقلهما قائمتها إلى أي كمبيوتر."
 
-#: CHANGELOG.md:78
+#: CHANGELOG.md:84
 msgctxt "changelog"
 msgid "Keyboard shortcuts: AltGr + right Shift + 1 … 9 goes to that computer, + 0 back here; the right Shift held for 3 seconds always brings the pointer back. They are in Preferences."
 msgstr "اختصارات لوحة المفاتيح: AltGr + Shift الأيمن + 1 … 9 ينتقل إلى ذلك الكمبيوتر، و + 0 يعود إلى هنا؛ والضغط على Shift الأيمن 3 ثوانٍ يعيد المؤشر دائمًا. تجدها في «التفضيلات»."
 
-#: CHANGELOG.md:83
+#: CHANGELOG.md:89
 msgctxt "changelog"
 msgid "A computer paired with one of yours is offered to the others, which ask once whether to authorize it too."
 msgstr "الكمبيوتر الذي اقترن بأحد أجهزتك يُعرض على الأجهزة الأخرى، فتسأل مرة واحدة هل تخوّله هي أيضًا."
 
-#: CHANGELOG.md:84
+#: CHANGELOG.md:90
 msgctxt "changelog"
 msgid "Names of other computers can no longer hide characters that turn the text around."
 msgstr "لم يعد بإمكان أسماء أجهزة الكمبيوتر الأخرى إخفاء محارف تقلب اتجاه النص."
 
-#: CHANGELOG.md:88
+#: CHANGELOG.md:94
 msgctxt "changelog"
 msgid "On this network: the Computers tab finds the other computers running RustInput nearby and adds them with one click. Off until you switch on \"Show this computer to the others\", on each computer."
 msgstr "قسم «على هذه الشبكة» في تبويب «أجهزة الكمبيوتر» يجد أجهزة الكمبيوتر الأخرى القريبة التي تعمل بـ RustInput ويضيفها بنقرة واحدة. يبقى معطّلًا حتى تفعّل «إظهار هذا الكمبيوتر للآخرين» على كل كمبيوتر."
 
-#: CHANGELOG.md:93
+#: CHANGELOG.md:99
 msgctxt "changelog"
 msgid "The transfers window says what did not go or come, and why: links to folders, files that changed or went away while they were sent (the rest goes on), names not allowed on the other system."
 msgstr "تُبيّن نافذة عمليات النقل ما لم يُرسل أو لم يصل، والسبب: روابط إلى مجلدات، وملفات تغيّرت أو حُذفت أثناء إرسالها (ويستمر الباقي)، وأسماء غير مسموح بها على النظام الآخر."
 
-#: CHANGELOG.md:98
+#: CHANGELOG.md:104
 msgctxt "changelog"
 msgid "Large copies that come along with the pointer ask first (over 1 GB, in Preferences)."
 msgstr "النسخ الكبيرة التي تأتي مع المؤشر تطلب التأكيد أولًا (أكثر من 1 GB، عبر «السؤال قبل استلام أكثر من» في «التفضيلات»)."
 
-#: CHANGELOG.md:99
+#: CHANGELOG.md:105
 msgctxt "changelog"
 msgid "A transfer that does not fit on the other computer is refused before it starts, with the sizes."
 msgstr "يُرفض النقل الذي لا يتسع له الكمبيوتر الآخر قبل أن يبدأ، مع ذكر الأحجام."
 
-#: CHANGELOG.md:103
+#: CHANGELOG.md:109
 msgctxt "changelog"
 msgid "A transfer cut off by the network, a restart or a computer turned off goes on from the byte where it stopped."
 msgstr "النقل الذي يقطعه انقطاع الشبكة أو إعادة التشغيل أو إطفاء الكمبيوتر يُستكمل من البايت الذي توقف عنده."
 
-#: CHANGELOG.md:107
+#: CHANGELOG.md:113
 msgctxt "changelog"
 msgid "\"Clipboards\" in the radial menu opens the Clipboards tab."
 msgstr "«الحوافظ» في القائمة الدائرية يفتح تبويب «الحوافظ»."
 
-#: CHANGELOG.md:111
+#: CHANGELOG.md:117
 msgctxt "changelog"
 msgid "The history of the clipboard of every computer, in memory only: bring back any copy of any computer."
 msgstr "سجل حافظة كل كمبيوتر، في الذاكرة فقط: استرجع أي نسخة من أي كمبيوتر."
 
-#: CHANGELOG.md:115
+#: CHANGELOG.md:121
 msgctxt "changelog"
 msgid "The Clipboards tab shows what every computer copied, and \"Copy here\" brings it."
 msgstr "يعرض تبويب «الحوافظ» ما نسخه كل كمبيوتر، ويجلبه «انسخ هنا»."
