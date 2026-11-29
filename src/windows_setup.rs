@@ -7,11 +7,14 @@
 //!   which starts with Windows and which Windows starts again when it fails;
 //! - the rules of the Windows firewall that let the other computers reach
 //!   RustInput, for the networks the rules Windows made for RustInput before
-//!   allowed (a user who allowed public networks keeps them).
+//!   allowed (a user who allowed public networks keeps them);
+//! - the folder of the program, which only SYSTEM and the administrators may
+//!   change (0.60.0), before the service that runs what is in it as SYSTEM.
 //!
 //! It logs into `%SystemRoot%\Logs\RustInput\setup.log` (see
 //! [`crate::windows_log`]) and ends with [`EXIT_OK`], [`EXIT_USAGE`],
-//! [`EXIT_SERVICE`] or [`EXIT_FIREWALL`], which the installer shows.
+//! [`EXIT_SERVICE`], [`EXIT_FIREWALL`] or [`EXIT_FOLDER`], which the installer
+//! shows.
 
 use std::{
     ffi::OsString,
@@ -41,11 +44,62 @@ pub(crate) const EXIT_USAGE: i32 = 2;
 pub(crate) const EXIT_SERVICE: i32 = 3;
 /// the rules of the firewall could not be set or removed
 pub(crate) const EXIT_FIREWALL: i32 = 4;
+/// the folder of the program could not be made the administrators' alone
+pub(crate) const EXIT_FOLDER: i32 = 5;
 
 /// the argument Windows starts the service with (see windows_supervisor.rs)
 const SERVICE_ARGUMENT: &str = "windows-service";
 /// how long the service has to start or to stop
 const SERVICE_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Only SYSTEM and the administrators may change the folder of RustInput,
+/// others read and run it (0.60.0). The service runs its rustinput.exe as
+/// SYSTEM, and a folder chosen elsewhere than Program Files (`C:\RustInput`)
+/// inherits from `C:\` that any user may write in it, so any user could have
+/// put a program of theirs in its place. Done in every folder, Program Files
+/// too: whether it is there is told by variables any program may change.
+fn protect_folder(dir: &Path) -> std::io::Result<()> {
+    let icacls = system_dir()?.join("icacls.exe");
+    let output = std::process::Command::new(icacls)
+        .arg(dir)
+        .args([
+            "/inheritance:r",
+            "/grant:r",
+            // SYSTEM, the administrators, the users
+            "*S-1-5-18:(OI)(CI)F",
+            "*S-1-5-32-544:(OI)(CI)F",
+            "*S-1-5-32-545:(OI)(CI)RX",
+            "/T",
+            "/C",
+            "/Q",
+        ])
+        .output()?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!(
+            "icacls: {} {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim()
+        )))
+    }
+}
+
+/// the System32 folder, from Windows rather than from a variable
+fn system_dir() -> std::io::Result<std::path::PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    let mut buffer = [0u16; 260];
+    let n = unsafe {
+        windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW(
+            buffer.as_mut_ptr(),
+            buffer.len() as u32,
+        )
+    } as usize;
+    if n == 0 || n > buffer.len() {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(OsString::from_wide(&buffer[..n]).into())
+}
 
 /// whether this process was started for the installer
 pub(crate) fn requested() -> bool {
@@ -79,6 +133,20 @@ pub(crate) fn run() -> i32 {
 
 fn install(exe: &Path, with_service: bool) -> i32 {
     let mut code = EXIT_OK;
+    // before the service, which runs what is in it as SYSTEM
+    if let Some(dir) = exe.parent() {
+        match protect_folder(dir) {
+            Ok(()) => log::info!("{dir:?}: only SYSTEM and the administrators may change it"),
+            Err(e) => {
+                log::error!("{dir:?} stays as it was: {e}");
+                if with_service {
+                    log::error!("the service is not installed: it would run what anyone put there");
+                    return EXIT_FOLDER;
+                }
+                code = EXIT_FOLDER;
+            }
+        }
+    }
     // the firewall first: the daemon the service starts listens at once
     match firewall::install(exe) {
         Ok(profiles) => log::info!("firewall: the other computers reach {exe:?} ({profiles})"),

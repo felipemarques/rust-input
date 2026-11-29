@@ -231,7 +231,16 @@ pub(crate) fn spawn(
     let received_dir = rustinput_ipc::received_dir().filter(|_| enabled);
     match &received_dir {
         // nothing of an earlier run is on the clipboard anymore
-        Some(dir) => store::cleanup(dir, 0),
+        // as the user: as SYSTEM, a link put into the folder between looking
+        // and removing would have SYSTEM remove elsewhere (0.60.0)
+        Some(dir) => {
+            if let Err(e) = as_user(|| {
+                store::cleanup(dir, 0);
+                Ok(())
+            }) {
+                log::warn!("the received files are not cleaned up: {e}");
+            }
+        }
         None if enabled => log::warn!("no folder for received files, they will be refused"),
         None => {}
     }
@@ -1654,7 +1663,7 @@ impl Task {
     fn retire(&mut self, index: usize, state: TransferState) {
         let record = &mut self.history[index];
         if let Some(dir) = record.dir.take() {
-            if let Err(e) = fs::remove_dir_all(&dir) {
+            if let Err(e) = as_user(|| fs::remove_dir_all(&dir)) {
                 if e.kind() != io::ErrorKind::NotFound {
                     log::warn!("could not remove the received files in {dir:?}: {e}");
                 }

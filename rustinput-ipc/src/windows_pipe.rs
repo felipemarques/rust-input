@@ -43,7 +43,7 @@ use windows_sys::Win32::{
         WinBuiltinAdministratorsSid, WinLocalSystemSid,
     },
     System::{
-        Pipes::{ImpersonateNamedPipeClient, WaitNamedPipeW},
+        Pipes::{GetNamedPipeServerProcessId, ImpersonateNamedPipeClient, WaitNamedPipeW},
         RemoteDesktop::{ProcessIdToSessionId, WTSQueryUserToken},
         SystemServices::SECURITY_MANDATORY_MEDIUM_RID,
         Threading::{
@@ -325,6 +325,23 @@ pub(crate) fn open() -> io::Result<NamedPipeClient> {
 }
 
 fn check_server(pipe: &NamedPipeClient) -> io::Result<()> {
+    // Served in this session (0.60.0): every interactive user may make
+    // instances of a name, and the windows here then connected to the ones
+    // another user made in its own session, sending it their requests and
+    // taking its answers. Refused only when it is surely another session.
+    let mut server = 0u32;
+    if unsafe { GetNamedPipeServerProcessId(pipe.as_raw_handle() as HANDLE, &mut server) } != 0 {
+        let mut session = u32::MAX;
+        if unsafe { ProcessIdToSessionId(server, &mut session) } != 0 && session != own_session() {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!(
+                    "{} is served by process {server} of session {session}, not this one",
+                    pipe_name()
+                ),
+            ));
+        }
+    }
     let mut owner: PSID = ptr::null_mut();
     let mut descriptor: PSECURITY_DESCRIPTOR = ptr::null_mut();
     let error = unsafe {

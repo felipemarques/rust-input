@@ -384,7 +384,8 @@ computer, as Synergy and Mouse Without Borders do.
 - From those screens the keyboard and the mouse of the Windows computer itself do not go to another computer: the edge
   is a wall. Giving the pointer back to the computer that controls Windows still works.
 - A user who is no administrator gets RustInput as themselves, as before: SYSTEM would give them rights they do not
-  have. So does every user with `login_screen = false` in the [configuration](#configuration) file.
+  have. So does every user with `login_screen = false` in the [configuration](#configuration) file, an administrator
+  too, without administrator rights (since 0.60.0): windows of programs run as administrator are then out of its reach.
 
 Only the computers you authorized can type there, as they already can while Windows is unlocked, and they still need
 the password. RustInput installed without the service (`-NoService`, or by hand) does not reach those screens.
