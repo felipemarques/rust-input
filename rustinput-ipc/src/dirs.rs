@@ -72,6 +72,8 @@ pub fn log_dir() -> Option<PathBuf> {
 mod tests {
     use super::*;
 
+    // AppImages are of Linux, and the paths below absolute only on Unix
+    #[cfg(unix)]
     #[test]
     fn only_the_appimage_it_runs_from() {
         let image = std::env::temp_dir().join(format!("rustinput-{}.AppImage", std::process::id()));
