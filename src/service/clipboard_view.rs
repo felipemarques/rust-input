@@ -422,6 +422,7 @@ impl Service {
                 known,
                 history,
                 mut done,
+                ..
             } => {
                 log::debug!("{addr} looks at the clipboard");
                 if !self.show_clipboard {

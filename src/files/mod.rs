@@ -983,6 +983,7 @@ impl Task {
             Reader {
                 conn,
                 fingerprint: fingerprint.clone(),
+                authorized: self.authorized.clone(),
                 writer: frames_tx.clone(),
                 receiving: receiving.clone(),
                 received_dir: self.received_dir.clone(),
@@ -2191,6 +2192,9 @@ struct Reader {
     conn: u64,
     /// fingerprint of the peer
     fingerprint: String,
+    /// the devices authorized here: one the user no longer authorizes sends
+    /// nothing more (its channel closes at its next frame)
+    authorized: AuthorizedKeys,
     writer: mpsc::Sender<Frame>,
     receiving: Rc<RefCell<Option<Receive>>>,
     received_dir: Option<PathBuf>,
@@ -2448,6 +2452,19 @@ async fn read_loop(r: Reader, mut reader: ReadHalf<Stream>) {
             }
         };
         let frame = match read {
+            Read::Frame(_)
+                if !r
+                    .authorized
+                    .read()
+                    .expect("lock")
+                    .contains_key(&r.fingerprint) =>
+            {
+                log::info!(
+                    "file channel: {} is no longer authorized here, closed",
+                    r.fingerprint
+                );
+                break;
+            }
             Read::Frame(frame) => frame,
             Read::Answer(p, answer) => {
                 let reply = match answer {

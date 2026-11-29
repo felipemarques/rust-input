@@ -1807,6 +1807,12 @@ impl Service {
     /// decides whether to authorize it here too, unless it is already, or
     /// was not authorized when asked before.
     fn introduced(&mut self, from: String, name: String, fingerprint: String) {
+        // nor from a computer switched off in the list (by its certificate:
+        // an introduction has no address)
+        if self.switched_off.off.contains(&from) {
+            log::info!("an introduction from {from}, switched off in the list, is refused");
+            return;
+        }
         let known = fingerprint == self.public_key_fingerprint
             || self
                 .authorized_keys
@@ -1855,8 +1861,15 @@ impl Service {
         self.notify_frontend(FrontendEvent::AuthorizedUpdated(keys));
     }
 
+    /// No longer authorized: its connections close as soon as they look
+    /// again (each datagram, each ping, each frame of files), and the sound
+    /// sent to it stops.
     fn remove_authorized_key(&mut self, fp: String) {
         self.authorized_keys.write().expect("lock").remove(&fp);
+        if self.sound.sending_to().is_some_and(|(to, _)| to == fp) {
+            self.sound.stopped(&fp);
+            self.show_sound();
+        }
         let keys = self.authorized_keys.read().expect("lock").clone();
         self.notify_frontend(FrontendEvent::AuthorizedUpdated(keys));
     }
@@ -2386,6 +2399,18 @@ impl Service {
     }
 
     fn handle_arrangement_event(&mut self, event: ArrangementEvent) {
+        // A computer switched off in the list neither controls this one nor
+        // is controlled by it (0.53.0): it does not arrange it either (it
+        // could put itself next to this one again, which switched it back
+        // on), lock it, make it show its monitors, look at or take its
+        // clipboard, or tell it about other computers.
+        if let Some((from, addr)) = asker(&event) {
+            if self.switched_off.refuses(from, addr.ip()) {
+                log::info!("{addr} is switched off in the list: its request is refused");
+                refuse(event, "this computer has it switched off in its list");
+                return;
+            }
+        }
         let (layout, you, from, addr) = match event {
             ArrangementEvent::Received {
                 layout,
@@ -2433,7 +2458,7 @@ impl Service {
                 self.show_sound();
                 return;
             }
-            ArrangementEvent::Identify { addr } => {
+            ArrangementEvent::Identify { addr, .. } => {
                 log::info!("{addr} asks to show the numbers of the monitors");
                 crate::identify::show(self.name.clone());
                 return;
@@ -2442,7 +2467,7 @@ impl Service {
                 self.clipboard_asked(event);
                 return;
             }
-            ArrangementEvent::Lock { addr, done } => {
+            ArrangementEvent::Lock { addr, done, .. } => {
                 log::info!("{addr} asks to lock the screen");
                 let locking = self.lock_here();
                 tokio::task::spawn_local(async move {
@@ -2653,6 +2678,45 @@ impl Service {
     }
 }
 
+/// the certificate and the address of the device a request of the
+/// arrangement channel comes from; `None` for those always taken (Sound is
+/// refused with its own reason, and a computer may always stop listening)
+fn asker(event: &ArrangementEvent) -> Option<(&str, SocketAddr)> {
+    match event {
+        ArrangementEvent::Received { from, addr, .. }
+        | ArrangementEvent::Identify { from, addr }
+        | ArrangementEvent::Lock { from, addr, .. }
+        | ArrangementEvent::Peek { from, addr, .. }
+        | ArrangementEvent::Fetch { from, addr, .. } => Some((from, *addr)),
+        // no address: by the certificate alone
+        ArrangementEvent::Introduce { .. }
+        | ArrangementEvent::Sound { .. }
+        | ArrangementEvent::SoundStop { .. } => None,
+    }
+}
+
+/// answers a request of the arrangement channel with `why`, refused
+fn refuse(event: ArrangementEvent, why: &str) {
+    match event {
+        ArrangementEvent::Lock { done, .. } => {
+            let _ = done.send(Err(why.to_owned()));
+        }
+        ArrangementEvent::Peek { done, .. } => {
+            let _ = done.send((Some(ClipboardSeen::Hidden), None));
+        }
+        ArrangementEvent::Fetch { done, .. } => {
+            let _ = done.send(Err(why.to_owned()));
+        }
+        ArrangementEvent::Sound { done, .. } => {
+            let _ = done.send(Err(why.to_owned()));
+        }
+        ArrangementEvent::Received { .. }
+        | ArrangementEvent::Identify { .. }
+        | ArrangementEvent::Introduce { .. }
+        | ArrangementEvent::SoundStop { .. } => {}
+    }
+}
+
 /// the size of the desktop of `monitors`, none without monitors
 fn bounds(monitors: &[Monitor]) -> Option<(i32, i32)> {
     let width = monitors.iter().map(|m| m.x + m.width).max()?;
@@ -2666,4 +2730,45 @@ fn is_fingerprint(id: &str) -> bool {
         && id
             .split(':')
             .all(|b| b.len() == 2 && b.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::sync::oneshot;
+
+    #[test]
+    fn a_computer_switched_off_is_refused_on_the_arrangement_channel() {
+        let addr: SocketAddr = "192.168.1.51:4242".parse().unwrap();
+        let from = || "aa".repeat(32);
+        // every request with an asker is gated, those without are not
+        let (lock, mut locked) = oneshot::channel();
+        let lock = ArrangementEvent::Lock {
+            addr,
+            from: from(),
+            done: lock,
+        };
+        assert_eq!(asker(&lock), Some((from().as_str(), addr)));
+        refuse(lock, "switched off");
+        assert_eq!(locked.try_recv().unwrap(), Err("switched off".to_owned()));
+        let (peek, mut peeked) = oneshot::channel();
+        refuse(
+            ArrangementEvent::Peek {
+                addr,
+                from: from(),
+                known: None,
+                history: None,
+                done: peek,
+            },
+            "switched off",
+        );
+        assert!(matches!(
+            peeked.try_recv().unwrap(),
+            (Some(ClipboardSeen::Hidden), None)
+        ));
+        let identify = ArrangementEvent::Identify { addr, from: from() };
+        assert!(asker(&identify).is_some());
+        let stop = ArrangementEvent::SoundStop { from: from() };
+        assert!(asker(&stop).is_none(), "stopping to listen is always taken");
+    }
 }

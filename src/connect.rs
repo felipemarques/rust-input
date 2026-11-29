@@ -358,7 +358,15 @@ async fn connect_to_handle(
         }
 
         // poll connection for active
-        spawn_local(ping_pong(addr, conn.clone(), ping_response.clone()));
+        // and while it lasts, the certificate must stay authorized
+        spawn_local(ping_pong(
+            addr,
+            conn.clone(),
+            ping_response.clone(),
+            fingerprint
+                .clone()
+                .map(|fp| (fp, clipboard.authorized_keys.clone())),
+        ));
 
         // receiver
         spawn_local(receive_loop(
@@ -380,12 +388,21 @@ async fn ping_pong(
     addr: SocketAddr,
     conn: Arc<dyn Conn + Send + Sync>,
     ping_response: Rc<RefCell<HashSet<SocketAddr>>>,
+    authorized: Option<(String, crate::files::tls::AuthorizedKeys)>,
 ) {
     loop {
         let (buf, len) = ProtoEvent::Ping.into();
 
         // send 4 pings, at least one must be answered
         for _ in 0..4 {
+            // no input goes on to a device the user no longer authorizes
+            if let Some((fingerprint, keys)) = &authorized {
+                if !keys.read().expect("lock").contains_key(fingerprint) {
+                    log::info!("{addr} is no longer authorized here: its connection is closed");
+                    let _ = conn.close().await;
+                    return;
+                }
+            }
             if let Err(e) = conn.send(&buf[..len]).await {
                 log::warn!("{addr}: send error `{e}`, closing connection");
                 let _ = conn.close().await;
