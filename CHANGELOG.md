@@ -7,6 +7,12 @@ Writing an entry: a `- ` line per change people will notice, in plain words, und
 between backticks. Each change is translated like the texts of the program: `cargo run -p rustinput-i18n --example
 update-po` puts it in `po/` (context `changelog`), and the window shows it in the language of the windows.
 
+## 0.58.0
+
+- Files: an offer whose sizes do not add up, or of more than a million items, is refused; before, one could get past the check of the free space and fill the disk, or freeze RustInput for hours.
+- Files: inside a folder you send, a link to a file outside that folder is left out (and said so); a link you pick yourself is still sent.
+- Files: a transfer kept to go on with, put aside by a new one, shows up as interrupted, so you can remove it.
+
 ## 0.57.0
 
 - A computer switched off in the list can no longer switch itself back on by sending an arrangement, nor look at or take the clipboard of this one, lock its screen or show the numbers of its monitors.
