@@ -540,7 +540,9 @@ as it was. The new version runs after **Restart now**. From Flatpak, or a folder
 a package, **Download** opens the release page instead.
 
 On Windows, **Update now** runs the updater the installer put next to RustInput (`update-rustinput.ps1`, the
-Start menu's "Update RustInput"), which asks for administrator rights once. On macOS, **Download** opens the release
+Start menu's "Update RustInput"), which asks for administrator rights once. Since 0.61.0 it installs only files whose
+signed checksums the installed RustInput checked (`rustinput verify-release`, the same release key), not only the
+SHA-256 GitHub tells. On macOS, **Download** opens the release
 page. **Preferences > Updates** switches it on or off (`check_updates` in `config.toml`) and asks right away with
 **Check now**. Without `check_updates` there are no notifications, but **Check now** still shows a new version on the
 tray icon.
@@ -736,8 +738,9 @@ The script ([scripts/update-rustinput.ps1](scripts/update-rustinput.ps1)) asks W
    rights, the ports it listens on and the end of its logs.
 
 The **Update RustInput** item of the Start menu runs it, so the next update is one click. Everything it shows also
-goes to `%LOCALAPPDATA%\rustinput\logs\update.log`; the installer logs to `%LOCALAPPDATA%\rustinput\logs\setup-install.log`
-and `C:\Windows\Logs\RustInput\setup.log`, the service to `C:\Windows\Logs\RustInput\service.log`.
+goes to `C:\Windows\Logs\RustInput\update.log` (to `%LOCALAPPDATA%\rustinput\logs\update.log` without administrator
+rights); the installer logs to `C:\Windows\Logs\RustInput\setup-install.log` and `setup.log`, the service to
+`C:\Windows\Logs\RustInput\service.log`.
 
 To go back: `-Restore` returns to the copy kept in `RustInput.previous`, and `-Version 0.23.1` installs that version
 (any version works; one older than 0.24.0, which has no installer, replaces the installation of the installer with one

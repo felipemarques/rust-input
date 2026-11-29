@@ -100,6 +100,18 @@ fn run() -> Result<(), RustInputError> {
             Command::Go { computer } => run_async(rustinput_cli::go(Some(computer)))?,
             Command::Home => run_async(rustinput_cli::go(None))?,
             Command::Mcp => run_async(rustinput_cli::mcp::serve(env!("CARGO_PKG_VERSION")))?,
+            Command::VerifyRelease {
+                sums,
+                signature,
+                file,
+                name,
+            } => match rustinput::self_update::verify_release(&sums, &signature, &file, &name) {
+                Ok(()) => println!("ok {name}: the signature and the checksum match"),
+                Err(e) => {
+                    eprintln!("{name}: {e}");
+                    std::process::exit(1);
+                }
+            },
             #[cfg(windows)]
             Command::WindowsService => windows_supervisor::run().map_err(io::Error::other)?,
             Command::Daemon => {

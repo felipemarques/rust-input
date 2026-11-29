@@ -113,11 +113,38 @@ $FirstServiceVersion = [version]'0.23.0'
 # the installation by the installer, as Windows lists it in Settings > Apps
 # (AppId of build-aux/windows/rustinput.iss)
 $SetupKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{8C7A4E2B-3F1D-4B6A-9E5C-2D7F1A0B6C34}_is1'
+# The folders of Windows and of the user from Windows, not from the variables
+# of the environment (0.61.0): any program of the user may change those
+# (HKCU\Environment), also for this script run as administrator, and so have
+# it install the service in a folder of its choice, or write its logs or
+# remove folders where it wanted.
+$WindowsDir = Split-Path -Parent ([Environment]::SystemDirectory)
+$SystemDrive = Split-Path -Qualifier $WindowsDir
+function Get-MachineValue([string]$Key, [string]$Name) {
+    try {
+        $hklm = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64')
+        $sub = $hklm.OpenSubKey($Key)
+        if (-not $sub) { return $null }
+        $value = [string]$sub.GetValue($Name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        $sub.Close()
+        if (-not $value) { return $null }
+        # the variables of the system only, from Windows too
+        $value = $value -ireplace '%SystemDrive%', $SystemDrive -ireplace '%SystemRoot%', $WindowsDir
+        if ($value -match '%') { return $null }
+        return $value
+    } catch {
+        return $null
+    }
+}
 # 64-bit Program Files, also from a 32-bit PowerShell
-$ProgramFilesDir = $env:ProgramW6432
-if (-not $ProgramFilesDir) { $ProgramFilesDir = $env:ProgramFiles }
+$ProgramFilesDir = Get-MachineValue 'SOFTWARE\Microsoft\Windows\CurrentVersion' 'ProgramFilesDir'
+if (-not $ProgramFilesDir) { $ProgramFilesDir = Join-Path $SystemDrive 'Program Files' }
+# the profile of this user, where Windows keeps it
+$UserSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$profilePath = Get-MachineValue "SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$UserSid" 'ProfileImagePath'
+$LocalAppData = if ($profilePath) { Join-Path $profilePath 'AppData\Local' } else { $env:LOCALAPPDATA }
 # where versions before 0.23.0 were installed
-$OldDefaultDir = Join-Path $env:LOCALAPPDATA 'Programs\RustInput'
+$OldDefaultDir = Join-Path $LocalAppData 'Programs\RustInput'
 if (-not $InstallDir) {
     $InstallDir = Join-Path $ProgramFilesDir 'RustInput'
 }
@@ -125,9 +152,15 @@ $InstallDir = $InstallDir.TrimEnd('\')
 $Exe = Join-Path $InstallDir 'rustinput.exe'
 $PreviousDir = "$InstallDir.previous"
 $StagingDir = "$InstallDir.new"
-$LogDir = Join-Path $env:LOCALAPPDATA 'rustinput\logs'
+# the logs of RustInput, and those of this script: as administrator in the
+# logs of Windows, where only administrators write (in a folder of the user a
+# link put in place of the log would have it write elsewhere)
+$UserLogDir = Join-Path $LocalAppData 'rustinput\logs'
+$ServiceLogDir = Join-Path $WindowsDir 'Logs\RustInput'
+$LogDir = $UserLogDir
+$principal = New-Object Security.Principal.WindowsPrincipal ([Security.Principal.WindowsIdentity]::GetCurrent())
+if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { $LogDir = $ServiceLogDir }
 $UpdateLog = Join-Path $LogDir 'update.log'
-$ServiceLogDir = Join-Path $env:SystemRoot 'Logs\RustInput'
 $ServiceLog = Join-Path $ServiceLogDir 'service.log'
 $MenuKey = 'HKCU:\Software\Classes\AllFilesystemObjects\shell\RustInput.CopyTo'
 
@@ -351,7 +384,7 @@ function New-DownloadFolder {
         New-Item -ItemType Directory -Path $dir | Out-Null
         return $dir
     }
-    $dir = Join-Path $env:SystemRoot (Join-Path 'Temp' $name)
+    $dir = Join-Path $WindowsDir (Join-Path 'Temp' $name)
     $security = New-Object System.Security.AccessControl.DirectorySecurity
     $security.SetAccessRuleProtection($true, $false)
     foreach ($sid in @('S-1-5-18', 'S-1-5-32-544')) {
@@ -523,7 +556,7 @@ function Test-WindowPort([int]$Session) {
 # what the daemon wrote about its rights since `Since`: $true, $false, or
 # $null when it did not say yet
 function Get-DaemonRights([datetime]$Since) {
-    $log = Join-Path $LogDir 'daemon.log'
+    $log = Join-Path $UserLogDir 'daemon.log'
     if (-not (Test-Path -LiteralPath $log)) { return $null }
     if ((Get-Item -LiteralPath $log).LastWriteTime -lt $Since.AddSeconds(-2)) { return $null }
     $line = Get-Content -LiteralPath $log -ErrorAction SilentlyContinue | Where-Object { $_ -match 'daemon, (with|without) administrator rights' } | Select-Object -Last 1
@@ -581,7 +614,7 @@ function Start-RustInput {
     if ($NoStart) {
         Write-Info (T 'the window is not opened (-NoStart)' 'a janela não foi aberta (-NoStart)')
     } else {
-        Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList ('"{0}"' -f $Exe)
+        Start-Process -FilePath (Join-Path $WindowsDir 'explorer.exe') -ArgumentList ('"{0}"' -f $Exe)
         $deadline = (Get-Date).AddSeconds(20)
         while ((Get-Date) -lt $deadline) {
             $running = @(Get-RustInputProcess)
@@ -603,7 +636,7 @@ function Start-RustInput {
         Write-Ok ((T 'running: {0}' 'aberto: {0}') -f $list)
         Show-Ports $running
     }
-    $logs = @((Join-Path $LogDir 'daemon.log'), (Join-Path $LogDir 'rustinput.log'))
+    $logs = @((Join-Path $UserLogDir 'daemon.log'), (Join-Path $UserLogDir 'rustinput.log'))
     if ($service) { $logs += $ServiceLog }
     foreach ($path in $logs) {
         Show-Log $path $started
@@ -898,11 +931,76 @@ function Invoke-Setup([string]$SetupPath) {
 }
 
 # ---------------------------------------------------------------------------
+# the signature of a release
+
+# the first version whose release signs its Windows files
+$FirstSignedVersion = [version]'0.61.0'
+
+# The signature of the release (0.61.0). The SHA-256 of GitHub says only that
+# the file is the one GitHub has, also when someone changed the files of the
+# release; the signed SHA256SUMS says it is the one the release workflow
+# built. The installed RustInput checks it (rustinput verify-release, with the
+# key built into it: Windows PowerShell 5.1 has no Ed25519). Without a
+# RustInput 0.61.0 or newer installed nothing checks it, as before; a version
+# older than 0.61.0, which signs no Windows file, is installed only when
+# asked for by -Version.
+function Test-Signature($Release, $Asset, [string]$File, [string]$Downloads, $TargetVersion) {
+    $own = ConvertTo-Version (Get-ExeVersion $Exe)
+    if (-not $own -or $own -lt $FirstSignedVersion) {
+        Write-Warn (T 'the signature of the release is not checked: no RustInput 0.61.0 or newer is installed to check it' 'a assinatura da release não é conferida: não há um RustInput 0.61.0 ou mais novo instalado para conferir')
+        return
+    }
+    if ($TargetVersion -and $TargetVersion -lt $FirstSignedVersion) {
+        Write-Warn ((T 'version {0} signs no Windows file (it is older than 0.61.0): installed as asked, checked against GitHub only' 'a versão {0} não assina arquivos do Windows (é anterior à 0.61.0): instalada como pedido, conferida só com o GitHub') -f $TargetVersion)
+        return
+    }
+    $sums = @($Release.assets | Where-Object { $_.name -eq 'SHA256SUMS' }) | Select-Object -First 1
+    $signature = @($Release.assets | Where-Object { $_.name -eq 'SHA256SUMS.sig' }) | Select-Object -First 1
+    if (-not $sums -or -not $signature) {
+        throw (T 'the release has no signature: an unsigned file is not installed' 'a release não tem assinatura: um arquivo sem assinatura não é instalado')
+    }
+    $sumsPath = Join-Path $Downloads 'SHA256SUMS'
+    $signaturePath = Join-Path $Downloads 'SHA256SUMS.sig'
+    [void](Save-File $sums.browser_download_url $sumsPath ([long]$sums.size) $sums.name)
+    [void](Save-File $signature.browser_download_url $signaturePath ([long]$signature.size) $signature.name)
+    $out = Join-Path $Downloads 'verify.out'
+    $err = Join-Path $Downloads 'verify.err'
+    # a program of the windows of Windows: Start-Process waits for it
+    $process = Start-Process -FilePath $Exe -ArgumentList @('verify-release', ('"{0}"' -f $sumsPath), ('"{0}"' -f $signaturePath), ('"{0}"' -f $File), $Asset.name) `
+        -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError $err
+    $said = ((@(Get-Content -LiteralPath $out, $err -ErrorAction SilentlyContinue) | Where-Object { $_ }) -join ' ').Trim()
+    if ($process.ExitCode -ne 0) {
+        throw ((T 'the signature of the release does not match: {0}' 'a assinatura da release não confere: {0}') -f $said)
+    }
+    Write-Ok ((T 'signature of the release checked: {0}' 'assinatura da release conferida: {0}') -f $said)
+}
+
+# ---------------------------------------------------------------------------
 # files
 
+# Removes a folder and what is in it, never through a link (0.61.0): a
+# junction or a link in it is removed itself, not what it leads to.
+# Remove-Item -Recurse of Windows PowerShell 5.1 went into junctions, and as
+# administrator it removed what a program of the user had one lead to.
 function Remove-Folder([string]$Path) {
-    if (Test-Path -LiteralPath $Path) {
-        Remove-Item -LiteralPath $Path -Recurse -Force
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if ($item) { Remove-Tree $item }
+}
+
+function Remove-Tree([System.IO.FileSystemInfo]$Item) {
+    $link = ($Item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0
+    if ($Item -is [System.IO.DirectoryInfo]) {
+        if ($link) {
+            # the junction or link itself
+            [System.IO.Directory]::Delete($Item.FullName, $false)
+            return
+        }
+        foreach ($child in $Item.GetFileSystemInfos()) { Remove-Tree $child }
+        $Item.Attributes = [System.IO.FileAttributes]::Directory
+        $Item.Delete()
+    } else {
+        if (-not $link) { $Item.Attributes = [System.IO.FileAttributes]::Normal }
+        $Item.Delete()
     }
 }
 
@@ -991,7 +1089,7 @@ function Install-Shortcuts {
         $made = 'RustInput'
         if (Test-Path -LiteralPath $updater) {
             $name = T 'Update RustInput' 'Atualizar o RustInput'
-            $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+            $powershell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
             New-Shortcut (Join-Path $programs "$name.lnk") $powershell ('-NoProfile -ExecutionPolicy Bypass -File "{0}"' -f $updater) $name
             $made += ", $name"
         }
@@ -1030,7 +1128,7 @@ function Show-Summary([string]$Before, [string]$After, [bool]$Running) {
         Write-Info ((T 'previous version:  {0}' 'versão anterior:   {0}') -f $PreviousDir)
         Write-Detail ((T 'to go back to it:  powershell -ExecutionPolicy Bypass -File "{0}" -Restore' 'para voltar a ela: powershell -ExecutionPolicy Bypass -File "{0}" -Restore') -f (Join-Path $InstallDir $ScriptName))
     }
-    Write-Info ((T 'RustInput logs:    {0}' 'logs do RustInput: {0}') -f $LogDir)
+    Write-Info ((T 'RustInput logs:    {0}' 'logs do RustInput: {0}') -f $UserLogDir)
     if ($service) {
         Write-Info ((T 'service log:       {0}' 'log do serviço:    {0}') -f $ServiceLog)
     }
@@ -1074,6 +1172,11 @@ function Invoke-Uninstall {
     Write-Step (T 'Removing RustInput' 'Removendo o RustInput')
     [void](Remove-SetupInstall)
     [void](Remove-RustInputService)
+    # its own log is in the folder of the logs it removes (as administrator)
+    if ($script:TranscriptOn -and $LogDir -eq $ServiceLogDir) {
+        try { Stop-Transcript | Out-Null } catch { }
+        $script:TranscriptOn = $false
+    }
     foreach ($dir in $InstallDir, $PreviousDir, $StagingDir, "$InstallDir.swap", $OldDefaultDir, "$OldDefaultDir.previous", "$OldDefaultDir.new", $ServiceLogDir) {
         if (Test-Path -LiteralPath $dir) {
             try {
@@ -1101,8 +1204,8 @@ function Invoke-Uninstall {
     Write-Host ''
     Write-Host ('-' * 72) -ForegroundColor DarkGray
     Write-Host (T '  RustInput is removed.' '  O RustInput foi removido.') -ForegroundColor Green
-    Write-Info ((T 'kept, the settings and logs: {0}' 'ficaram as configurações e os logs: {0}') -f (Join-Path $env:LOCALAPPDATA 'rustinput'))
-    Write-Detail ((T 'to remove them too: Remove-Item -Recurse "{0}"' 'para remover também: Remove-Item -Recurse "{0}"') -f (Join-Path $env:LOCALAPPDATA 'rustinput'))
+    Write-Info ((T 'kept, the settings and logs: {0}' 'ficaram as configurações e os logs: {0}') -f (Join-Path $LocalAppData 'rustinput'))
+    Write-Detail ((T 'to remove them too: Remove-Item -Recurse "{0}"' 'para remover também: Remove-Item -Recurse "{0}"') -f (Join-Path $LocalAppData 'rustinput'))
     Write-Host ('-' * 72) -ForegroundColor DarkGray
 }
 
@@ -1299,6 +1402,12 @@ function Invoke-Update {
             throw ((T 'the SHA-256 does not match GitHub ({0} instead of {1}): the download is damaged' 'o SHA-256 não confere com o GitHub ({0} em vez de {1}): o download veio estragado') -f $hash, $digest)
         }
         Write-Ok ((T 'SHA-256 matches GitHub: {0}' 'SHA-256 confere com o GitHub: {0}') -f $hash)
+        try {
+            Test-Signature $release $asset $zip $downloads $targetVersion
+        } catch {
+            Remove-Item -LiteralPath $downloads -Recurse -Force -ErrorAction SilentlyContinue
+            throw
+        }
     } else {
         Remove-Item -LiteralPath $downloads -Recurse -Force -ErrorAction SilentlyContinue
         throw ((T 'GitHub does not list the SHA-256 of {0}: an unchecked file is not installed' 'o GitHub não informa o SHA-256 de {0}: um arquivo não conferido não é instalado') -f $asset.name)

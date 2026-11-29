@@ -346,6 +346,23 @@ $guard = Select-String -LiteralPath $daemonLog -Pattern 'Redirection Guard' | Se
 Write-Host "  $($guard.Line)"
 cmd /c "rmdir `"$received`" 2>&1" | Out-Host
 
+Write-Stage '7f. rustinput verify-release refuses a release that is not signed (0.61.0)'
+# as update-rustinput.ps1 runs it: a program of the windows of Windows,
+# waited for by Start-Process, its output in files
+$fake = Join-Path $env:RUNNER_TEMP 'rustinput-fake-release'
+New-Item -ItemType Directory -Force -Path $fake | Out-Null
+$fakeFile = Join-Path $fake 'rustinput-windows-x86_64-setup.exe'
+[System.IO.File]::WriteAllText($fakeFile, 'not RustInput')
+$fakeHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $fakeFile).Hash.ToLowerInvariant()
+[System.IO.File]::WriteAllText((Join-Path $fake 'SHA256SUMS'), "$fakeHash  rustinput-windows-x86_64-setup.exe`n")
+[System.IO.File]::WriteAllBytes((Join-Path $fake 'SHA256SUMS.sig'), [byte[]](1..64))
+$verify = Start-Process -FilePath $exe -ArgumentList @('verify-release', ('"{0}"' -f (Join-Path $fake 'SHA256SUMS')), ('"{0}"' -f (Join-Path $fake 'SHA256SUMS.sig')), ('"{0}"' -f $fakeFile), 'rustinput-windows-x86_64-setup.exe') `
+    -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $fake 'out.txt') -RedirectStandardError (Join-Path $fake 'err.txt')
+$said = ((@(Get-Content -LiteralPath (Join-Path $fake 'out.txt'), (Join-Path $fake 'err.txt') -ErrorAction SilentlyContinue)) -join ' ').Trim()
+Write-Host "  verify-release: $($verify.ExitCode) $said"
+if ($verify.ExitCode -ne 1) { Fail "7f: verify-release took a signature that is not the release key's (exit $($verify.ExitCode)): $said" }
+if ($said -notmatch 'signature') { Fail "7f: verify-release did not say why: $said" }
+
 Write-Stage '7b. locked: the daemon follows the input to the lock screen'
 $line = 'following the input to the desktop Winlogon of Windows'
 rundll32.exe user32.dll,LockWorkStation
@@ -398,7 +415,17 @@ Test-Exists '7' $remembered $false
 foreach ($dir in $settings) { Test-Exists '7, the settings stay' $dir $true }
 
 Write-Stage '8. update-rustinput.ps1 -Uninstall with nothing installed'
+# a junction in the old folder of the user (0.61.0): the updater as
+# administrator removes the junction, not what it leads to
+$oldDir = Join-Path $env:LOCALAPPDATA 'Programs\RustInput'
+$canary = Join-Path $env:PUBLIC 'rustinput-canary'
+New-Item -ItemType Directory -Force -Path $oldDir, $canary | Out-Null
+Set-Content -LiteralPath (Join-Path $canary 'keep.txt') -Value 'not to be removed'
+New-Item -ItemType Junction -Path (Join-Path $oldDir 'link') -Target $canary | Out-Null
 Invoke-Updater @('-Uninstall')
+Test-Exists '8, the old folder of the user' $oldDir $false
+Test-Exists '8, what its junction led to' (Join-Path $canary 'keep.txt') $true
+Remove-Item -LiteralPath $canary -Recurse -Force -ErrorAction SilentlyContinue
 
 if ($script:Failed) { exit 1 }
 Write-Host 'all good'
