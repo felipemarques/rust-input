@@ -357,6 +357,40 @@ Every transfer is written to a log (`transfers.log` in
 `$XDG_STATE_HOME/rustinput`, `%LOCALAPPDATA%\rustinput` or
 `~/Library/Logs/rustinput`) with its files and sizes.
 
+### Limits on what comes (0.58.0)
+
+An authorized device sends files the user accepts; it should still not be
+able to fill the disk, freeze the daemon or take more than the files. From
+the security audit:
+
+- The total of an offer is `wire::total`, a checked sum: summed without
+  checking (release builds wrap), two entries of 2^63 bytes added up to 0
+  and got past `no_room`. An offer whose sizes do not add up is refused as
+  it is read, and so is one of more than `MAX_ENTRIES` (1,000,000) items; at
+  most `MAX_LEFT_OUT` (10,000) items it says did not come are kept. The
+  sending side refuses to offer more than that itself (`manifest::scan`).
+- `Receiving::finish` listed the top items with a `Vec` searched for each
+  entry: a million entries took hours on the only thread of the daemon. A
+  set now.
+- `safe_path` takes at most `MAX_DEPTH` (128) components: a file 16,000
+  folders deep made `create_dir_all` nest that many calls.
+- A transfer kept to go on with that a new offer puts aside is told like an
+  interrupted one (`Internal::Replaced`, `put_aside`): it was dropped
+  silently, its folder unseen by the user for 7 days.
+- A second `Accept` while the files stream started a second stream, which
+  a cancel did not stop: only an offer waiting for its answer streams.
+- The TCP port takes `MAX_OPEN_FROM` (16) connections at once from an
+  address and `MAX_OPEN` (128) in all, before any certificate: anyone could
+  hold descriptors until the daemon had none left.
+- Texts of the other side (`Decline`'s reason, `Skip`'s why) lose their
+  control characters as they are read: they reached `daemon.log` and
+  `transfers.log`, where a new line made a line of its own. `transfers.log`
+  is for this user alone (0600, also one an older version made).
+- Inside a folder sent, a link goes only to a file of that folder
+  (`LEFT_OUT_LINK_OUTSIDE`): one planted in a folder (`notes ->
+  ~/.ssh/id_ed25519`) sent that file with it. A link the user picked is
+  sent.
+
 ## The Clipboards tab (0.34.0)
 
 The tab shows what every computer copied, one card each (`rustinput-gtk/src/window/clipboard.rs`).

@@ -18,6 +18,39 @@ pub(crate) const CHUNK_SIZE: usize = 256 * 1024;
 
 /// largest accepted frame, offers of many files are the largest ones
 const MAX_FRAME_SIZE: usize = 64 * 1024 * 1024;
+/// The items an offer may hold, and the ones it may say did not come
+/// (0.58.0). A frame of 64 MiB fits about 1.8 million small entries, and the
+/// receiving side does work for each.
+pub(crate) const MAX_ENTRIES: usize = 1_000_000;
+pub(crate) const MAX_LEFT_OUT: usize = 10_000;
+/// the characters kept of a text the other side sends (a reason, a why)
+const MAX_TEXT: usize = 1000;
+
+/// The total size of `entries`; `None` when it does not fit in 64 bits.
+/// Summed without checking, two entries of 2^63 bytes added up to 0 and got
+/// past the check of the free space.
+pub(crate) fn total(entries: &[Entry]) -> Option<u64> {
+    entries
+        .iter()
+        .try_fold(0u64, |sum, e| sum.checked_add(e.size))
+}
+
+/// the entries of an offer that this side takes: not too many, sizes that
+/// add up
+fn offered(entries: Vec<Entry>) -> io::Result<Vec<Entry>> {
+    if entries.len() > MAX_ENTRIES {
+        return Err(invalid(format!("an offer of {} items", entries.len())));
+    }
+    if total(&entries).is_none() {
+        return Err(invalid("an offer whose sizes do not add up"));
+    }
+    Ok(entries)
+}
+
+/// a text of the other side, as it can be logged and shown
+fn text(text: &str) -> String {
+    rustinput_ipc::plain_text(text, MAX_TEXT)
+}
 
 const OFFER: u8 = 1;
 const ACCEPT: u8 = 2;
@@ -266,13 +299,15 @@ pub(crate) async fn read_frame<R: AsyncRead + Unpin>(reader: &mut R) -> io::Resu
     let frame = match kind {
         OFFER => Frame::Offer {
             id,
-            entries: serde_json::from_slice(&rest)
-                .map_err(|e| invalid(format!("invalid offer: {e}")))?,
+            entries: offered(
+                serde_json::from_slice(&rest)
+                    .map_err(|e| invalid(format!("invalid offer: {e}")))?,
+            )?,
         },
         ACCEPT => Frame::Accept { id },
         DECLINE => Frame::Decline {
             id,
-            reason: String::from_utf8_lossy(&rest).into_owned(),
+            reason: text(&String::from_utf8_lossy(&rest)),
         },
         DATA => Frame::Data { id, bytes: rest },
         CANCEL => Frame::Cancel { id },
@@ -290,10 +325,12 @@ pub(crate) async fn read_frame<R: AsyncRead + Unpin>(reader: &mut R) -> io::Resu
             if key.is_empty() || key.len() > 128 {
                 return Err(invalid("invalid key of a resumable offer"));
             }
+            let mut left_out = left_out;
+            left_out.truncate(MAX_LEFT_OUT);
             Frame::OfferResumable {
                 id,
                 key,
-                entries,
+                entries: offered(entries)?,
                 continued,
                 automatic,
                 left_out,
@@ -305,7 +342,7 @@ pub(crate) async fn read_frame<R: AsyncRead + Unpin>(reader: &mut R) -> io::Resu
             Frame::Skip {
                 id,
                 file,
-                why,
+                why: text(&why),
                 detail,
             }
         }
@@ -345,6 +382,46 @@ mod tests {
         let (mut a, mut b) = tokio::io::duplex(1024 * 1024);
         write_frame(&mut a, &frame).await.expect("write");
         read_frame(&mut b).await.expect("read")
+    }
+
+    fn file(path: &str, size: u64) -> Entry {
+        Entry {
+            path: path.into(),
+            dir: false,
+            size,
+            modified: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn an_offer_whose_sizes_do_not_add_up_is_refused() {
+        // two of 2^63 bytes added up to 0 without checking
+        let lying = vec![file("a", 1 << 63), file("b", 1 << 63)];
+        assert_eq!(total(&lying), None);
+        assert_eq!(total(&[file("a", 1), file("b", 2)]), Some(3));
+        let (mut a, mut b) = tokio::io::duplex(1024 * 1024);
+        write_frame(
+            &mut a,
+            &Frame::Offer {
+                id: 1,
+                entries: lying,
+            },
+        )
+        .await
+        .expect("write");
+        assert!(read_frame(&mut b).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn texts_of_the_other_side_are_plain() {
+        let decline = Frame::Decline {
+            id: 1,
+            reason: "no\n[INFO] fake line \u{202e}".into(),
+        };
+        match roundtrip(decline).await {
+            Frame::Decline { reason, .. } => assert_eq!(reason, "no[INFO] fake line"),
+            other => panic!("{other:?}"),
+        }
     }
 
     #[tokio::test]

@@ -15,8 +15,9 @@ use std::{
 use adw::prelude::*;
 use gtk::{gio, glib};
 use rustinput_ipc::{
-    FileOptions, FrontendRequest, LEFT_OUT_CHANGED, LEFT_OUT_GONE, LEFT_OUT_LINK, LEFT_OUT_SPECIAL,
-    LEFT_OUT_UNREADABLE, LeftOut, TransferInfo, TransferState, human_size, visible_name,
+    FileOptions, FrontendRequest, LEFT_OUT_CHANGED, LEFT_OUT_GONE, LEFT_OUT_LINK,
+    LEFT_OUT_LINK_OUTSIDE, LEFT_OUT_SPECIAL, LEFT_OUT_UNREADABLE, LeftOut, TransferInfo,
+    TransferState, human_size, visible_name,
 };
 
 use crate::{
@@ -201,6 +202,7 @@ fn open(path: &Path) {
 fn why(item: &LeftOut) -> String {
     match item.why.as_str() {
         LEFT_OUT_LINK => tr("a link to a folder").to_owned(),
+        LEFT_OUT_LINK_OUTSIDE => tr("a link to a file outside the folder").to_owned(),
         LEFT_OUT_UNREADABLE => trf("could not be read: {error}", &[("error", &item.detail)]),
         LEFT_OUT_SPECIAL => tr("not a file or a folder").to_owned(),
         LEFT_OUT_CHANGED => tr("changed while it was sent").to_owned(),

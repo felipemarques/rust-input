@@ -274,6 +274,11 @@ fn safe_name(name: &str) -> String {
 /// folder, `None` if it tries to leave it.
 pub(crate) fn safe_path(path: &str) -> Option<PathBuf> {
     let mut out = PathBuf::new();
+    // folders in folders: making thousands of them nests calls (and Windows
+    // has no limit on the length of a path that would stop it first)
+    if path.split('/').count() > MAX_DEPTH {
+        return None;
+    }
     for component in path.split('/') {
         if component.is_empty() || component == "." || component == ".." {
             return None;
@@ -282,6 +287,9 @@ pub(crate) fn safe_path(path: &str) -> Option<PathBuf> {
     }
     Some(out)
 }
+
+/// the folders a received path may go down, at most
+const MAX_DEPTH: usize = 128;
 
 /// a file being written
 struct Current {
@@ -807,11 +815,14 @@ impl Receiving {
                 }
             }
         }
+        // in the order they come, each once (a list searched for each of a
+        // million entries took hours)
+        let mut seen = std::collections::HashSet::new();
         let mut top = Vec::new();
         for (_, relative) in &self.entries {
             if let Some(first) = relative.components().next() {
                 let path = self.root.join(first);
-                if !top.contains(&path) {
+                if seen.insert(path.clone()) {
                     top.push(path);
                 }
             }
@@ -856,6 +867,13 @@ pub(crate) fn remove_partial(root: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_path_too_deep_is_not_taken() {
+        let deep = vec!["d"; MAX_DEPTH].join("/");
+        assert!(safe_path(&deep).is_some());
+        assert!(safe_path(&format!("{deep}/one-more")).is_none());
+    }
 
     fn entry(path: &str, dir: bool, size: u64) -> Entry {
         Entry {
