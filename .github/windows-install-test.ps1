@@ -80,6 +80,20 @@ function Invoke-Installer([string]$Label) {
 # what each installation must have: the version, Settings > Apps, the
 # service, how Windows starts it again, and two firewall rules for the
 # installed rustinput.exe that kept the public networks
+# the folder of the program (0.60.0): the service runs what is in it as
+# SYSTEM, so nobody but SYSTEM and the administrators may write in it
+function Test-Protected([string]$Label) {
+    $others = @('S-1-5-32-545', 'S-1-5-11', 'S-1-1-0', 'S-1-5-4')
+    $write = [System.Security.AccessControl.FileSystemRights]'WriteData, AppendData, WriteExtendedAttributes, WriteAttributes, Delete, ChangePermissions, TakeOwnership'
+    foreach ($ace in (Get-Acl -LiteralPath $folder).Access) {
+        if ($ace.AccessControlType -ne 'Allow') { continue }
+        try { $sid = $ace.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { continue }
+        if ($others -contains $sid -and ($ace.FileSystemRights -band $write)) {
+            Fail "${Label}: $($ace.IdentityReference) may write in $folder ($($ace.FileSystemRights))"
+        }
+    }
+    Write-Host "  [ok] only SYSTEM and the administrators may write in $folder"
+}
 function Test-Installed([string]$Label, [string]$Expected, [bool]$BySetup, [bool]$Public = $true) {
     $now = Get-Version $exe
     if ($now -ne $Expected) { Fail "${Label}: rustinput.exe is '$now', not $Expected" }
@@ -175,6 +189,7 @@ Test-Exists '2' (Join-Path $commonStartup 'RustInput.lnk') $true
 Test-Exists '2' (Join-Path $logs 'setup.log') $true
 Get-Content -LiteralPath (Join-Path $logs 'setup.log') -ErrorAction SilentlyContinue | Out-Host
 Test-Daemon '2' $version
+Test-Protected '2'
 
 Write-Stage '3. the installer again'
 Invoke-Installer '3'

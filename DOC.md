@@ -1479,6 +1479,45 @@ the daemon, from the security audit:
   the window at most 256 at once, and at most 8 introductions wait for the
   user.
 
+### The Windows side again (0.60.0)
+
+From the security audit, a program of a user without administrator rights,
+or another user of the computer:
+
+- **An administrator's daemon as the user.** With `login_screen = false` the
+  supervisor started the daemon as the user with the full token of an
+  administrator (`user_token`), and the protections of SYSTEM (Redirection
+  Guard, `as_session_user`, the variables of the system, no `cert_path`) are
+  for SYSTEM only: any program of the user could write `login_screen = false`
+  into the configuration and then have the daemon read or write anything
+  through the pipe, as administrator. That daemon now gets the token the
+  programs of the user get (`session_token`): windows of programs run as
+  administrator are out of its reach, as for any program of the user; with
+  the screens to log on (the default) the daemon is SYSTEM and reaches them.
+- **Another user's pipe.** Every interactive user may make instances of a
+  pipe name (the DACL gives them full access, which the windows need, as
+  `GENERIC_WRITE` holds `FILE_CREATE_PIPE_INSTANCE`), so a user in another
+  session could make instances of `rustinput-<session>` and get the
+  requests of the windows there. `check_server` also refuses a pipe served
+  by a process of another session (`GetNamedPipeServerProcessId`); only
+  when it surely is one, so an error of Windows never keeps a window out.
+- **SYSTEM in the folders of the user.** `transfers.log`, the marker of the
+  muted speakers (0.52.0) and the cleaning up and removing of received files
+  were done as SYSTEM in `%LOCALAPPDATA%`, following a link a program of the
+  user put there (Redirection Guard covers junctions, not the symbolic links
+  of Developer Mode, and Windows 10 has none). They are done as the user
+  (`as_user`, `as_session_user`; the async removal on a thread of its own,
+  as impersonating holds for one thread).
+- **The folder of the program.** The service runs `rustinput.exe` as SYSTEM;
+  a folder chosen elsewhere than Program Files (`C:\RustInput`) inherits from
+  `C:\` that any user may write in it. The installer now always installs in
+  Program Files (`DisableDirPage=yes`; an installation from before stays
+  where it is), and `windows-setup install` gives the folder to SYSTEM and
+  the administrators alone (`protect_folder`, icacls with System32 found by
+  `GetSystemDirectoryW`, not by a variable), refusing to install the service
+  when that fails (`EXIT_FOLDER`). `windows-install-test.ps1` checks that no
+  ACE lets Users, Authenticated Users, Everyone or Interactive write there.
+
 ## The Windows installer
 
 `rustinput-windows-x86_64-setup.exe`, built with Inno Setup 6 from

@@ -496,7 +496,9 @@ impl Receiving {
                 Ok(m) if m.is_file() => Some(m.len()),
                 Ok(_) => {
                     // not what was written there: a link, a folder
-                    let _ = fs::remove_file(&path).or_else(|_| fs::remove_dir_all(&path));
+                    let _ = super::as_user(|| {
+                        fs::remove_file(&path).or_else(|_| fs::remove_dir_all(&path))
+                    });
                     None
                 }
                 Err(_) => None,
@@ -833,7 +835,11 @@ impl Receiving {
     /// removes everything of an incomplete transfer
     pub(crate) async fn discard(self) {
         drop(self.current);
-        if let Err(e) = tokio::fs::remove_dir_all(&self.root).await {
+        // as the user, on a thread of its own (see `as_user`)
+        let root = self.root.clone();
+        let removed =
+            tokio::task::spawn_blocking(move || super::as_user(|| fs::remove_dir_all(&root))).await;
+        if let Ok(Err(e)) = removed {
             log::warn!("could not remove {:?}: {e}", self.root);
         }
         if let Some(kept) = &self.kept {
@@ -852,7 +858,7 @@ impl Receiving {
 /// its `.resume`.
 pub(crate) fn remove_partial(root: &Path) {
     if fs::symlink_metadata(root).is_ok_and(|m| m.is_dir()) {
-        if let Err(e) = fs::remove_dir_all(root) {
+        if let Err(e) = super::as_user(|| fs::remove_dir_all(root)) {
             log::warn!("could not remove {root:?}: {e}");
         }
     }

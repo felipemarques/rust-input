@@ -65,7 +65,7 @@ pub(crate) fn clean_up() -> Result<(), String> {
     if marker.exists() {
         log::info!("sound: unmuting the speakers an earlier RustInput muted");
         set_mute(false)?;
-        let _ = std::fs::remove_file(&marker);
+        let _ = crate::windows_system::as_session_user(|| std::fs::remove_file(&marker));
     }
     Ok(())
 }
@@ -83,10 +83,15 @@ fn mute() -> Result<Option<Muted>, String> {
         return Ok(None);
     }
     if let Some(marker) = marker() {
-        if let Some(dir) = marker.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        std::fs::write(&marker, b"").map_err(|e| format!("{}: {e}", marker.display()))?;
+        // in the folder of the user, as the user (0.60.0): as SYSTEM, a link
+        // put there would have SYSTEM write where the link leads
+        crate::windows_system::as_session_user(|| {
+            if let Some(dir) = marker.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            std::fs::write(&marker, b"")
+        })
+        .map_err(|e| format!("{}: {e}", marker.display()))?;
     }
     unsafe { volume.SetMute(true, std::ptr::null()) }.map_err(|e| e.to_string())?;
     log::info!("sound: the speakers are muted while the sound goes to another computer");
@@ -100,7 +105,7 @@ impl Drop for Muted {
             Err(e) => log::warn!("sound: the speakers could not be unmuted: {e}"),
         }
         if let Some(marker) = marker() {
-            let _ = std::fs::remove_file(marker);
+            let _ = crate::windows_system::as_session_user(|| std::fs::remove_file(&marker));
         }
     }
 }

@@ -404,6 +404,19 @@ impl Supervisor {
             // login_screen = false
             self.remember(None);
         }
+        // As the user, with the token its programs get (0.60.0): with the
+        // full one of an administrator, the daemon had administrator rights
+        // without what keeps SYSTEM from the folders and variables of the
+        // user, and any program of the user (which may write login_screen =
+        // false into the configuration) could have it read or write
+        // anything through the pipe. The windows of programs run as
+        // administrator are then out of its reach, as they are for any
+        // program of the user; with the screens to log on, as SYSTEM, they
+        // are not.
+        let token = match session_token(session)? {
+            Some(limited) => limited,
+            None => token,
+        };
         Ok(Some(Wanted {
             run_as: RunAs::User,
             token: Some(token),
@@ -616,10 +629,9 @@ fn is_elevated(token: HANDLE) -> bool {
     ok != 0 && elevation.TokenIsElevated != 0
 }
 
-/// The token to start the daemon with in `session`: the full one of an
-/// administrator, which User Account Control keeps linked to the limited one
-/// the programs of the user get. `None` if nobody is logged on there.
-fn user_token(session: u32) -> io::Result<Option<OwnedHandle>> {
+/// The token the programs of the user logged on in `session` get (limited,
+/// for an administrator). `None` if nobody is logged on there.
+fn session_token(session: u32) -> io::Result<Option<OwnedHandle>> {
     let mut token = ptr::null_mut();
     if unsafe { WTSQueryUserToken(session, &mut token) } == 0 {
         let e = io::Error::last_os_error();
@@ -628,7 +640,18 @@ fn user_token(session: u32) -> io::Result<Option<OwnedHandle>> {
         }
         return Err(e);
     }
-    let mut token = unsafe { OwnedHandle::from_raw_handle(token) };
+    Ok(Some(unsafe { OwnedHandle::from_raw_handle(token) }))
+}
+
+/// The token of the user logged on in `session`, the full one of an
+/// administrator, which User Account Control keeps linked to the limited one
+/// the programs of the user get: whether the user is an administrator, and
+/// the folders and languages of the user, come from it. `None` if nobody is
+/// logged on there.
+fn user_token(session: u32) -> io::Result<Option<OwnedHandle>> {
+    let Some(mut token) = session_token(session)? else {
+        return Ok(None);
+    };
 
     let mut kind: TOKEN_ELEVATION_TYPE = 0;
     let mut len = 0;

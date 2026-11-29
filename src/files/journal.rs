@@ -58,7 +58,13 @@ impl Journal {
     }
 }
 
+/// opened as the user (0.60.0): as SYSTEM, a link put in its place would
+/// have SYSTEM write where the link leads
 fn open(path: &PathBuf) -> std::io::Result<File> {
+    super::as_user(|| open_here(path))
+}
+
+fn open_here(path: &PathBuf) -> std::io::Result<File> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }

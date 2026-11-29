@@ -45,10 +45,13 @@ VersionInfoTextVersion={#AppVersion}
 VersionInfoDescription=RustInput Setup
 VersionInfoCompany=RustInput
 VersionInfoCopyright=GPL-3.0-or-later. Based on lan-mouse by Ferdinand Schober and contributors
-; where update-rustinput.ps1 installs since 0.23.0
+; where update-rustinput.ps1 installs since 0.23.0; always there for a new
+; installation (0.60.0): the service runs what is in it as SYSTEM, and a folder
+; elsewhere (C:\RustInput) could be written by any user. rustinput.exe
+; windows-setup install makes a folder kept from before the administrators'.
 DefaultDirName={autopf}\RustInput
 UsePreviousAppDir=yes
-DisableDirPage=auto
+DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
 ; the service and the firewall
