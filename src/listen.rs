@@ -11,7 +11,6 @@ use std::{
     net::{IpAddr, SocketAddr},
     rc::Rc,
     sync::{Arc, Mutex, RwLock},
-    time::Duration,
 };
 use thiserror::Error;
 use tokio::{
@@ -22,13 +21,13 @@ use webrtc_dtls::{
     config::{ClientAuthType::RequireAnyClientCert, Config, ExtendedMasterSecretType},
     conn::DTLSConn,
     crypto::Certificate,
-    listener::listen,
 };
-use webrtc_util::{Conn, Error, conn::Listener};
+use webrtc_util::{Conn, Error};
 
 use crate::clipboard::{ClipboardHandle, ClipboardMsg, Peer};
 use crate::config::local_commit;
 use crate::crypto;
+use crate::dtls_listen::DtlsListener;
 use crate::netstats::NetStats;
 
 /// the connection attempts of strangers kept for the window, the latest
@@ -36,6 +35,8 @@ const MAX_ATTEMPTS_KEPT: usize = 16;
 
 #[derive(Error, Debug)]
 pub enum ListenerCreationError {
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
     #[error(transparent)]
     WebrtcUtil(#[from] webrtc_util::Error),
     #[error(transparent)]
@@ -187,7 +188,8 @@ impl RustInputListener {
         let cfg = dtls_config(cert.clone(), verify_peer_certificate);
 
         let listen_addr = SocketAddr::new("0.0.0.0".parse().expect("invalid ip"), port);
-        let mut listener = listen(listen_addr, cfg.clone()).await?;
+        let mut listener = DtlsListener::bind(listen_addr, cfg.clone()).await?;
+        log::info!("listening for DTLS on {}", listener.local_addr());
 
         let conns: Rc<AsyncMutex<Vec<(SocketAddr, ArcConn)>>> =
             Rc::new(AsyncMutex::new(Vec::new()));
@@ -203,48 +205,51 @@ impl RustInputListener {
             let connection_attempts = connection_attempts.clone();
             spawn_local(async move {
                 loop {
-                    let sleep = tokio::time::sleep(Duration::from_secs(2));
                     tokio::select! {
-                        /* workaround for https://github.com/webrtc-rs/webrtc/issues/614 */
-                        _ = sleep => continue,
-                        c = listener.accept() => match c {
+                        // each handshake in its own task (`dtls_listen`):
+                        // one that never ends no longer holds up the others
+                        c = listener.accept() => match c.expect("the listener stopped") {
                             Ok((conn, addr)) => {
                                 log::info!("dtls client connected, ip: {addr}");
                                 let conn = netstats.meter(addr, conn);
+                                // the verifier took exactly one certificate;
+                                // without it, nothing is taken from this one
+                                let Some(fingerprint) = crate::connect::peer_fingerprint(&conn).await else {
+                                    log::warn!("{addr}: a connection without a certificate, closed");
+                                    let _ = conn.close().await;
+                                    continue;
+                                };
                                 let mut conns = conns_clone.lock().await;
+                                // one connection per device: an older one of
+                                // the same certificate is dead, or a way to
+                                // hold more memory (0.59.0)
+                                let mut older = Vec::new();
+                                for (a, c) in conns.iter() {
+                                    if crate::connect::peer_fingerprint(c).await.as_deref() == Some(fingerprint.as_str()) {
+                                        older.push((*a, c.clone()));
+                                    }
+                                }
                                 conns.push((addr, conn.clone()));
-                                let dtls_conn: &DTLSConn = conn.as_any().downcast_ref().expect("dtls conn");
-                                let certs = dtls_conn.connection_state().await.peer_certificates;
-                                let cert = certs.first().expect("cert");
-                                let fingerprint = crypto::generate_fingerprint(cert);
+                                drop(conns);
+                                for (a, c) in older {
+                                    log::info!("{a}: closed, {addr} is the same device connected again");
+                                    let _ = c.close().await;
+                                }
                                 listen_tx.send(ListenEvent::Accept { addr, fingerprint }).expect("channel closed");
                                 spawn_local(read_loop(conns_clone.clone(), addr, conn, listen_tx.clone(), clipboard.clone(), capabilities.clone(), Admission { switched_off: off.clone(), authorized: still_authorized.clone() }));
                             },
-                            Err(e) => {
-                                if let Error::Std(ref e) = e {
-                                    if let Some(e) = e.0.downcast_ref::<webrtc_dtls::Error>() {
-                                        match e {
-                                            webrtc_dtls::Error::ErrVerifyDataMismatch => {
-                                                if let Some(fingerprint) = connection_attempts.lock().expect("lock").pop_front() {
-                                                    listen_tx.send(ListenEvent::Rejected { fingerprint }).expect("channel closed");
-                                                }
-                                            }
-                                            _ => log::warn!("accept: {e}"),
-                                        }
-                                    } else {
-                                        log::warn!("accept: {e:?}");
-                                    }
-                                } else {
-                                    log::warn!("accept: {e:?}");
+                            Err(webrtc_dtls::Error::ErrVerifyDataMismatch) => {
+                                if let Some(fingerprint) = connection_attempts.lock().expect("lock").pop_front() {
+                                    listen_tx.send(ListenEvent::Rejected { fingerprint }).expect("channel closed");
                                 }
                             }
+                            Err(e) => log::warn!("accept: {e}"),
                         },
                         port = request_port_change_rx.recv() => {
                             let port = port.expect("channel closed");
                             let listen_addr = SocketAddr::new("0.0.0.0".parse().expect("invalid ip"), port);
-                            match listen(listen_addr, cfg.clone()).await {
+                            match DtlsListener::bind(listen_addr, cfg.clone()).await {
                                 Ok(new_listener) => {
-                                    let _ = listener.close().await;
                                     listener = new_listener;
                                     port_changed_tx.send(Ok(port)).expect("channel closed");
                                 }
@@ -478,6 +483,7 @@ async fn read_loop(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
     use webrtc_dtls::cipher_suite::CipherSuiteId;
 
     #[test]
@@ -539,18 +545,56 @@ mod tests {
     /// whether a DTLS handshake on this machine gets through
     async fn handshake(server: Config, client: Config) -> bool {
         let at: SocketAddr = "127.0.0.1:0".parse().expect("address");
-        let listener = listen(at, server).await.expect("listen");
-        let addr = listener.addr().await.expect("address");
+        let mut listener = DtlsListener::bind(at, server).await.expect("listen");
+        let addr = listener.local_addr();
         let socket = Arc::new(tokio::net::UdpSocket::bind(at).await.expect("bind"));
         socket.connect(addr).await.expect("connect");
         let both =
             async { tokio::join!(listener.accept(), DTLSConn::new(socket, client, true, None)) };
-        let through = matches!(
+        matches!(
             tokio::time::timeout(Duration::from_secs(5), both).await,
-            Ok((Ok(_), Ok(_)))
-        );
-        let _ = listener.close().await;
-        through
+            Ok((Some(Ok(_)), Ok(_)))
+        )
+    }
+
+    #[tokio::test]
+    async fn a_stranger_that_never_finishes_keeps_nobody_out() {
+        let at: SocketAddr = "127.0.0.1:0".parse().expect("address");
+        let mut listener = DtlsListener::bind(at, dtls_config(certificate(), anyone()))
+            .await
+            .expect("listen");
+        let addr = listener.local_addr();
+        // ClientHellos that are never answered, from many ports
+        let mut strangers = Vec::new();
+        for _ in 0..20 {
+            let stranger = tokio::net::UdpSocket::bind(at).await.expect("bind");
+            let mut hello = vec![22, 0xfe, 0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+            hello.extend_from_slice(&[1; 64]);
+            stranger.send_to(&hello, addr).await.expect("send");
+            strangers.push(stranger);
+        }
+        // and garbage, which opens nothing
+        strangers[0].send_to(b"not dtls", addr).await.expect("send");
+        let socket = Arc::new(tokio::net::UdpSocket::bind(at).await.expect("bind"));
+        socket.connect(addr).await.expect("connect");
+        let client = crate::connect::dtls_config(certificate());
+        let both = async {
+            loop {
+                // the failed handshakes of the strangers come out too
+                match listener.accept().await {
+                    Some(Ok(accepted)) => break accepted,
+                    Some(Err(_)) => continue,
+                    None => panic!("the listener stopped"),
+                }
+            }
+        };
+        let (accepted, connected) = tokio::time::timeout(Duration::from_secs(3), async {
+            tokio::join!(both, DTLSConn::new(socket, client, true, None))
+        })
+        .await
+        .expect("a device gets in while strangers hang");
+        assert!(connected.is_ok());
+        assert_eq!(accepted.1.ip(), addr.ip());
     }
 
     #[tokio::test]

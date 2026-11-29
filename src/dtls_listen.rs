@@ -1,0 +1,353 @@
+//! Accepting the DTLS connections of the other devices (0.59.0), in place
+//! of `webrtc_dtls::listener`. That one made one handshake at a time: a
+//! stranger sending a ClientHello every two seconds, and never answering,
+//! kept everyone else out. And the UDP demultiplexer under it
+//! (`webrtc_util::conn::conn_udp_listener`) kept every address that ever
+//! sent one, each with a buffer without limit, so datagrams sent to them
+//! filled the memory of the daemon.
+//!
+//! Here each handshake runs in a task of its own, for at most
+//! [`HANDSHAKE_TIMEOUT`]. Handshakes under way are limited, from one address
+//! ([`MAX_PENDING_FROM`]) and in all ([`MAX_PENDING`]), and a new one makes
+//! room by dropping the oldest under way rather than being refused: the
+//! source of a datagram can be forged, and refusing would let someone fill
+//! the place of a device with handshakes in its name. A device's own
+//! handshake takes milliseconds, so it gets through unless the network is
+//! flooded. Connections that got through are at most [`MAX_PEERS`]; at most
+//! [`QUEUE`] datagrams wait for a connection to read them; and a connection
+//! is forgotten as it closes, or after [`IDLE`] without a datagram (a
+//! connected device pings twice a second).
+
+use std::{
+    collections::HashMap,
+    io,
+    net::SocketAddr,
+    sync::{Arc, Mutex, Weak},
+    time::{Duration, Instant},
+};
+
+use async_trait::async_trait;
+use tokio::{
+    net::UdpSocket,
+    sync::{Mutex as AsyncMutex, mpsc},
+    task::JoinHandle,
+    time::timeout,
+};
+use webrtc_dtls::{config::Config, conn::DTLSConn};
+use webrtc_util::Conn;
+
+/// handshakes under way at once from one address, and in all
+pub(crate) const MAX_PENDING_FROM: usize = 4;
+pub(crate) const MAX_PENDING: usize = 64;
+/// connections that got through their handshake, at most
+pub(crate) const MAX_PEERS: usize = 256;
+/// datagrams waiting for a connection to read them, at most
+pub(crate) const QUEUE: usize = 256;
+/// how long a handshake may take
+pub(crate) const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
+/// a connection that received nothing for this long is gone
+pub(crate) const IDLE: Duration = Duration::from_secs(30);
+/// the largest datagram read
+const MAX_DATAGRAM: usize = 64 * 1024;
+/// the first byte of a DTLS record of the handshake, and the size of a header
+const HANDSHAKE: u8 = 22;
+const RECORD_HEADER: usize = 13;
+
+pub(crate) type Accepted = Result<(Arc<dyn Conn + Send + Sync>, SocketAddr), webrtc_dtls::Error>;
+
+/// the connection of one remote address
+struct Slot {
+    /// which one, as another may take its address later
+    id: u64,
+    datagrams: mpsc::Sender<Vec<u8>>,
+    /// since when its handshake is under way; `None` once through
+    pending: Option<Instant>,
+}
+
+/// the connections of the remote addresses
+#[derive(Default)]
+struct Table {
+    slots: Mutex<HashMap<SocketAddr, Slot>>,
+}
+
+impl Table {
+    /// forgets the connection `id` of `addr`, if it is still the one there
+    fn remove(&self, addr: SocketAddr, id: u64) {
+        let mut slots = self.slots.lock().expect("lock");
+        if slots.get(&addr).is_some_and(|s| s.id == id) {
+            slots.remove(&addr);
+        }
+    }
+
+    fn through(&self, addr: SocketAddr, id: u64) {
+        if let Some(slot) = self.slots.lock().expect("lock").get_mut(&addr) {
+            if slot.id == id {
+                slot.pending = None;
+            }
+        }
+    }
+}
+
+/// Whether a handshake from `from` may start, making room for it: the
+/// oldest handshake under way from its address, or of all, is dropped (its
+/// channel closes, so it fails). Refused only when too many connections got
+/// through.
+fn make_room(slots: &mut HashMap<SocketAddr, Slot>, from: SocketAddr) -> bool {
+    let through = slots.values().filter(|s| s.pending.is_none()).count();
+    if through >= MAX_PEERS {
+        return false;
+    }
+    let oldest = |slots: &HashMap<SocketAddr, Slot>, same_ip: bool| {
+        slots
+            .iter()
+            .filter(|(a, _)| !same_ip || a.ip() == from.ip())
+            .filter_map(|(a, s)| s.pending.map(|at| (*a, at)))
+            .min_by_key(|(_, at)| *at)
+            .map(|(a, _)| a)
+    };
+    let pending_from = slots
+        .iter()
+        .filter(|(a, s)| a.ip() == from.ip() && s.pending.is_some())
+        .count();
+    if pending_from >= MAX_PENDING_FROM {
+        if let Some(a) = oldest(slots, true) {
+            slots.remove(&a);
+        }
+    }
+    if slots.values().filter(|s| s.pending.is_some()).count() >= MAX_PENDING {
+        if let Some(a) = oldest(slots, false) {
+            slots.remove(&a);
+        }
+    }
+    true
+}
+
+/// A connection with one remote address, over the socket of the listener.
+struct Peer {
+    socket: Arc<UdpSocket>,
+    addr: SocketAddr,
+    id: u64,
+    datagrams: AsyncMutex<mpsc::Receiver<Vec<u8>>>,
+    table: Weak<Table>,
+}
+
+impl Peer {
+    fn forget(&self) {
+        if let Some(table) = self.table.upgrade() {
+            table.remove(self.addr, self.id);
+        }
+    }
+}
+
+#[async_trait]
+impl Conn for Peer {
+    async fn connect(&self, _addr: SocketAddr) -> webrtc_util::Result<()> {
+        Ok(())
+    }
+
+    async fn recv(&self, buf: &mut [u8]) -> webrtc_util::Result<usize> {
+        let mut datagrams = self.datagrams.lock().await;
+        match timeout(IDLE, datagrams.recv()).await {
+            Ok(Some(datagram)) => {
+                let n = datagram.len().min(buf.len());
+                buf[..n].copy_from_slice(&datagram[..n]);
+                Ok(n)
+            }
+            Ok(None) => Err(webrtc_util::Error::ErrClosedListener),
+            Err(_) => {
+                log::debug!("{}: nothing for {} s, closed", self.addr, IDLE.as_secs());
+                self.forget();
+                Err(webrtc_util::Error::ErrTimeout)
+            }
+        }
+    }
+
+    async fn recv_from(&self, buf: &mut [u8]) -> webrtc_util::Result<(usize, SocketAddr)> {
+        Ok((self.recv(buf).await?, self.addr))
+    }
+
+    async fn send(&self, buf: &[u8]) -> webrtc_util::Result<usize> {
+        Ok(self.socket.send_to(buf, self.addr).await?)
+    }
+
+    async fn send_to(&self, buf: &[u8], target: SocketAddr) -> webrtc_util::Result<usize> {
+        Ok(self.socket.send_to(buf, target).await?)
+    }
+
+    fn local_addr(&self) -> webrtc_util::Result<SocketAddr> {
+        Ok(self.socket.local_addr()?)
+    }
+
+    fn remote_addr(&self) -> Option<SocketAddr> {
+        Some(self.addr)
+    }
+
+    async fn close(&self) -> webrtc_util::Result<()> {
+        self.forget();
+        Ok(())
+    }
+
+    fn as_any(&self) -> &(dyn std::any::Any + Send + Sync) {
+        self
+    }
+}
+
+/// Listens for DTLS on `addr`; the connections that got through their
+/// handshake, and the handshakes that failed, come out of [`accept`].
+/// Stops when dropped.
+///
+/// [`accept`]: DtlsListener::accept
+pub(crate) struct DtlsListener {
+    accepted: mpsc::Receiver<Accepted>,
+    task: JoinHandle<()>,
+    addr: SocketAddr,
+}
+
+impl DtlsListener {
+    pub(crate) async fn bind(addr: SocketAddr, config: Config) -> io::Result<Self> {
+        let socket = Arc::new(UdpSocket::bind(addr).await?);
+        let addr = socket.local_addr()?;
+        let (accepted_tx, accepted) = mpsc::channel(MAX_PEERS);
+        let task = tokio::spawn(demux(socket, Arc::default(), config, accepted_tx));
+        Ok(Self {
+            accepted,
+            task,
+            addr,
+        })
+    }
+
+    /// where it listens (the port, when it was 0)
+    pub(crate) fn local_addr(&self) -> SocketAddr {
+        self.addr
+    }
+
+    /// the next connection, or handshake that failed
+    pub(crate) async fn accept(&mut self) -> Option<Accepted> {
+        self.accepted.recv().await
+    }
+}
+
+impl Drop for DtlsListener {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+async fn demux(
+    socket: Arc<UdpSocket>,
+    table: Arc<Table>,
+    config: Config,
+    accepted: mpsc::Sender<Accepted>,
+) {
+    let mut buf = vec![0u8; MAX_DATAGRAM];
+    let mut next_id = 0u64;
+    loop {
+        let (n, from) = match socket.recv_from(&mut buf).await {
+            Ok(received) => received,
+            Err(e) => {
+                // an ICMP error of an earlier send, on some systems
+                log::debug!("dtls: {e}");
+                tokio::time::sleep(Duration::from_millis(10)).await;
+                continue;
+            }
+        };
+        let datagram = buf[..n].to_vec();
+        let known = table
+            .slots
+            .lock()
+            .expect("lock")
+            .get(&from)
+            .map(|s| s.datagrams.clone());
+        if let Some(datagrams) = known {
+            // full: dropped, as the network could have
+            let _ = datagrams.try_send(datagram);
+            continue;
+        }
+        // only a handshake opens a connection
+        if n < RECORD_HEADER || datagram[0] != HANDSHAKE {
+            continue;
+        }
+        next_id += 1;
+        let id = next_id;
+        let (tx, rx) = mpsc::channel(QUEUE);
+        {
+            let mut slots = table.slots.lock().expect("lock");
+            if !make_room(&mut slots, from) {
+                log::debug!("dtls: {from} refused, {} connections open", slots.len());
+                continue;
+            }
+            slots.insert(
+                from,
+                Slot {
+                    id,
+                    datagrams: tx.clone(),
+                    pending: Some(Instant::now()),
+                },
+            );
+        }
+        let _ = tx.try_send(datagram);
+        drop(tx);
+        let peer = Arc::new(Peer {
+            socket: socket.clone(),
+            addr: from,
+            id,
+            datagrams: AsyncMutex::new(rx),
+            table: Arc::downgrade(&table),
+        });
+        let (config, accepted, table) = (config.clone(), accepted.clone(), table.clone());
+        tokio::spawn(async move {
+            match timeout(HANDSHAKE_TIMEOUT, DTLSConn::new(peer, config, false, None)).await {
+                Ok(Ok(conn)) => {
+                    table.through(from, id);
+                    let conn: Arc<dyn Conn + Send + Sync> = Arc::new(conn);
+                    let _ = accepted.send(Ok((conn, from))).await;
+                }
+                Ok(Err(e)) => {
+                    table.remove(from, id);
+                    let _ = accepted.send(Err(e)).await;
+                }
+                Err(_) => {
+                    table.remove(from, id);
+                    log::debug!("dtls: {from} did not finish its handshake in time");
+                }
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn slot(id: u64, pending: Option<Instant>) -> Slot {
+        let (datagrams, _) = mpsc::channel(1);
+        Slot {
+            id,
+            datagrams,
+            pending,
+        }
+    }
+
+    #[test]
+    fn a_new_handshake_makes_room_rather_than_being_refused() {
+        let at = |ip: u8, port: u16| SocketAddr::from(([192, 168, 1, ip], port));
+        let start = Instant::now();
+        let mut slots = HashMap::new();
+        // handshakes in the name of .7, never finished (its address forged)
+        for port in 0..MAX_PENDING_FROM as u16 {
+            assert!(make_room(&mut slots, at(7, port)));
+            let when = start + Duration::from_millis(u64::from(port));
+            slots.insert(at(7, port), slot(u64::from(port), Some(when)));
+        }
+        // .7 itself: the oldest under way makes room
+        assert!(make_room(&mut slots, at(7, 9999)));
+        assert!(!slots.contains_key(&at(7, 0)));
+        assert_eq!(slots.len(), MAX_PENDING_FROM - 1);
+        // connections that got through are not dropped for handshakes
+        let mut slots: HashMap<_, _> = (0..MAX_PEERS as u16)
+            .map(|p| (at(9, p), slot(u64::from(p), None)))
+            .collect();
+        assert!(!make_room(&mut slots, at(10, 1)), "too many through");
+        assert_eq!(slots.len(), MAX_PEERS);
+    }
+}

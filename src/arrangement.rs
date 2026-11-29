@@ -298,13 +298,18 @@ impl Arrangement {
     where
         S: AsyncRead + AsyncWrite + Unpin,
     {
-        let message = timeout(QUESTION_TIMEOUT, read(stream))
-            .await
-            .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "no question"))??;
+        // A stranger gets nothing anyway: its question is read only as far as
+        // a small one goes, and for a short time (0.59.0), so that many of
+        // them hold little. It is read, not left: closing with it unread
+        // resets the connection, and the asker would not see the refusal.
         if !authorized {
+            let _ = timeout(STRANGER_TIMEOUT, read_at_most(stream, MAX_STRANGER)).await;
             let reason = "this computer is not authorized there".to_owned();
             return write(stream, &Message::Refused { reason }).await;
         }
+        let message = timeout(QUESTION_TIMEOUT, read(stream))
+            .await
+            .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "no question"))??;
         let answer = match message {
             Message::Describe => Message::Description(self.describe()),
             Message::Arrange { mut layout, you } => {
@@ -859,10 +864,18 @@ async fn write<S: AsyncWrite + Unpin>(stream: &mut S, message: &Message) -> io::
 }
 
 async fn read<S: AsyncRead + Unpin>(stream: &mut S) -> io::Result<Message> {
+    read_at_most(stream, MAX_MESSAGE).await
+}
+
+/// what a stranger may send before it is refused, and for how long
+const MAX_STRANGER: u32 = 64 * 1024;
+const STRANGER_TIMEOUT: Duration = Duration::from_secs(2);
+
+async fn read_at_most<S: AsyncRead + Unpin>(stream: &mut S, max: u32) -> io::Result<Message> {
     let mut length = [0u8; 4];
     stream.read_exact(&mut length).await?;
     let length = u32::from_be_bytes(length);
-    if length > MAX_MESSAGE {
+    if length > max {
         return Err(invalid("arrangement message too large"));
     }
     let mut data = vec![0; length as usize];
