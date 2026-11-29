@@ -964,8 +964,25 @@ in with `include_str!`). The private key was made on 27/11/2026 with
 key means updating that file, and the RustInput already installed then
 needs one update by hand.
 
-`kind()` decides what replaces this RustInput: `$APPIMAGE` when it runs
-from one in a folder the user may write; the package of Debian when it is
+What the signature proves, and what it does not (0.55.0). It proves the
+checksums were signed by the release job, so replacing the files of a release
+is caught. Only a release of a version gets the key (`prerelease` false): a
+development release of any branch is not signed, so its checksums cannot
+stand in for those of a release. The signed checksums say nothing of their
+version by themselves, and the plain executable has none in its name, so
+those of an older release, put in the place of a new one's, would install
+that older one: `of_version` requires the line of the Debian package of the
+version installed (`rustinput_<version>_<arch>.deb`, in every release) and
+that version newer than the running one. The third-party actions of the
+workflows are pinned to commits, as one in the job with the key could read
+it. Whoever can run the release workflow (push a tag, run it by hand) can
+still get anything signed; a GitHub environment with a required reviewer
+would stop that, at the price of approving each release.
+
+`kind()` decides what replaces this RustInput: `own_appimage()` (`$APPIMAGE`,
+only when this executable runs from inside it, under `$APPDIR`: a RustInput
+started from the terminal of another AppImage inherits its variables) when
+it is in a folder the user may write; the package of Debian when it is
 `/usr/bin/rustinput`, `/var/lib/dpkg/info/rustinput.list` exists and so does
 `pkexec`; else its executable, when its folder is writable and its name
 starts with `rustinput`; nothing in Flatpak. `UpdateState::installable` tells
@@ -976,7 +993,9 @@ The downloads use the HTTPS of `update.rs` (rustls with the certificates of
 the system), follow GitHub's redirect to its storage, read sized and chunked
 answers, and fail after 60 s without data. The file is written beside its
 target as `.<file>.part` and renamed over it, the old one kept as
-`<name>.previous`. `restart()` in `main.rs` starts `self_update::program()`:
+`<name>.previous`. The package is downloaded into a folder of this user
+alone (0700) and installed with `/usr/bin/pkexec /usr/bin/apt-get`, not
+whatever the PATH finds. `restart()` in `main.rs` starts `self_update::program()`:
 the AppImage, or the executable without the " (deleted)" Linux appends once
 it is replaced. Debug builds take `RUSTINPUT_TEST_RELEASES` (a plain HTTP
 server) and `RUSTINPUT_TEST_RELEASE_KEY` (hex) for `e2e-tests/self-update.sh`;
@@ -1308,7 +1327,11 @@ Accepted, in `.cargo/audit.toml`: crypto-bigint 0.5 (RUSTSEC-2026-0387, operatio
 constant in time) comes with p256 and p384 of `webrtc-dtls` 0.12.0, the latest version, which
 pins them. In DTLS it computes only the ephemeral ECDHE key, a new one in every handshake, so
 its timing cannot be measured over many uses; the certificates sign and check with `ring`.
-Remove the line when `webrtc-dtls` moves to crypto-bigint 0.7. The warnings left (unmaintained
+Remove the line when `webrtc-dtls` moves to crypto-bigint 0.7. Also accepted (0.54.1): curve25519-dalek
+4.1.3 (RUSTSEC-2026-0620, a wrong scalar multiplication in its AVX-512 backend), which comes with
+spake2 0.4 of the pairing and x25519-dalek 2 of `webrtc-dtls`; the fix is 5.1, which neither takes
+yet. Its build script builds the AVX-512 code only with a nightly compiler (`cfg(nightly)`), and
+RustInput is built with stable, so that code is not in the binary at all. The warnings left (unmaintained
 crates of `webrtc-dtls`, `zbus` and `ab_glyph`; git2, unsound only in blame and in listing
 remotes, which `shadow-rs` does not do) have no fixed version and do not fail the check.
 

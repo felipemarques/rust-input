@@ -92,9 +92,9 @@ pub(crate) fn current_exe() -> std::io::Result<PathBuf> {
 /// what starts RustInput again: the AppImage it runs from, or its
 /// executable
 pub fn program() -> std::io::Result<PathBuf> {
-    match std::env::var_os("APPIMAGE").map(PathBuf::from) {
-        Some(appimage) if appimage.is_absolute() && appimage.is_file() => Ok(appimage),
-        _ => current_exe(),
+    match rustinput_ipc::own_appimage() {
+        Some(appimage) => Ok(appimage),
+        None => current_exe(),
     }
 }
 
@@ -117,10 +117,9 @@ pub(crate) fn kind() -> Option<Kind> {
     }
     #[cfg(unix)]
     {
-        if let Some(appimage) = std::env::var_os("APPIMAGE").map(PathBuf::from) {
+        if let Some(appimage) = rustinput_ipc::own_appimage() {
             let dir = appimage.parent()?;
-            return (appimage.is_absolute() && appimage.is_file() && writable(dir))
-                .then_some(Kind::AppImage(appimage));
+            return writable(dir).then_some(Kind::AppImage(appimage));
         }
         let exe = current_exe().ok()?;
         if exe == Path::new("/usr/bin/rustinput") {
@@ -183,6 +182,25 @@ fn checksum(sums: &str, file: &str) -> Option<Vec<u8>> {
         let name = name.trim_start().trim_start_matches('*');
         (name == file).then(|| hex(hash)).flatten()
     })
+}
+
+/// Whether `sums` are the checksums of `version`, newer than this one. The
+/// signature proves only that they are of some release: the checksums of an
+/// older one, put in the place of the new ones, would install that older
+/// version (the name of the plain executable has no version). Every release
+/// lists its package of Debian, whose name has the version, so that line
+/// tells which release they are of.
+fn of_version(sums: &str, version: &str) -> Result<(), String> {
+    if !crate::update::newer(version, env!("CARGO_PKG_VERSION")) {
+        return Err(format!("{version} is not newer than this version"));
+    }
+    let deb = Kind::Deb
+        .file(version)
+        .ok_or("no release for this kind of processor")?;
+    match checksum(sums, &deb) {
+        Some(_) => Ok(()),
+        None => Err(format!("the signed checksums are not those of {version}")),
+    }
 }
 
 /// an address `http(s)://host[:port]/path`
@@ -450,6 +468,7 @@ pub(crate) async fn install(
         return Err("the signature of the release is not the one of RustInput".into());
     }
     let sums = String::from_utf8_lossy(&sums);
+    of_version(&sums, &version)?;
     let expected = checksum(&sums, &file).ok_or_else(|| format!("{file} is not in the release"))?;
 
     // beside the file it replaces, so that renaming replaces it at once
@@ -463,7 +482,7 @@ pub(crate) async fn install(
                 .ok_or("no folder for the download")?
                 .join("rustinput")
                 .join("updates");
-            std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            private_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
             dir.join(&file)
         }
     };
@@ -479,8 +498,9 @@ pub(crate) async fn install(
         Kind::Binary(path) | Kind::AppImage(path) => replace(&part, &path),
         Kind::Deb => {
             std::fs::rename(&part, &target).map_err(|e| e.to_string())?;
-            let status = tokio::process::Command::new("pkexec")
-                .args(["apt-get", "install", "-y"])
+            // by their full paths, not the ones the PATH of this user finds
+            let status = tokio::process::Command::new("/usr/bin/pkexec")
+                .args(["/usr/bin/apt-get", "install", "-y"])
                 .arg(&target)
                 .status()
                 .await
@@ -493,6 +513,16 @@ pub(crate) async fn install(
             }
         }
     }
+}
+
+/// `dir` and the folders above it that are missing, those readable only by
+/// this user
+fn private_dir(dir: &Path) -> std::io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(dir)
 }
 
 /// downloads `url` to `part`, checking its SHA-256
@@ -651,6 +681,22 @@ mod tests {
                 .is_err()
         );
         assert!(answered(b"HTTP/1.1 404 Not Found\r\n\r\n").await.is_err());
+    }
+
+    #[test]
+    fn only_the_checksums_of_a_newer_version() {
+        if std::env::consts::ARCH != "x86_64" {
+            return;
+        }
+        let sums = "ab  rustinput-linux-x86_64\ncd  rustinput_99.0.0_amd64.deb\n";
+        assert!(of_version(sums, "99.0.0").is_ok());
+        // older checksums in the place of the new ones
+        assert!(of_version(sums, "99.1.0").is_err());
+        // not newer than this one
+        let this = env!("CARGO_PKG_VERSION");
+        let these = format!("ab  rustinput-linux-x86_64\ncd  rustinput_{this}_amd64.deb\n");
+        assert!(of_version(&these, this).is_err());
+        assert!(of_version("ab  rustinput-linux-x86_64\n", "99.0.0").is_err());
     }
 
     #[test]

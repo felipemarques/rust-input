@@ -65,12 +65,19 @@ pub(crate) fn generate_key_and_cert(path: &Path) -> Result<Certificate, Error> {
     let cert = Certificate::generate_self_signed(["ignored".to_owned()])?;
     let serialized = cert.serialize_pem();
     let parent = path.parent().expect("is a path");
-    fs::create_dir_all(parent)?;
-    // never into a file that is there, which could be a link to another one
-    let f = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)?;
+    let mut dirs = fs::DirBuilder::new();
+    dirs.recursive(true);
+    // the folders it makes are of this user alone
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut dirs, 0o700);
+    dirs.create(parent)?;
+    // never into a file that is there, which could be a link to another one;
+    // readable by this user alone from the start, not only once written
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o400);
+    let f = options.open(path)?;
     #[cfg(unix)]
     {
         let mut perm = f.metadata()?.permissions();
