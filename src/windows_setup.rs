@@ -60,29 +60,36 @@ const SERVICE_TIMEOUT: Duration = Duration::from_secs(30);
 /// too: whether it is there is told by variables any program may change.
 fn protect_folder(dir: &Path) -> std::io::Result<()> {
     let icacls = system_dir()?.join("icacls.exe");
-    let output = std::process::Command::new(icacls)
-        .arg(dir)
-        .args([
-            "/inheritance:r",
-            "/grant:r",
-            // SYSTEM, the administrators, the users
-            "*S-1-5-18:(OI)(CI)F",
-            "*S-1-5-32-544:(OI)(CI)F",
-            "*S-1-5-32-545:(OI)(CI)RX",
-            "/T",
-            "/C",
-            "/Q",
-        ])
-        .output()?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        Err(std::io::Error::other(format!(
-            "icacls: {} {}",
-            output.status,
-            String::from_utf8_lossy(&output.stderr).trim()
-        )))
-    }
+    let run = |args: &[&str]| -> std::io::Result<()> {
+        let output = std::process::Command::new(&icacls)
+            .arg(dir)
+            .args(args)
+            .output()?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(std::io::Error::other(format!(
+                "icacls {}: {} {}",
+                args.join(" "),
+                output.status,
+                String::from_utf8_lossy(&output.stderr).trim()
+            )))
+        }
+    };
+    // the administrators own it: the owner of a folder made by someone else
+    // could always give itself back the right to write
+    run(&["/setowner", "*S-1-5-32-544", "/T", "/C", "/Q"])?;
+    run(&[
+        "/inheritance:r",
+        "/grant:r",
+        // SYSTEM, the administrators, the users
+        "*S-1-5-18:(OI)(CI)F",
+        "*S-1-5-32-544:(OI)(CI)F",
+        "*S-1-5-32-545:(OI)(CI)RX",
+        "/T",
+        "/C",
+        "/Q",
+    ])
 }
 
 /// the System32 folder, from Windows rather than from a variable
