@@ -336,6 +336,10 @@ pub struct LeftOut {
 
 /// left out: a link to a folder, which could lead into itself
 pub const LEFT_OUT_LINK: &str = "link";
+/// Left out: a link inside a folder sent to a file outside it (0.58.0). One
+/// planted in a folder (`notes -> ~/.ssh/id_ed25519`) sent that file with
+/// it. A file or link the user picked is sent.
+pub const LEFT_OUT_LINK_OUTSIDE: &str = "link-outside";
 /// left out: it could not be read (`detail`: the error)
 pub const LEFT_OUT_UNREADABLE: &str = "unreadable";
 /// left out: neither a file nor a folder (a socket, a device)

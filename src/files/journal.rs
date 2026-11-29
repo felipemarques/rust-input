@@ -65,7 +65,19 @@ fn open(path: &PathBuf) -> std::io::Result<File> {
     if fs::metadata(path).is_ok_and(|m| m.len() > MAX_SIZE) {
         let _ = fs::rename(path, path.with_extension("log.old"));
     }
-    OpenOptions::new().create(true).append(true).open(path)
+    let mut options = OpenOptions::new();
+    options.create(true).append(true);
+    // the names of the files sent and received: for this user alone, also a
+    // log an older version made readable by others
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let file = options.open(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = file.set_permissions(fs::Permissions::from_mode(0o600));
+    }
+    Ok(file)
 }
 
 /// "2026-11-20 10:15:03" in the local time zone

@@ -9,7 +9,9 @@ use std::{
     time::UNIX_EPOCH,
 };
 
-use rustinput_ipc::{LEFT_OUT_LINK, LEFT_OUT_SPECIAL, LEFT_OUT_UNREADABLE, LeftOut};
+use rustinput_ipc::{
+    LEFT_OUT_LINK, LEFT_OUT_LINK_OUTSIDE, LEFT_OUT_SPECIAL, LEFT_OUT_UNREADABLE, LeftOut,
+};
 use sha2::{Digest, Sha256};
 
 use super::wire::Entry;
@@ -71,7 +73,7 @@ pub(crate) fn scan(paths: &[PathBuf]) -> io::Result<Manifest> {
             continue;
         };
         let name = unique_name(&name.to_string_lossy(), &mut taken);
-        if let Err(e) = add(&mut manifest, path, name.clone()) {
+        if let Err(e) = add(&mut manifest, path, name.clone(), None) {
             log::warn!("skipping {path:?}: {e}");
             manifest
                 .left_out
@@ -84,10 +86,26 @@ pub(crate) fn scan(paths: &[PathBuf]) -> io::Result<Manifest> {
             "none of the copied files could be read",
         ));
     }
+    // what the other side takes in one offer (0.58.0)
+    if manifest.entries.len() > super::wire::MAX_ENTRIES {
+        return Err(io::Error::other(format!(
+            "{} items, more than the {} sent at once",
+            manifest.entries.len(),
+            super::wire::MAX_ENTRIES
+        )));
+    }
+    manifest.left_out.truncate(super::wire::MAX_LEFT_OUT);
     Ok(manifest)
 }
 
-fn add(manifest: &mut Manifest, path: &Path, name: String) -> io::Result<()> {
+/// Adds `path` as `name`; `within`, for what is inside a folder picked, is
+/// where that folder really is.
+fn add(
+    manifest: &mut Manifest,
+    path: &Path,
+    name: String,
+    within: Option<&Path>,
+) -> io::Result<()> {
     let link = fs::symlink_metadata(path)?;
     let metadata = match fs::metadata(path) {
         Ok(m) => m,
@@ -124,9 +142,14 @@ fn add(manifest: &mut Manifest, path: &Path, name: String) -> io::Result<()> {
             }
         };
         children.sort_by_key(|c| c.file_name());
+        // the folder picked, where it really is (also for one in it)
+        let folder = match within {
+            Some(folder) => folder.to_owned(),
+            None => fs::canonicalize(path)?,
+        };
         for child in children {
             let child_name = format!("{name}/{}", child.file_name().to_string_lossy());
-            if let Err(e) = add(manifest, &child.path(), child_name.clone()) {
+            if let Err(e) = add(manifest, &child.path(), child_name.clone(), Some(&folder)) {
                 log::warn!("skipping {:?}: {e}", child.path());
                 manifest.left_out.push(LeftOut::new(
                     child_name,
@@ -136,6 +159,19 @@ fn add(manifest: &mut Manifest, path: &Path, name: String) -> io::Result<()> {
             }
         }
     } else if metadata.is_file() {
+        // a link inside a folder goes only to a file of that folder
+        if let (true, Some(folder)) = (link.file_type().is_symlink(), within) {
+            if !fs::canonicalize(path).is_ok_and(|target| target.starts_with(folder)) {
+                log::warn!("skipping {path:?}: a link to a file outside the folder");
+                manifest.left_out.push(LeftOut::new(
+                    name,
+                    LEFT_OUT_LINK_OUTSIDE,
+                    // what an older RustInput shows
+                    "a link to a file outside the folder",
+                ));
+                return Ok(());
+            }
+        }
         manifest.entries.push(Entry {
             path: name,
             dir: false,
@@ -265,6 +301,34 @@ mod tests {
         let names: Vec<_> = manifest.entries.iter().map(|e| e.path.as_str()).collect();
         assert_eq!(names, ["link.pdf"]);
         assert!(scan(&[root.join("atalho")]).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_in_a_folder_goes_only_inside_it() {
+        let dir = tree();
+        let root = dir.path();
+        // a link to a file elsewhere, one to a file of the folder
+        std::os::unix::fs::symlink(root.join("relatório.pdf"), root.join("Fotos/segredo")).unwrap();
+        let inside = fs::read_dir(root.join("Fotos"))
+            .unwrap()
+            .filter_map(Result::ok)
+            .find(|e| e.file_type().is_ok_and(|t| t.is_file()))
+            .expect("a file in Fotos")
+            .path();
+        std::os::unix::fs::symlink(&inside, root.join("Fotos/de novo")).unwrap();
+        let manifest = scan(&[root.join("Fotos")]).unwrap();
+        let names: Vec<_> = manifest.entries.iter().map(|e| e.path.as_str()).collect();
+        assert!(!names.contains(&"Fotos/segredo"), "{names:?}");
+        assert!(names.contains(&"Fotos/de novo"), "{names:?}");
+        assert!(
+            manifest
+                .left_out
+                .iter()
+                .any(|l| l.path == "Fotos/segredo" && l.why == LEFT_OUT_LINK_OUTSIDE)
+        );
+        // picked by itself, a link is sent
+        assert!(scan(&[root.join("Fotos/segredo")]).is_ok());
     }
 
     #[test]

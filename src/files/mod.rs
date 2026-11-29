@@ -35,7 +35,7 @@ use std::{
     cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
     fs, io,
-    net::SocketAddr,
+    net::{IpAddr, SocketAddr},
     path::{Path, PathBuf},
     rc::Rc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -478,6 +478,13 @@ enum Internal {
         conn: u64,
         tag: String,
     },
+    /// A transfer kept to go on with was put aside by a new offer on its
+    /// connection: it is told like one interrupted (0.58.0), so the user
+    /// sees it and can remove it, rather than its folder staying unseen.
+    Replaced {
+        conn: u64,
+        receive: Receive,
+    },
 }
 
 struct Task {
@@ -893,6 +900,12 @@ impl Task {
                 // without the service the answer is no
                 let _ = self.asks.send(ask);
             }
+            Internal::Replaced { conn, receive } => {
+                if let Some(kept) = receive.kept {
+                    let peer = self.conn_name(conn);
+                    self.receive_interrupted(conn, receive.id, peer, receive.progress, kept);
+                }
+            }
             Internal::Preempt { conn, tag } => {
                 let stale: Vec<u64> = self
                     .conns
@@ -1115,6 +1128,12 @@ impl Task {
                     return;
                 };
                 let outgoing = &mut self.outgoing[index];
+                // a second answer would start a second stream, which a
+                // cancel would not stop
+                if !matches!(outgoing.state, OutState::Offered(_)) {
+                    log::debug!("file channel: {frame:?} answers no offer waiting");
+                    return;
+                }
                 let Some(manifest) = outgoing.manifest.clone() else {
                     return;
                 };
@@ -1860,6 +1879,7 @@ async fn listen(port: u16, accept: Accept) {
         }
     };
     log::info!("file channel listening on TCP port {port}");
+    let open: Rc<RefCell<HashMap<IpAddr, usize>>> = Default::default();
     loop {
         let (tcp, addr) = match listener.accept().await {
             Ok(accepted) => accepted,
@@ -1869,10 +1889,41 @@ async fn listen(port: u16, accept: Accept) {
                 continue;
             }
         };
+        // anyone may open connections (each one waits up to the handshake
+        // timeout before showing a certificate): a few at once from an
+        // address, a limited number in all, so the descriptors of the
+        // daemon do not run out (0.58.0)
+        let ip = addr.ip().to_canonical();
+        let (from_ip, all) = {
+            let open = open.borrow();
+            (
+                open.get(&ip).copied().unwrap_or(0),
+                open.values().sum::<usize>(),
+            )
+        };
+        if from_ip >= MAX_OPEN_FROM || all >= MAX_OPEN {
+            log::debug!("file channel: {addr} refused, {from_ip} from it and {all} open");
+            continue;
+        }
+        *open.borrow_mut().entry(ip).or_default() += 1;
         let _ = tcp.set_nodelay(true);
-        spawn_local(accept.clone().connection(tcp, addr));
+        let (accept, open) = (accept.clone(), open.clone());
+        spawn_local(async move {
+            accept.connection(tcp, addr).await;
+            let mut open = open.borrow_mut();
+            if let Some(n) = open.get_mut(&ip) {
+                *n -= 1;
+                if *n == 0 {
+                    open.remove(&ip);
+                }
+            }
+        });
     }
 }
+
+/// connections open at once on the TCP port from one address, and in all
+const MAX_OPEN_FROM: usize = 16;
+const MAX_OPEN: usize = 128;
 
 /// opens the file channel to the device with `fingerprint` at `addr`
 async fn connect(
@@ -2213,7 +2264,8 @@ impl Reader {
     /// than what is received without asking. Then the user is asked.
     fn ask(&self, automatic: bool, continued: bool, entries: &[Entry]) -> Option<Asking> {
         let limit = self.ask_above.get();
-        let bytes: u64 = entries.iter().map(|e| e.size).sum();
+        // the sizes add up: checked as the offer was read (`wire::total`)
+        let bytes = wire::total(entries).unwrap_or(u64::MAX);
         if !automatic || continued || limit == 0 || bytes <= limit {
             return None;
         }
@@ -2264,7 +2316,9 @@ impl Reader {
         };
         let files = listing(&entries);
         let started_ms = now_ms();
-        let bytes: u64 = entries.iter().map(|e| e.size).sum();
+        let Some(bytes) = wire::total(&entries) else {
+            return (decline("the sizes of the files do not add up".into()), None);
+        };
         if resumable.is_none() {
             if let Some(reason) = Self::no_room(dir, bytes) {
                 log::warn!("files from {}: {reason}", self.fingerprint);
@@ -2499,9 +2553,7 @@ async fn read_loop(r: Reader, mut reader: ReadHalf<Stream>) {
             Frame::Offer { id, entries } => {
                 pending = None;
                 if let Some(previous) = current.take() {
-                    if !previous.receiving.kept() {
-                        previous.discard().await;
-                    }
+                    put_aside(&r, previous).await;
                 }
                 let (reply, incoming) = r.offer(id, None, entries, Vec::new()).await;
                 current = incoming;
@@ -2519,9 +2571,7 @@ async fn read_loop(r: Reader, mut reader: ReadHalf<Stream>) {
             } => {
                 pending = None;
                 if let Some(previous) = current.take() {
-                    if !previous.receiving.kept() {
-                        previous.discard().await;
-                    }
+                    put_aside(&r, previous).await;
                 }
                 if let Some(asking) = r.ask(automatic, continued, &entries) {
                     pending = Some(Pending {
@@ -2570,7 +2620,10 @@ async fn read_loop(r: Reader, mut reader: ReadHalf<Stream>) {
                 };
                 match c.receiving.skip(file).await {
                     Ok(path) => {
-                        log::info!("file channel: {path} does not come ({why})");
+                        log::info!(
+                            "file channel: {} does not come ({why})",
+                            rustinput_ipc::visible_name(&path)
+                        );
                         c.left_out.push(LeftOut::new(path, &why, detail));
                     }
                     Err(e) => {
@@ -2643,6 +2696,19 @@ async fn read_loop(r: Reader, mut reader: ReadHalf<Stream>) {
         }
     }
     let _ = r.internal.send(Internal::Closed { conn: r.conn });
+}
+
+/// A transfer under way that a new offer replaces: removed, or, kept to go
+/// on with, told to the user like an interrupted one.
+async fn put_aside(r: &Reader, previous: Incoming) {
+    if previous.receiving.kept() {
+        let _ = r.internal.send(Internal::Replaced {
+            conn: r.conn,
+            receive: previous.progress(),
+        });
+    } else {
+        previous.discard().await;
+    }
 }
 
 /// Runs `f` with the rights of the user logged on: when RustInput runs as
