@@ -93,7 +93,7 @@ fn tools() -> Value {
                 "additionalProperties": false
             },
             "annotations": { "readOnlyHint": false, "destructiveHint": false,
-                "idempotentHint": false, "openWorldHint": false }
+                "idempotentHint": false, "openWorldHint": true }
         },
         {
             "name": "check_update",

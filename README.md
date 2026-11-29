@@ -530,9 +530,12 @@ the release, checks that the signature is the one of the release key built into 
 [build-aux/release-key.pub](build-aux/release-key.pub)), downloads the file for this installation and compares its
 SHA-256 with its line, and only then puts it in place of the one it runs from: the executable (the old one stays as
 `rustinput.previous`), the AppImage, or the package of Debian (with `pkexec apt-get`, which asks for the password of
-an administrator). HTTPS proves the files came from GitHub; the signature, that they came from the author of
-RustInput, even if the account or a release were tampered with. Anything that does not match is refused and
-RustInput stays as it was. The new version runs after **Restart now**. From Flatpak, or a folder of the system without
+an administrator). HTTPS proves the files came from GitHub; the signature, that they are those the release workflow
+built and signed for a version, even if the files of a release were replaced afterwards. Only releases of a version are
+signed, and the signed checksums must be those of the version installed, newer than the running one (since 0.55.0), so
+the checksums of an older release cannot bring that one back. It does not protect against someone who can run the
+release workflow itself (who can push to the repository). Anything that does not match is refused and RustInput stays
+as it was. The new version runs after **Restart now**. From Flatpak, or a folder of the system without
 a package, **Download** opens the release page instead.
 
 On Windows, **Update now** runs the updater the installer put next to RustInput (`update-rustinput.ps1`, the

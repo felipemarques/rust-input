@@ -45,7 +45,8 @@ impl Where {
                     .map(|(handle, config, state)| {
                         let name = config
                             .hostname
-                            .clone()
+                            .as_deref()
+                            .map(shown)
                             .or_else(|| config.fix_ips.first().map(|ip| ip.to_string()))
                             .unwrap_or_else(|| handle.to_string());
                         (*handle, name, state.active, state.alive)
@@ -56,7 +57,7 @@ impl Where {
             FrontendEvent::State(handle, config, state) => {
                 if let Some(c) = self.clients.iter_mut().find(|c| c.0 == *handle) {
                     if let Some(name) = &config.hostname {
-                        c.1 = name.clone();
+                        c.1 = shown(name);
                     }
                     c.2 = state.active;
                     c.3 = state.alive;
@@ -429,6 +430,13 @@ async fn execute(cmd: CliSubcommand) -> Result<(), CliError> {
         CliSubcommand::SaveConfig => tx.request(FrontendRequest::SaveConfiguration).await?,
     }
     Ok(())
+}
+
+/// A name to print in a terminal or hand to an agent: a name can come from
+/// another computer (an arrangement it sent), and control characters in it
+/// would be escape sequences for the terminal.
+fn shown(name: &str) -> String {
+    rustinput_ipc::plain_text(name, 256)
 }
 
 #[cfg(test)]

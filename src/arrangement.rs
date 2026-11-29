@@ -303,7 +303,18 @@ impl Arrangement {
         }
         let answer = match message {
             Message::Describe => Message::Description(self.describe()),
-            Message::Arrange { layout, you } => {
+            Message::Arrange { mut layout, you } => {
+                // the names and addresses reach the window, the terminal
+                // (`rustinput status`) and agents (`rustinput mcp`)
+                for machine in &mut layout.machines {
+                    machine.name = rustinput_ipc::plain_text(&machine.name, MAX_NAME);
+                    machine.id = rustinput_ipc::plain_text(&machine.id, 256);
+                    machine.hostname = machine
+                        .hostname
+                        .as_deref()
+                        .map(|h| rustinput_ipc::plain_text(h, 253));
+                }
+                let you = rustinput_ipc::plain_text(&you, 256);
                 log::info!(
                     "arrangement {} from {addr}, with this computer as {you}",
                     layout.revision
@@ -463,6 +474,8 @@ pub(crate) async fn describe(
             // by characters: a long name in Japanese must not be cut in
             // the middle of one
             description.name = rustinput_ipc::plain_text(&description.name, MAX_NAME);
+            description.version = rustinput_ipc::plain_text(&description.version, 32);
+            description.os = rustinput_ipc::plain_text(&description.os, 32);
             Ok((peer, description))
         }
         (_, Message::Refused { reason }) => Err(ArrangeError::Refused(reason)),

@@ -22,10 +22,7 @@ pub(crate) fn install(enabled: bool) {
 /// the program the menu items start: an AppImage itself, not its temporary
 /// mount point
 fn executable() -> Option<PathBuf> {
-    std::env::var_os("APPIMAGE")
-        .map(PathBuf::from)
-        .filter(|p| p.is_file())
-        .or_else(|| std::env::current_exe().ok())
+    rustinput_ipc::own_appimage().or_else(|| std::env::current_exe().ok())
 }
 
 /// `text` quoted for a shell (and for the command lines of Nemo actions)

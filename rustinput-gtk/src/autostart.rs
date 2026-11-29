@@ -27,9 +27,9 @@ pub(crate) fn is_on() -> bool {
 
 /// what starts this RustInput: the AppImage it runs from, or its executable
 fn program() -> io::Result<PathBuf> {
-    match std::env::var_os("APPIMAGE").map(PathBuf::from) {
-        Some(appimage) if appimage.is_file() => Ok(appimage),
-        _ => std::env::current_exe(),
+    match rustinput_ipc::own_appimage() {
+        Some(appimage) => Ok(appimage),
+        None => std::env::current_exe(),
     }
 }
 

@@ -17,7 +17,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 mod dirs;
-pub use dirs::{log_dir, received_dir, transfer_log};
+pub use dirs::{log_dir, own_appimage, received_dir, transfer_log};
 pub use input_event::edge::{EdgeLink, Span};
 
 /// the arrangement of the computers

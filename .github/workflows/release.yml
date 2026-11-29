@@ -258,9 +258,14 @@ jobs:
     # (src/self_update.rs). The Windows files are left out: SignPath may
     # replace them with signed ones after this job, and Windows checks their
     # Authenticode signature.
+    # Only a release of a version is signed, and only its step gets the key:
+    # a development release (a run on any branch, or on main without a new
+    # version) is unreviewed code, and its signed checksums could stand in
+    # for those of a real release.
     - name: Sign the checksums
       env:
-        RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        RELEASE_SIGNING_KEY: ${{ steps.vars.outputs.prerelease == 'false' && secrets.RELEASE_SIGNING_KEY || '' }}
+        PRERELEASE: ${{ steps.vars.outputs.prerelease }}
       run: |
         mkdir -p checksums
         for f in rustinput-linux-x86_64/rustinput-linux-x86_64 \
@@ -274,6 +279,10 @@ jobs:
           (cd "$(dirname "$f")" && sha256sum "$(basename "$f")")
         done > checksums/SHA256SUMS
         cat checksums/SHA256SUMS
+        if [ "$PRERELEASE" != false ]; then
+          echo "a development release: the checksums are not signed"
+          exit 0
+        fi
         if [ -z "$RELEASE_SIGNING_KEY" ]; then
           echo "::warning::no RELEASE_SIGNING_KEY: the checksums are not signed, and RustInput will not install this release by itself"
           exit 0
@@ -290,7 +299,7 @@ jobs:
           exit 1
         fi
     - name: Create Release
-      uses: softprops/action-gh-release@v2
+      uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
       with:
         token: ${{ secrets.GITHUB_TOKEN }}
         tag_name: ${{ steps.vars.outputs.tag_name }}
@@ -359,7 +368,7 @@ jobs:
         name: unsigned-rustinput-exe
         path: exe/rustinput.exe
     - name: Sign rustinput.exe
-      uses: signpath/github-action-submit-signing-request@v3
+      uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
       with:
         api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
         organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -388,7 +397,7 @@ jobs:
         name: unsigned-rustinput-setup
         path: setup/rustinput-windows-x86_64-setup.exe
     - name: Sign the installer
-      uses: signpath/github-action-submit-signing-request@v3
+      uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
       with:
         api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
         organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
