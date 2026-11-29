@@ -60,9 +60,9 @@ const SERVICE_TIMEOUT: Duration = Duration::from_secs(30);
 /// too: whether it is there is told by variables any program may change.
 fn protect_folder(dir: &Path) -> std::io::Result<()> {
     let icacls = system_dir()?.join("icacls.exe");
-    let run = |args: &[&str]| -> std::io::Result<()> {
+    let run = |path: &Path, args: &[&str]| -> std::io::Result<()> {
         let output = std::process::Command::new(&icacls)
-            .arg(dir)
+            .arg(path)
             .args(args)
             .output()?;
         if output.status.success() {
@@ -76,20 +76,25 @@ fn protect_folder(dir: &Path) -> std::io::Result<()> {
             )))
         }
     };
-    // the administrators own it: the owner of a folder made by someone else
-    // could always give itself back the right to write
-    run(&["/setowner", "*S-1-5-32-544", "/T", "/C", "/Q"])?;
-    run(&[
-        "/inheritance:r",
-        "/grant:r",
-        // SYSTEM, the administrators, the users
-        "*S-1-5-18:(OI)(CI)F",
-        "*S-1-5-32-544:(OI)(CI)F",
-        "*S-1-5-32-545:(OI)(CI)RX",
-        "/T",
-        "/C",
-        "/Q",
-    ])
+    // the administrators own it and what is in it: the owner of a folder
+    // made by someone else could always give itself back the right to write
+    run(dir, &["/setowner", "*S-1-5-32-544", "/T", "/Q"])?;
+    // the folder alone, nothing inherited from where it is: SYSTEM, the
+    // administrators, the users (as for a file the ACEs with (OI)(CI) are not
+    // taken, they are not given with /T)
+    run(
+        dir,
+        &[
+            "/inheritance:r",
+            "/grant:r",
+            "*S-1-5-18:(OI)(CI)F",
+            "*S-1-5-32-544:(OI)(CI)F",
+            "*S-1-5-32-545:(OI)(CI)RX",
+            "/Q",
+        ],
+    )?;
+    // and what is in it inherits that alone
+    run(&dir.join("*"), &["/reset", "/T", "/Q"])
 }
 
 /// the System32 folder, from Windows rather than from a variable
