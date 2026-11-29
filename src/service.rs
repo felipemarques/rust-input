@@ -53,6 +53,15 @@ pub enum ServiceError {
     Certificate(#[from] crypto::Error),
 }
 
+/// the answer of a computer to a stream handed out: its handle, its
+/// fingerprint, the stream, whether it sends
+type SoundAnswer = (
+    ClientHandle,
+    Option<String>,
+    crate::sound::wire::StreamId,
+    Result<(), String>,
+);
+
 pub struct Service {
     /// configuration
     config: Config,
@@ -170,10 +179,8 @@ pub struct Service {
     sound: crate::sound::control::SoundControl,
     /// the answers of the computers to the streams handed out: handle, their
     /// fingerprint, whether they send
-    sound_results:
-        tokio::sync::mpsc::UnboundedReceiver<(ClientHandle, Option<String>, Result<(), String>)>,
-    sound_results_tx:
-        tokio::sync::mpsc::UnboundedSender<(ClientHandle, Option<String>, Result<(), String>)>,
+    sound_results: tokio::sync::mpsc::UnboundedReceiver<SoundAnswer>,
+    sound_results_tx: tokio::sync::mpsc::UnboundedSender<SoundAnswer>,
     sound_tick: tokio::time::Interval,
     /// what the window was told about the sound last
     sound_shown: Option<rustinput_ipc::SoundState>,
@@ -524,8 +531,8 @@ impl Service {
                     self.sound.failed(why);
                     self.show_sound();
                 }
-                Some((handle, fingerprint, answer)) = self.sound_results.recv() => {
-                    self.sound_answered(handle, fingerprint, answer);
+                Some((handle, fingerprint, stream, answer)) = self.sound_results.recv() => {
+                    self.sound_answered(handle, fingerprint, stream, answer);
                 }
                 Some(state) = self.install_progress.recv() => {
                     self.updates.install = Some(state);
@@ -1350,21 +1357,21 @@ impl Service {
             );
             let results = self.sound_results_tx.clone();
             tokio::task::spawn_local(async move {
-                let handle = offer.handle;
+                let (handle, stream) = (offer.handle, offer.id);
                 // only a computer authorized here gets a key
                 let expected = match offer.fingerprint {
                     Some(f) => f,
                     None => match arrangement::describe(cert.clone(), addrs.clone(), None).await {
                         Ok((f, _)) => f,
                         Err(e) => {
-                            let _ = results.send((handle, None, Err(e.to_string())));
+                            let _ = results.send((handle, None, stream, Err(e.to_string())));
                             return;
                         }
                     },
                 };
                 if !keys.contains_key(&expected) {
                     let why = "it is not authorized here".to_owned();
-                    let _ = results.send((handle, Some(expected), Err(why)));
+                    let _ = results.send((handle, Some(expected), stream, Err(why)));
                     return;
                 }
                 let answer = arrangement::sound(
@@ -1382,7 +1389,7 @@ impl Service {
                     arrangement::ArrangeError::Refused(reason) => reason,
                     e => e.to_string(),
                 });
-                let _ = results.send((handle, Some(expected), answer));
+                let _ = results.send((handle, Some(expected), stream, answer));
             });
         }
         self.sound.tick();
@@ -1393,14 +1400,20 @@ impl Service {
         &mut self,
         handle: ClientHandle,
         fingerprint: Option<String>,
+        stream: crate::sound::wire::StreamId,
         answer: Result<(), String>,
     ) {
         let volume = fingerprint
             .as_deref()
             .map(|f| self.config.sound_volume(f))
             .unwrap_or_default();
-        self.sound
-            .answered(handle, fingerprint, answer, (volume.volume, volume.muted));
+        self.sound.answered(
+            handle,
+            fingerprint,
+            stream,
+            answer,
+            (volume.volume, volume.muted),
+        );
         self.show_sound();
     }
 

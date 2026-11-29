@@ -6,6 +6,9 @@
 //! `RIS1` | stream (8 bytes) | number (4 bytes, big endian) | sealed sound
 //! and its tag. The head is authenticated too, and the nonce is the stream
 //! and the number: a key belongs to one stream, whose numbers only grow.
+//! Since 0.56.0 the listening computer hands out a new stream at every offer,
+//! so a sending computer that starts again never counts from 0 under a key
+//! it used, and a number of a stream is taken once ([`Replay`]).
 
 use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, Nonce, UnboundKey};
 
@@ -78,6 +81,44 @@ impl Seal {
     }
 }
 
+/// The numbers of one stream already taken (0.56.0): the highest, and which
+/// of the 64 before it. A datagram recorded on the way and sent again is
+/// refused, one that only came late still plays (the window of RFC 4303).
+/// Only for datagrams that opened: a forged one must not move it.
+#[derive(Debug, Default)]
+pub(crate) struct Replay {
+    highest: Option<u32>,
+    /// bit `n`: number `highest - n` was taken
+    seen: u64,
+}
+
+impl Replay {
+    /// whether `number` is new; it is taken
+    pub(crate) fn take(&mut self, number: u32) -> bool {
+        let Some(highest) = self.highest else {
+            self.highest = Some(number);
+            self.seen = 1;
+            return true;
+        };
+        let ahead = number.wrapping_sub(highest);
+        if ahead != 0 && ahead < u32::MAX / 2 {
+            self.seen = if ahead >= 64 {
+                1
+            } else {
+                (self.seen << ahead) | 1
+            };
+            self.highest = Some(number);
+            return true;
+        }
+        let behind = highest.wrapping_sub(number);
+        if behind >= 64 || self.seen & (1 << behind) != 0 {
+            return false;
+        }
+        self.seen |= 1 << behind;
+        true
+    }
+}
+
 /// the stream a datagram says it belongs to
 pub(crate) fn stream_of(datagram: &[u8]) -> Option<StreamId> {
     (datagram.len() == DATAGRAM && &datagram[..4] == MAGIC)
@@ -106,6 +147,24 @@ pub(crate) fn bytes(samples: &[i16; SAMPLES]) -> [u8; PCM_BYTES] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_number_is_taken_once() {
+        let mut replay = Replay::default();
+        assert!(replay.take(10));
+        assert!(!replay.take(10), "the same again");
+        assert!(replay.take(12));
+        assert!(replay.take(11), "late, not yet taken");
+        assert!(!replay.take(11));
+        assert!(replay.take(200));
+        assert!(!replay.take(12), "too far behind");
+        assert!(replay.take(150), "within the window, not taken");
+        // the numbers wrap
+        let mut replay = Replay::default();
+        assert!(replay.take(u32::MAX));
+        assert!(replay.take(0));
+        assert!(!replay.take(u32::MAX));
+    }
 
     #[test]
     fn sealed_and_opened() {

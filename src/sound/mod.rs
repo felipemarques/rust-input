@@ -35,7 +35,7 @@ use std::{
     net::{Ipv6Addr, SocketAddr, UdpSocket},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
     },
     thread::JoinHandle,
     time::{Duration, Instant},
@@ -55,6 +55,10 @@ pub(crate) const DEFAULT_PORT: u16 = 4243;
 pub(crate) const OFFER_PERIOD: Duration = Duration::from_secs(5);
 /// a sending computer stops when it heard nothing for this long
 pub(crate) const OFFER_LIFETIME: Duration = Duration::from_secs(16);
+/// The streams of one sending computer received at once (0.56.0): every
+/// offer hands out a new one, and the one before stays good for the
+/// datagrams still on the way.
+pub(crate) const KEPT_STREAMS: usize = 2;
 
 /// whether this system can share its sound
 pub(crate) const SUPPORTED: bool = cfg!(any(target_os = "linux", windows));
@@ -94,20 +98,71 @@ pub(crate) fn from_hex<const N: usize>(text: &str) -> Option<[u8; N]> {
     Some(out)
 }
 
-/// one sending computer, on the listening one
-struct Source {
+/// one stream of a sending computer, on the listening one
+struct Stream {
+    id: StreamId,
     seal: Seal,
+    replay: wire::Replay,
+}
+
+/// one sending computer, on the listening one: its streams, the newest
+/// last, feed one jitter (its numbers go on from one stream to the next)
+struct Source {
+    streams: Vec<Stream>,
     jitter: Jitter,
     volume: f32,
     muted: bool,
     heard: Option<Instant>,
 }
 
+impl Source {
+    fn new(volume: u8, muted: bool) -> Self {
+        Self {
+            streams: Vec::new(),
+            jitter: Jitter::default(),
+            volume: f32::from(volume.min(100)) / 100.0,
+            muted,
+            heard: None,
+        }
+    }
+
+    /// receives `stream` too, sealed with `key`; the oldest is let go
+    fn add(&mut self, stream: StreamId, key: &[u8; 32]) {
+        if self.streams.iter().any(|s| s.id == stream) {
+            return;
+        }
+        self.streams.push(Stream {
+            id: stream,
+            seal: Seal::new(stream, key),
+            replay: wire::Replay::default(),
+        });
+        if self.streams.len() > KEPT_STREAMS {
+            self.streams.remove(0);
+        }
+    }
+
+    /// Takes `datagram` if it is of one of its streams, opens with its key
+    /// and was not taken already; whether it was of its streams at all.
+    fn take(&mut self, stream: StreamId, datagram: &[u8]) -> bool {
+        let Some(s) = self.streams.iter_mut().find(|s| s.id == stream) else {
+            return false;
+        };
+        if let Some((number, pcm)) = s.seal.open(datagram) {
+            if s.replay.take(number) {
+                self.jitter.push(number, wire::samples(&pcm));
+                self.heard = Some(Instant::now());
+            }
+        }
+        true
+    }
+}
+
 /// The listening side: receives the streams handed out, mixes and plays
 /// them. Stops when dropped.
 pub(crate) struct Listener {
     port: u16,
-    sources: Arc<Mutex<HashMap<StreamId, Source>>>,
+    /// by the handle of the computer in the list
+    sources: Arc<Mutex<HashMap<u64, Source>>>,
     stop: Arc<AtomicBool>,
     threads: Vec<JoinHandle<()>>,
 }
@@ -138,7 +193,7 @@ impl Listener {
         socket
             .set_read_timeout(Some(Duration::from_millis(100)))
             .map_err(|e| e.to_string())?;
-        let sources: Arc<Mutex<HashMap<StreamId, Source>>> = Default::default();
+        let sources: Arc<Mutex<HashMap<u64, Source>>> = Default::default();
         let stop = Arc::new(AtomicBool::new(false));
         let receive = {
             let (sources, stop) = (sources.clone(), stop.clone());
@@ -168,35 +223,45 @@ impl Listener {
         self.port
     }
 
-    /// receives the stream `stream`, sealed with `key`
-    pub(crate) fn add(&self, stream: StreamId, key: &[u8; 32], volume: u8, muted: bool) {
+    /// receives the stream `stream` of the computer `source`, sealed with
+    /// `key` (`volume` and `muted` count for a computer not received yet)
+    pub(crate) fn add(
+        &self,
+        source: u64,
+        stream: StreamId,
+        key: &[u8; 32],
+        volume: u8,
+        muted: bool,
+    ) {
         let mut sources = self.sources.lock().expect("lock");
-        sources.entry(stream).or_insert_with(|| Source {
-            seal: Seal::new(stream, key),
-            jitter: Jitter::default(),
-            volume: f32::from(volume.min(100)) / 100.0,
-            muted,
-            heard: None,
-        });
+        sources
+            .entry(source)
+            .or_insert_with(|| Source::new(volume, muted))
+            .add(stream, key);
     }
 
-    pub(crate) fn remove(&self, stream: &StreamId) {
-        self.sources.lock().expect("lock").remove(stream);
+    /// whether the sound of the computer `source` is received
+    pub(crate) fn receives(&self, source: u64) -> bool {
+        self.sources.lock().expect("lock").contains_key(&source)
     }
 
-    pub(crate) fn set_volume(&self, stream: &StreamId, volume: u8, muted: bool) {
-        if let Some(source) = self.sources.lock().expect("lock").get_mut(stream) {
+    pub(crate) fn remove(&self, source: u64) {
+        self.sources.lock().expect("lock").remove(&source);
+    }
+
+    pub(crate) fn set_volume(&self, source: u64, volume: u8, muted: bool) {
+        if let Some(source) = self.sources.lock().expect("lock").get_mut(&source) {
             source.volume = f32::from(volume.min(100)) / 100.0;
             source.muted = muted;
         }
     }
 
-    /// whether sound of `stream` arrived in the last second
-    pub(crate) fn heard(&self, stream: &StreamId) -> bool {
+    /// whether sound of the computer `source` arrived in the last second
+    pub(crate) fn heard(&self, source: u64) -> bool {
         self.sources
             .lock()
             .expect("lock")
-            .get(stream)
+            .get(&source)
             .and_then(|s| s.heard)
             .is_some_and(|at| at.elapsed() < Duration::from_secs(1))
     }
@@ -212,11 +277,7 @@ impl Drop for Listener {
     }
 }
 
-fn receive(
-    socket: UdpSocket,
-    sources: Arc<Mutex<HashMap<StreamId, Source>>>,
-    stop: Arc<AtomicBool>,
-) {
+fn receive(socket: UdpSocket, sources: Arc<Mutex<HashMap<u64, Source>>>, stop: Arc<AtomicBool>) {
     let mut buf = [0u8; 2048];
     while !stop.load(Ordering::Relaxed) {
         let Ok((n, _)) = socket.recv_from(&mut buf) else {
@@ -227,20 +288,15 @@ fn receive(
             continue;
         };
         let mut sources = sources.lock().expect("lock");
-        if let Some(source) = sources.get_mut(&stream) {
-            if let Some((number, pcm)) = source.seal.open(datagram) {
-                source.jitter.push(number, wire::samples(&pcm));
-                source.heard = Some(Instant::now());
+        for source in sources.values_mut() {
+            if source.take(stream, datagram) {
+                break;
             }
         }
     }
 }
 
-fn play(
-    sources: Arc<Mutex<HashMap<StreamId, Source>>>,
-    stop: Arc<AtomicBool>,
-    failed: impl Fn(String),
-) {
+fn play(sources: Arc<Mutex<HashMap<u64, Source>>>, stop: Arc<AtomicBool>, failed: impl Fn(String)) {
     #[cfg(any(target_os = "linux", windows))]
     {
         let mut player: Option<backend::Player> = None;
@@ -309,18 +365,21 @@ struct Target {
 /// the listening one. Stops when dropped, and the speakers play again.
 pub(crate) struct Sender {
     target: Arc<Mutex<Target>>,
+    /// the number of the next datagram
+    next: Arc<AtomicU32>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Sender {
-    /// sends to `to` the stream `stream` sealed with `key`; with
-    /// `keep_speakers` this computer plays its sound too. `failed` hears why
-    /// it stopped by itself.
+    /// sends to `to` the stream `stream` sealed with `key`, numbering from
+    /// `first`; with `keep_speakers` this computer plays its sound too.
+    /// `failed` hears why it stopped by itself.
     pub(crate) fn start(
         to: SocketAddr,
         stream: StreamId,
         key: &[u8; 32],
+        first: u32,
         keep_speakers: bool,
         failed: impl Fn(String) + Send + 'static,
     ) -> Self {
@@ -330,12 +389,13 @@ impl Sender {
             seal: Seal::new(stream, key),
         }));
         let stop = Arc::new(AtomicBool::new(false));
+        let next = Arc::new(AtomicU32::new(first));
         let thread = {
-            let (target, stop) = (target.clone(), stop.clone());
+            let (target, stop, next) = (target.clone(), stop.clone(), next.clone());
             std::thread::Builder::new()
                 .name("sound-send".into())
                 .spawn(move || {
-                    if let Err(e) = send(target, stop, keep_speakers) {
+                    if let Err(e) = send(target, next, stop, keep_speakers) {
                         log::warn!("sound: sending stopped: {e}");
                         failed(e);
                     }
@@ -345,9 +405,22 @@ impl Sender {
         log::info!("sound: sending to {to}");
         Self {
             target,
+            next,
             stop,
             thread,
         }
+    }
+
+    /// Stops; the stream it sent last and the number it got to, so that a
+    /// sending started again under that key goes on from there (a listening
+    /// computer older than 0.56.0 hands out the same stream again).
+    pub(crate) fn finish(mut self) -> (StreamId, u32) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+        let stream = self.target.lock().expect("lock").stream;
+        (stream, self.next.load(Ordering::Relaxed))
     }
 
     /// the listening computer handed out its stream again (perhaps a new
@@ -374,6 +447,7 @@ impl Drop for Sender {
 
 fn send(
     target: Arc<Mutex<Target>>,
+    next: Arc<AtomicU32>,
     stop: Arc<AtomicBool>,
     keep_speakers: bool,
 ) -> Result<(), String> {
@@ -384,7 +458,7 @@ fn send(
         let socket = UdpSocket::bind(if to.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" })
             .map_err(|e| e.to_string())?;
         let mut pcm = [0u8; PCM_BYTES];
-        let mut number = 0u32;
+        let mut number = next.load(Ordering::Relaxed);
         let mut warned = false;
         while !stop.load(Ordering::Relaxed) {
             capture.read(&mut pcm)?;
@@ -402,12 +476,13 @@ fn send(
             number = number
                 .checked_add(1)
                 .ok_or("the stream ran out of numbers")?;
+            next.store(number, Ordering::Relaxed);
         }
         Ok(())
     }
     #[cfg(not(any(target_os = "linux", windows)))]
     {
-        let _ = (target, stop, keep_speakers);
+        let _ = (target, next, stop, keep_speakers);
         Err("this system does not share its sound".into())
     }
 }
@@ -430,7 +505,7 @@ mod tests {
         let listener = Listener::start(0, |_| {}).expect("listening");
         let (stream, key) = new_stream();
         let (other, other_key) = new_stream();
-        listener.add(stream, &key, 100, false);
+        listener.add(1, stream, &key, 100, false);
         let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
         let to = ("127.0.0.1", listener.port());
         // one datagram only: the stream holds two before it plays, so this
@@ -442,16 +517,41 @@ mod tests {
             .send_to(&Seal::new(stream, &other_key).seal(0, &[0; PCM_BYTES]), to)
             .unwrap();
         std::thread::sleep(Duration::from_millis(200));
-        assert!(!listener.heard(&stream), "not sealed with its key");
+        assert!(!listener.heard(1), "not sealed with its key");
         socket
             .send_to(&Seal::new(stream, &key).seal(0, &[0; PCM_BYTES]), to)
             .unwrap();
         let mut heard = false;
         for _ in 0..20 {
             std::thread::sleep(Duration::from_millis(50));
-            heard |= listener.heard(&stream);
+            heard |= listener.heard(1);
         }
         assert!(heard);
-        assert!(!listener.heard(&other));
+        assert!(!listener.heard(2));
+    }
+
+    #[test]
+    fn a_new_stream_at_every_offer() {
+        let ((s1, k1), (s2, k2), (s3, k3)) = (new_stream(), new_stream(), new_stream());
+        let mut source = Source::new(100, false);
+        source.add(s1, &k1);
+        let pcm = [0; PCM_BYTES];
+        assert!(source.take(s1, &Seal::new(s1, &k1).seal(0, &pcm)));
+        assert_eq!(source.jitter.held(), 1);
+        // sent again: not taken twice
+        source.take(s1, &Seal::new(s1, &k1).seal(0, &pcm));
+        assert_eq!(source.jitter.held(), 1);
+        // the next stream goes on with the numbers, the one before stays
+        source.add(s2, &k2);
+        source.take(s2, &Seal::new(s2, &k2).seal(1, &pcm));
+        source.take(s1, &Seal::new(s1, &k1).seal(2, &pcm));
+        assert_eq!(source.jitter.held(), 3);
+        // two offers later the first is let go
+        source.add(s3, &k3);
+        assert!(!source.take(s1, &Seal::new(s1, &k1).seal(3, &pcm)));
+        assert_eq!(source.jitter.held(), 3);
+        // not sealed with the key of its stream
+        source.take(s3, &Seal::new(s3, &k1).seal(4, &pcm));
+        assert_eq!(source.jitter.held(), 3);
     }
 }

@@ -943,6 +943,27 @@ other rates; `IAudioEndpointVolume` mutes the output, with a marker file in
 `%LOCALAPPDATA%\RustInput` written first so only a mute RustInput made is
 undone). macOS has no backend.
 
+A new key at every offer (0.56.0). Up to 0.55.0 a client kept the stream
+and key of its first offer for as long as it stayed in the list, while a
+`Sender` numbered from 0 every time it started (speakers kept or not,
+sending switched off and on, 16 s without an offer, a failure, the sending
+daemon started again): the same nonce under the same key, so whoever
+captured the datagrams got the XOR of two sounds and could forge datagrams
+(Poly1305 with a repeated nonce). Now `offers_due` draws a new stream and
+key for every offer; the `Offer` keeps the last two (`KEPT_STREAMS`), the
+answer says which one it was for, and the `Listener` receives the last two
+of each computer (`Source` by handle, its `streams`), so the datagrams still
+on the way under the one before play. `retarget` changes the key without
+starting again, its numbers go on, and one jitter takes them across the
+change; a `Sender` started anew is always on a stream never used. Against a
+listening computer older than 0.56.0, which hands out the same stream again,
+`SoundControl::numbers` keeps the number each stream got to and a new
+`Sender` goes on from there (not across a restart of the daemon). Each
+stream also takes a number once (`wire::Replay`, a window of 64 below the
+highest, only for datagrams that opened): before, a stream that went quiet
+took any number again, so datagrams recorded on the way could be played
+into the headphones after a short gap.
+
 The window gets `FrontendEvent::Sound(SoundState)` and sends
 `SetSoundListen`, `SetSoundSend`, `SetSoundKeepSpeakers` and
 `SetSoundVolume { handle, volume, muted }`; the volumes are kept by
