@@ -715,6 +715,47 @@ crossing at once is refused, its clipboard too; B knowing the certificate
 of A still refuses it; switched on again, A crosses and its clipboard
 arrives; switching off just before A crosses keeps the clipboard of B.
 
+On the channel of the arrangement too (0.57.0). Up to 0.56.0 only the sound
+there was refused: a computer switched off sent one `Arrange` placing
+itself next to this one, `apply_layout` found its client and `place_client`
+switched it back on, so it controlled this one again; it could also look at
+the clipboard and its history (`Peek`, `Fetch`), lock the screen or show the
+numbers of the monitors. `Identify`, `Lock` and `Peek` now carry the
+certificate of the asker, like the others, and `handle_arrangement_event`
+refuses every request whose asker `switched_off.refuses` (`asker`, `refuse`:
+a lock or a fetch gets the reason, a look gets a hidden clipboard), and an
+introduction from a certificate switched off. `Describe` is still answered
+(this computer describes the one it switched off, too), and a computer may
+always stop listening. An arrangement sent by a third computer still places
+and switches on the clients next to this one: that is the user arranging
+from another window. `switched-off.sh` checks that A, switched off, sending
+an arrangement that puts it next to B is refused, not applied, and does not
+switch it on, and that its look at the clipboard of B shows nothing.
+
+### Taking an authorization back (0.57.0)
+
+The certificate was checked once, as a connection opened. A device the user
+removed (`RemoveAuthorizedKey`, often because it is not trusted any more)
+kept its connections: it went on entering, typing, sending and taking
+clipboards, and its file channel went on taking files. Now the map of
+authorized keys is looked at again while a connection lasts:
+
+- the DTLS listener (`listen::read_loop`, through `Admission`) at every
+  datagram: the connection is closed, and the emulation lets go of the keys
+  it held when it stops answering (1 s);
+- the connecting side (`connect::ping_pong`) before every ping, twice a
+  second: no input goes on to a device no longer authorized, and the next
+  connection to it is refused as for any stranger;
+- the file channel (`files::read_loop`) at every frame: a transfer under way
+  stops there;
+- the sound sent to it stops at once (`remove_authorized_key`).
+
+`e2e-tests/revoke.sh` checks both sides: B removing A while A controls it
+closes the connection and its mouse no longer moves B, A cannot cross again
+and its files do not arrive; removed in the middle of a large transfer (over
+`net_proxy.py` at 40 MB/s), the file channel closes and the file stops
+there; A removing B closes its connection and nothing more goes to B.
+
 ## Latency and network usage
 
 Every connection of the input channel, made or accepted, is wrapped in a

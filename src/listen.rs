@@ -158,6 +158,7 @@ impl RustInputListener {
         let connection_attempts: Arc<Mutex<VecDeque<String>>> = Default::default();
 
         let authorized = authorized_keys.clone();
+        let still_authorized = authorized_keys.clone();
         let verify_peer_certificate: Option<VerifyPeerCertificateFn> = {
             let connection_attempts = connection_attempts.clone();
             Some(Arc::new(
@@ -217,7 +218,7 @@ impl RustInputListener {
                                 let cert = certs.first().expect("cert");
                                 let fingerprint = crypto::generate_fingerprint(cert);
                                 listen_tx.send(ListenEvent::Accept { addr, fingerprint }).expect("channel closed");
-                                spawn_local(read_loop(conns_clone.clone(), addr, conn, listen_tx.clone(), clipboard.clone(), capabilities.clone(), off.clone()));
+                                spawn_local(read_loop(conns_clone.clone(), addr, conn, listen_tx.clone(), clipboard.clone(), capabilities.clone(), Admission { switched_off: off.clone(), authorized: still_authorized.clone() }));
                             },
                             Err(e) => {
                                 if let Error::Std(ref e) = e {
@@ -368,6 +369,12 @@ impl Stream for RustInputListener {
     }
 }
 
+/// what decides, while a connection lasts, what of its peer is taken
+struct Admission {
+    switched_off: Rc<RefCell<SwitchedOff>>,
+    authorized: crate::files::tls::AuthorizedKeys,
+}
+
 async fn read_loop(
     conns: Rc<AsyncMutex<Vec<(SocketAddr, ArcConn)>>>,
     addr: SocketAddr,
@@ -375,9 +382,16 @@ async fn read_loop(
     dtls_tx: Sender<ListenEvent>,
     clipboard: ClipboardHandle,
     peer_capabilities: PeerCapabilities,
-    switched_off: Rc<RefCell<SwitchedOff>>,
+    admission: Admission,
 ) -> Result<(), Error> {
-    // every connection reaching this point presented an authorized certificate
+    let Admission {
+        switched_off,
+        authorized,
+    } = admission;
+    // every connection reaching this point presented an authorized
+    // certificate; one the user no longer authorizes is closed at its next
+    // datagram (it pings twice a second), and the keys it held are let go
+    // when it stops answering (`emulation`)
     let peer = Peer::Incoming(addr);
     let fingerprint = crate::connect::peer_fingerprint(&conn)
         .await
@@ -385,6 +399,11 @@ async fn read_loop(
     let mut b = [0u8; MAX_DATAGRAM_SIZE];
 
     while let Ok(len) = conn.recv(&mut b).await {
+        if !authorized.read().expect("lock").contains_key(&fingerprint) {
+            log::info!("{addr} is no longer authorized here: its connection is closed");
+            let _ = conn.close().await;
+            break;
+        }
         match Datagram::decode(&b[..len]) {
             Ok(Datagram::Event(ProtoEvent::Ack(HANDSHAKE_PROBE))) => {
                 // The connect side asks whether we know the newer

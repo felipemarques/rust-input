@@ -183,18 +183,22 @@ pub(crate) enum ArrangementEvent {
         from: String,
         addr: SocketAddr,
     },
-    /// an authorized device asks to show the numbers of the monitors
-    Identify { addr: SocketAddr },
-    /// an authorized device asks to lock the screen; `done` tells it how
-    /// that went
+    /// the authorized device with the certificate `from` asks to show the
+    /// numbers of the monitors
+    Identify { addr: SocketAddr, from: String },
+    /// the authorized device with the certificate `from` asks to lock the
+    /// screen; `done` tells it how that went
     Lock {
         addr: SocketAddr,
+        from: String,
         done: oneshot::Sender<Result<(), String>>,
     },
-    /// an authorized device asks what the clipboard holds, unless it still
-    /// holds what `known` stands for (then `None`)
+    /// the authorized device with the certificate `from` asks what the
+    /// clipboard holds, unless it still holds what `known` stands for (then
+    /// `None`)
     Peek {
         addr: SocketAddr,
+        from: String,
         known: Option<u64>,
         /// the history too, unless the asker knows this version of it
         history: Option<u64>,
@@ -328,7 +332,10 @@ impl Arrangement {
                 Message::Arranged
             }
             Message::Identify => {
-                let _ = self.events.send(ArrangementEvent::Identify { addr });
+                let _ = self.events.send(ArrangementEvent::Identify {
+                    addr,
+                    from: peer.to_owned(),
+                });
                 Message::Identified
             }
             Message::Introduce { name, fingerprint } => {
@@ -367,7 +374,11 @@ impl Arrangement {
             }
             Message::Lock => {
                 let (done, result) = oneshot::channel();
-                let _ = self.events.send(ArrangementEvent::Lock { addr, done });
+                let _ = self.events.send(ArrangementEvent::Lock {
+                    addr,
+                    from: peer.to_owned(),
+                    done,
+                });
                 let error = match timeout(LOCK_TIMEOUT, result).await {
                     Ok(Ok(Ok(()))) => None,
                     Ok(Ok(Err(e))) => Some(e),
@@ -380,6 +391,7 @@ impl Arrangement {
                 let (done, result) = oneshot::channel();
                 let _ = self.events.send(ArrangementEvent::Peek {
                     addr,
+                    from: peer.to_owned(),
                     known,
                     history,
                     done,
