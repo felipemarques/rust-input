@@ -255,9 +255,10 @@ jobs:
     # key (the repository secret RELEASE_SIGNING_KEY, Ed25519): RustInput
     # checks them against the public half built into it
     # (build-aux/release-key.pub) before it installs a new version
-    # (src/self_update.rs). The Windows files are left out: SignPath may
-    # replace them with signed ones after this job, and Windows checks their
-    # Authenticode signature.
+    # (src/self_update.rs). The Windows files go in too while SignPath is off
+    # (0.61.0), which would replace them with signed ones after this job:
+    # update-rustinput.ps1 has the installed RustInput check them
+    # (`rustinput verify-release`) before it installs them.
     # Only a release of a version is signed, and only its step gets the key:
     # a development release (a run on any branch, or on main without a new
     # version) is unreviewed code, and its signed checksums could stand in
@@ -266,6 +267,7 @@ jobs:
       env:
         RELEASE_SIGNING_KEY: ${{ steps.vars.outputs.prerelease == 'false' && secrets.RELEASE_SIGNING_KEY || '' }}
         PRERELEASE: ${{ steps.vars.outputs.prerelease }}
+        SIGNPATH: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
       run: |
         mkdir -p checksums
         for f in rustinput-linux-x86_64/rustinput-linux-x86_64 \
@@ -278,6 +280,13 @@ jobs:
                  rustinput-macos-arm64/rustinput-macos-arm64.zip; do
           (cd "$(dirname "$f")" && sha256sum "$(basename "$f")")
         done > checksums/SHA256SUMS
+        if [ -z "$SIGNPATH" ]; then
+          for f in rustinput-windows-x86_64/rustinput-windows-x86_64.zip \
+                   rustinput-windows-x86_64/rustinput-windows-x86_64-setup.exe \
+                   scripts/update-rustinput.ps1; do
+            (cd "$(dirname "$f")" && sha256sum "$(basename "$f")")
+          done >> checksums/SHA256SUMS
+        fi
         cat checksums/SHA256SUMS
         if [ "$PRERELEASE" != false ]; then
           echo "a development release: the checksums are not signed"

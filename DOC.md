@@ -1518,6 +1518,40 @@ or another user of the computer:
   when that fails (`EXIT_FOLDER`). `windows-install-test.ps1` checks that no
   ACE lets Users, Authenticated Users, Everyone or Interactive write there.
 
+### The updater of Windows (0.61.0)
+
+From the security audit, `scripts/update-rustinput.ps1`, which runs as
+administrator:
+
+- **No signature.** It compared the download with the SHA-256 GitHub tells,
+  which only says the file is the one GitHub has, also after someone replaced
+  the files of a release. `release.yml` now puts the Windows files (the zip,
+  the installer, the script) into the signed `SHA256SUMS` while SignPath is
+  off (it would replace them after the job), and `Test-Signature` has the
+  installed RustInput check them: `rustinput verify-release <SHA256SUMS>
+  <SHA256SUMS.sig> <file> <name>` (`self_update::verify_release`, the key
+  built in; Windows PowerShell 5.1 has no Ed25519), run with
+  `Start-Process -Wait` as rustinput.exe is a program of the windows. A
+  release from 0.61.0 on without the signature, or whose signature does not
+  match, is not installed; without a RustInput 0.61.0 or newer installed,
+  nothing checks it (as before); an older version asked for with `-Version`
+  is installed with a warning.
+- **The variables of the user.** As administrator it took Program Files,
+  `%SystemRoot%` and `%LOCALAPPDATA%` from the environment, which a program
+  of the user may change (`HKCU\Environment`): the service could have been
+  installed into a folder of that program, and the logs written, or folders
+  removed, where it chose. They come from Windows now: System32 from
+  `[Environment]::SystemDirectory`, Program Files and the profile from the
+  64-bit registry of the machine (`ProfileList`), expanded with those alone.
+  The script's own logs, as administrator, go to the logs of Windows, and
+  the shortcut "Update RustInput" of all users runs the PowerShell of
+  System32.
+- **Junctions.** `Remove-Item -Recurse` of Windows PowerShell 5.1 goes into
+  junctions: `Remove-Folder` (`Remove-Tree`) removes a junction or link
+  itself, never what it leads to. `windows-install-test.ps1` checks both:
+  `verify-release` refuses a forged signature (7f), and `-Uninstall` with a
+  junction in the old folder of the user leaves what it led to (8).
+
 ## The Windows installer
 
 `rustinput-windows-x86_64-setup.exe`, built with Inno Setup 6 from

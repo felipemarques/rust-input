@@ -203,6 +203,58 @@ fn of_version(sums: &str, version: &str) -> Result<(), String> {
     }
 }
 
+/// Whether `file`, downloaded as `name`, is the one in the release whose
+/// checksums are `sums`, signed with the release key as `signature` (for
+/// `rustinput verify-release`, which update-rustinput.ps1 asks on Windows).
+pub fn verify_release(
+    sums: &Path,
+    signature: &Path,
+    file: &Path,
+    name: &str,
+) -> Result<(), String> {
+    let read = |path: &Path| std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()));
+    let file = {
+        use std::io::Read;
+        let mut f = std::fs::File::open(file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let mut hasher = Sha256::new();
+        let mut buf = vec![0u8; 1 << 20];
+        loop {
+            let n = f.read(&mut buf).map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            hasher.update(&buf[..n]);
+        }
+        hasher.finalize().to_vec()
+    };
+    verified(
+        &release_key()?,
+        &read(sums)?,
+        &read(signature)?,
+        &file,
+        name,
+    )
+}
+
+/// whether `hash` is the line of `name` in `sums`, signed with `key`
+fn verified(
+    key: &[u8],
+    sums: &[u8],
+    signature: &[u8],
+    hash: &[u8],
+    name: &str,
+) -> Result<(), String> {
+    if !signed(key, sums, signature) {
+        return Err("the signature of the release is not the one of RustInput".into());
+    }
+    let sums = String::from_utf8_lossy(sums);
+    let expected = checksum(&sums, name).ok_or_else(|| format!("{name} is not in the release"))?;
+    if expected != hash {
+        return Err("the file does not match the signed checksum".into());
+    }
+    Ok(())
+}
+
 /// an address `http(s)://host[:port]/path`
 #[derive(Debug, PartialEq, Eq)]
 struct Url {
@@ -605,6 +657,38 @@ mod tests {
             sums,
             signature.as_ref()
         ));
+    }
+
+    #[test]
+    fn a_file_of_a_signed_release() {
+        let rng = ring::rand::SystemRandom::new();
+        let pkcs8 = ring::signature::Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
+        let pair = ring::signature::Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
+        let key = pair.public_key().as_ref();
+        let hash = Sha256::digest(b"setup").to_vec();
+        let sums = format!("{}  rustinput-windows-x86_64-setup.exe\n", to_hex(&hash));
+        let signature = pair.sign(sums.as_bytes());
+        let name = "rustinput-windows-x86_64-setup.exe";
+        let sig = signature.as_ref();
+        assert!(verified(key, sums.as_bytes(), sig, &hash, name).is_ok());
+        let other = Sha256::digest(b"other").to_vec();
+        assert!(verified(key, sums.as_bytes(), sig, &other, name).is_err());
+        assert!(
+            verified(
+                key,
+                sums.as_bytes(),
+                sig,
+                &hash,
+                "rustinput-windows-x86_64.zip"
+            )
+            .is_err()
+        );
+        let changed = sums.replace("setup", "Setup");
+        assert!(verified(key, changed.as_bytes(), sig, &hash, name).is_err());
+    }
+
+    fn to_hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
     }
 
     #[test]

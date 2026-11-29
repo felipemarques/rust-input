@@ -259,6 +259,16 @@ pub enum Command {
     Mcp,
     /// run in daemon mode
     Daemon,
+    /// Checks a file downloaded from a release (0.61.0): `sums` (its
+    /// SHA256SUMS) signed by the release key as `signature`, and the line of
+    /// `name` in it the SHA-256 of `file`. update-rustinput.ps1 asks the
+    /// installed RustInput, as Windows PowerShell 5.1 has no Ed25519.
+    VerifyRelease {
+        sums: PathBuf,
+        signature: PathBuf,
+        file: PathBuf,
+        name: String,
+    },
     /// run as the Windows service "RustInput", which Windows starts: it keeps
     /// the daemon running in the session of the user at the screen, with the
     /// administrator rights of that user (installed by the installer or by
