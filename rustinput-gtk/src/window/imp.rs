@@ -21,6 +21,12 @@ pub struct Window {
     pub version_row: TemplateChild<ActionRow>,
     #[template_child]
     pub theme_row: TemplateChild<adw::ComboRow>,
+    #[template_child]
+    pub tray_icon_row: TemplateChild<ActionRow>,
+    #[template_child]
+    pub tray_icon_switch: TemplateChild<gtk::Switch>,
+    /// the tray icon switch is being set to what the service has
+    pub updating_tray_icon: Cell<bool>,
     /// the theme row is being set to what the service has
     pub updating_theme: Cell<bool>,
     #[template_child]
@@ -371,6 +377,7 @@ impl ObjectImpl for Window {
         obj.setup_authorized();
         obj.setup_arrangement();
         obj.setup_language();
+        obj.setup_tray_icon();
         obj.setup_updates();
         obj.setup_clipboards();
         obj.setup_network();

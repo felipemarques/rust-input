@@ -535,6 +535,20 @@
                                 <property name="subtitle" translatable="yes">Of the windows, the menus and the radial menu, on this computer</property>
                               </object>
                             </child>
+                            <child>
+                              <!-- Linux and Windows; hidden on macOS (menu bar item) -->
+                              <object class="AdwActionRow" id="tray_icon_row">
+                                <property name="title" translatable="yes">Show the icon in the system tray</property>
+                                <property name="subtitle" translatable="yes">Off: RustInput keeps running; open it again from the applications menu to see this window</property>
+                                <property name="activatable-widget">tray_icon_switch</property>
+                                <child>
+                                  <object class="GtkSwitch" id="tray_icon_switch">
+                                    <property name="valign">center</property>
+                                    <property name="active">true</property>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
                           </object>
                         </child>
                         <child>

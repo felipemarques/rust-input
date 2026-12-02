@@ -271,95 +271,103 @@ msgstr "Lingua"
 msgid "Of the windows, the menus and the radial menu, on this computer"
 msgstr "Delle finestre, dei menu e del menu radiale, su questo computer"
 
+#: rustinput-gtk/resources/window.ui:541
+msgid "Show the icon in the system tray"
+msgstr "Mostra l’icona nell’area di notifica"
+
 #: rustinput-gtk/resources/window.ui:542
+msgid "Off: RustInput keeps running; open it again from the applications menu to see this window"
+msgstr "Disattivato: RustInput continua a funzionare; riaprilo dal menu delle applicazioni per vedere questa finestra"
+
+#: rustinput-gtk/resources/window.ui:556
 msgid "Updates"
 msgstr "Aggiornamenti"
 
-#: rustinput-gtk/resources/window.ui:545
+#: rustinput-gtk/resources/window.ui:559
 msgid "Look for new versions"
 msgstr "Cerca nuove versioni"
 
-#: rustinput-gtk/resources/window.ui:546
+#: rustinput-gtk/resources/window.ui:560
 msgid "Asks GitHub for the number of the latest version when RustInput starts and every 12 hours. Nothing about you or your computers is sent."
 msgstr "Chiede a GitHub il numero dell'ultima versione all'avvio di RustInput e ogni 12 ore. Non viene inviato nulla su di te o sui tuoi computer."
 
-#: rustinput-gtk/resources/window.ui:557
+#: rustinput-gtk/resources/window.ui:571
 msgid "Latest version"
 msgstr "Ultima versione"
 
-#: rustinput-gtk/resources/window.ui:569
+#: rustinput-gtk/resources/window.ui:583
 msgid "Check now"
 msgstr "Controlla ora"
 
-#: rustinput-gtk/resources/window.ui:582
+#: rustinput-gtk/resources/window.ui:596
 msgid "Show this clipboard to the other computers"
 msgstr "Mostra questi appunti agli altri computer"
 
-#: rustinput-gtk/resources/window.ui:583
+#: rustinput-gtk/resources/window.ui:597
 msgid "In their Clipboards tab, to the computers authorized here, which can also copy it from there. Passwords marked by a password manager are never shown."
 msgstr "Nella loro scheda Appunti, ai computer autorizzati qui, che possono anche copiarli da lì. Le password contrassegnate da un gestore di password non vengono mai mostrate."
 
-#: rustinput-gtk/resources/window.ui:595
+#: rustinput-gtk/resources/window.ui:609
 msgid "Keep a history of the copies"
 msgstr "Conserva una cronologia delle copie"
 
-#: rustinput-gtk/resources/window.ui:596
+#: rustinput-gtk/resources/window.ui:610
 msgid "The last copies of this computer, in memory only: they are gone when RustInput closes. Passwords marked by a password manager are not kept."
 msgstr "Le ultime copie di questo computer, solo in memoria: spariscono quando RustInput si chiude. Le password contrassegnate da un gestore di password non vengono conservate."
 
-#: rustinput-gtk/resources/window.ui:610
+#: rustinput-gtk/resources/window.ui:624
 msgid "File transfers"
 msgstr "Trasferimenti di file"
 
-#: rustinput-gtk/resources/window.ui:611
+#: rustinput-gtk/resources/window.ui:625
 msgid "Copy files on one computer and paste them on another"
 msgstr "Copia file su un computer e incollali su un altro"
 
-#: rustinput-gtk/resources/window.ui:617
+#: rustinput-gtk/resources/window.ui:631
 msgid "Allowed to connect"
 msgstr "Autorizzati a connettersi"
 
-#: rustinput-gtk/resources/window.ui:618
+#: rustinput-gtk/resources/window.ui:632
 msgid "The computers whose certificate this one accepts. A computer that is not here asks first, with a code."
 msgstr "I computer di cui questo accetta il certificato. Un computer che non è qui chiede prima, con un codice."
 
-#: rustinput-gtk/resources/window.ui:637
+#: rustinput-gtk/resources/window.ui:651
 msgid "No computers allowed yet"
 msgstr "Ancora nessun computer autorizzato"
 
-#: rustinput-gtk/resources/window.ui:638
+#: rustinput-gtk/resources/window.ui:652
 msgid "Authorize one with “Authorize”, or accept its request"
 msgstr "Autorizzane uno con «Autorizza» o accetta la sua richiesta"
 
-#: rustinput-gtk/resources/window.ui:655
+#: rustinput-gtk/resources/window.ui:669
 msgid "About"
 msgstr "Informazioni"
 
-#: rustinput-gtk/resources/window.ui:660
+#: rustinput-gtk/resources/window.ui:674
 msgid "Easily use your mouse and keyboard on multiple computers"
 msgstr "Usa facilmente mouse e tastiera su più computer"
 
-#: rustinput-gtk/resources/window.ui:669
+#: rustinput-gtk/resources/window.ui:683
 msgid "Version"
 msgstr "Versione"
 
-#: rustinput-gtk/resources/window.ui:674
+#: rustinput-gtk/resources/window.ui:688
 msgid "Source code"
 msgstr "Codice sorgente"
 
-#: rustinput-gtk/resources/window.ui:687
+#: rustinput-gtk/resources/window.ui:701
 msgid "Based on Lan Mouse"
 msgstr "Basato su Lan Mouse"
 
-#: rustinput-gtk/resources/window.ui:688
+#: rustinput-gtk/resources/window.ui:702
 msgid "by Ferdinand Schober and contributors"
 msgstr "di Ferdinand Schober e collaboratori"
 
-#: rustinput-gtk/resources/window.ui:700
+#: rustinput-gtk/resources/window.ui:714
 msgid "License"
 msgstr "Licenza"
 
-#: rustinput-gtk/resources/window.ui:713
+#: rustinput-gtk/resources/window.ui:727
 msgid "Logs"
 msgstr "Registri"
 
@@ -509,35 +517,35 @@ msgstr "Non ora"
 msgid "Authorize a computer?"
 msgstr "Autorizzare un computer?"
 
-#: rustinput-gtk/src/lib.rs:269
+#: rustinput-gtk/src/lib.rs:274
 msgid "Quit"
 msgstr "Esci"
 
-#: rustinput-gtk/src/lib.rs:270
+#: rustinput-gtk/src/lib.rs:275
 msgid "_File"
 msgstr "_File"
 
-#: rustinput-gtk/src/lib.rs:498
+#: rustinput-gtk/src/lib.rs:508
 msgid "{name} and this computer authorized each other"
 msgstr "{name} e questo computer si sono autorizzati a vicenda"
 
-#: rustinput-gtk/src/lib.rs:503
+#: rustinput-gtk/src/lib.rs:513
 msgid "Not authorized: {error}"
 msgstr "Non autorizzato: {error}"
 
-#: rustinput-gtk/src/lib.rs:510
+#: rustinput-gtk/src/lib.rs:520
 msgid "{address} connected"
 msgstr "{address} connesso"
 
-#: rustinput-gtk/src/lib.rs:517
+#: rustinput-gtk/src/lib.rs:527
 msgid "The mouse came from {address}"
 msgstr "Il mouse è arrivato da {address}"
 
-#: rustinput-gtk/src/lib.rs:523
+#: rustinput-gtk/src/lib.rs:533
 msgid "{address} disconnected"
 msgstr "{address} disconnesso"
 
-#: rustinput-gtk/src/lib.rs:619
+#: rustinput-gtk/src/lib.rs:636
 msgid "Files received from {name}: {count}, ready to paste"
 msgstr "File ricevuti da {name}: {count}, pronti da incollare"
 
@@ -779,55 +787,55 @@ msgstr "Appunti…"
 msgid "Show RustInput"
 msgstr "Mostra RustInput"
 
-#: rustinput-gtk/src/tray/mod.rs:115
+#: rustinput-gtk/src/tray/mod.rs:168
 msgid "Update to RustInput {version}…"
 msgstr "Aggiorna a RustInput {version}…"
 
-#: rustinput-gtk/src/tray/mod.rs:254
+#: rustinput-gtk/src/tray/mod.rs:316
 msgid "Paused: the mouse and keyboard stay on this computer"
 msgstr "In pausa: mouse e tastiera restano su questo computer"
 
-#: rustinput-gtk/src/tray/mod.rs:259
+#: rustinput-gtk/src/tray/mod.rs:321
 msgid "The mouse and keyboard are on {name}"
 msgstr "Mouse e tastiera sono su {name}"
 
-#: rustinput-gtk/src/tray/mod.rs:294
+#: rustinput-gtk/src/tray/mod.rs:356
 msgid "{files} waiting for {name}"
 msgstr "{files} in attesa di {name}"
 
-#: rustinput-gtk/src/tray/mod.rs:308
+#: rustinput-gtk/src/tray/mod.rs:370
 msgid "{file} ({done}/{total}) to {name}: {percent}%"
 msgstr "{file} ({done}/{total}) a {name}: {percent}%"
 
-#: rustinput-gtk/src/tray/mod.rs:309
+#: rustinput-gtk/src/tray/mod.rs:371
 msgid "{file} ({done}/{total}) from {name}: {percent}%"
 msgstr "{file} ({done}/{total}) da {name}: {percent}%"
 
-#: rustinput-gtk/src/tray/mod.rs:316
+#: rustinput-gtk/src/tray/mod.rs:378
 msgid "{files} to {name}: {percent}%"
 msgstr "{files} a {name}: {percent}%"
 
-#: rustinput-gtk/src/tray/mod.rs:317
+#: rustinput-gtk/src/tray/mod.rs:379
 msgid "{files} from {name}: {percent}%"
 msgstr "{files} da {name}: {percent}%"
 
-#: rustinput-gtk/src/tray/mod.rs:325
+#: rustinput-gtk/src/tray/mod.rs:387
 msgid "{files} to {name}: interrupted at {percent}%"
 msgstr "{files} a {name}: interrotto al {percent}%"
 
-#: rustinput-gtk/src/tray/mod.rs:326
+#: rustinput-gtk/src/tray/mod.rs:388
 msgid "{files} from {name}: interrupted at {percent}%"
 msgstr "{files} da {name}: interrotto al {percent}%"
 
-#: rustinput-gtk/src/tray/mod.rs:341
+#: rustinput-gtk/src/tray/mod.rs:403
 msgid "{files} from {name}, ready to paste"
 msgstr "{files} da {name}, da incollare"
 
-#: rustinput-gtk/src/tray/mod.rs:350
+#: rustinput-gtk/src/tray/mod.rs:412
 msgid "{files} from {name}, pasted"
 msgstr "Hai incollato {files} da {name}"
 
-#: rustinput-gtk/src/tray/mod.rs:359
+#: rustinput-gtk/src/tray/mod.rs:421
 msgid "{files} from {name}, not pasted"
 msgstr "Non hai incollato {files} da {name}"
 
@@ -1007,7 +1015,7 @@ msgstr "Un gestore di password lo ha contrassegnato come segreto: non viene most
 msgid "Password, hidden"
 msgstr "Password, nascosta"
 
-#: rustinput-gtk/src/window/imp.rs:265
+#: rustinput-gtk/src/window/imp.rs:271
 msgid "Failed to relaunch RustInput"
 msgstr "Impossibile riavviare RustInput"
 
@@ -1279,207 +1287,207 @@ msgstr "{part}, dove si toccano: il bordo è condiviso"
 msgid "Whole edge, in proportion"
 msgstr "Intero bordo, in proporzione"
 
-#: rustinput-gtk/src/window.rs:957
+#: rustinput-gtk/src/window.rs:985
 msgid "As the system ({language})"
 msgstr "Come il sistema ({language})"
 
-#: rustinput-gtk/src/window.rs:980
+#: rustinput-gtk/src/window.rs:1008
 msgid "The windows change language when RustInput starts again"
 msgstr "Le finestre cambiano lingua al prossimo avvio di RustInput"
 
-#: rustinput-gtk/src/window.rs:983
+#: rustinput-gtk/src/window.rs:1011
 msgid "Restart now"
 msgstr "Riavvia ora"
 
-#: rustinput-gtk/src/window.rs:1043
+#: rustinput-gtk/src/window.rs:1071
 msgid "RustInput {version} is installed: it runs when RustInput starts again"
 msgstr "RustInput {version} è installato: sarà eseguito al prossimo avvio di RustInput"
 
-#: rustinput-gtk/src/window.rs:1074
+#: rustinput-gtk/src/window.rs:1102
 msgid "Asking GitHub…"
 msgstr "Richiesta a GitHub…"
 
-#: rustinput-gtk/src/window.rs:1076
+#: rustinput-gtk/src/window.rs:1104
 msgid "Could not ask GitHub: {error}"
 msgstr "Impossibile contattare GitHub: {error}"
 
-#: rustinput-gtk/src/window.rs:1078
+#: rustinput-gtk/src/window.rs:1106
 msgid "RustInput {version} is out; this computer has {current}"
 msgstr "È disponibile RustInput {version}; questo computer ha la {current}"
 
-#: rustinput-gtk/src/window.rs:1083
+#: rustinput-gtk/src/window.rs:1111
 msgid "{version} is the latest version"
 msgstr "{version} è l'ultima versione"
 
-#: rustinput-gtk/src/window.rs:1100
+#: rustinput-gtk/src/window.rs:1128
 msgid "Should RustInput look for new versions? It asks GitHub for the number of the latest version when it starts and every 12 hours; nothing about you or your computers is sent."
 msgstr "RustInput deve cercare nuove versioni? Chiede a GitHub il numero dell'ultima versione all'avvio e ogni 12 ore; non viene inviato nulla su di te o sui tuoi computer."
 
-#: rustinput-gtk/src/window.rs:1106
+#: rustinput-gtk/src/window.rs:1134
 msgid "No"
 msgstr "No"
 
-#: rustinput-gtk/src/window.rs:1107
+#: rustinput-gtk/src/window.rs:1135
 msgid "Yes, look for them"
 msgstr "Sì, cercale"
 
-#: rustinput-gtk/src/window.rs:1109
+#: rustinput-gtk/src/window.rs:1137
 msgid "Later"
 msgstr "Più tardi"
 
-#: rustinput-gtk/src/window.rs:1118
+#: rustinput-gtk/src/window.rs:1146
 msgid "RustInput {version} is out; this computer has {current}."
 msgstr "È disponibile RustInput {version}; questo computer ha la {current}."
 
-#: rustinput-gtk/src/window.rs:1185
+#: rustinput-gtk/src/window.rs:1213
 msgid "The update starts: Windows asks for administrator rights"
 msgstr "L'aggiornamento sta per iniziare: Windows chiederà i privilegi di amministratore"
 
-#: rustinput-gtk/src/window.rs:1210
+#: rustinput-gtk/src/window.rs:1238
 msgid "Files copied in the file manager go along with the pointer. When this is off, only files chosen with “Copy to RustInput” are sent"
 msgstr "I file copiati nel gestore file seguono il puntatore. Se disattivato, vengono inviati solo i file scelti con «Copia in RustInput»"
 
-#: rustinput-gtk/src/window.rs:1216
+#: rustinput-gtk/src/window.rs:1244
 msgid "“Copy to RustInput” in the file manager"
 msgstr "«Copia in RustInput» nel gestore file"
 
-#: rustinput-gtk/src/window.rs:1217
+#: rustinput-gtk/src/window.rs:1245
 msgid "In the menu of files and folders: Explorer, Nemo and Nautilus"
 msgstr "Nel menu di file e cartelle: Explorer, Nemo e Nautilus"
 
-#: rustinput-gtk/src/window.rs:1220
+#: rustinput-gtk/src/window.rs:1248
 msgid "Show the transfers window"
 msgstr "Mostra la finestra dei trasferimenti"
 
-#: rustinput-gtk/src/window.rs:1221
+#: rustinput-gtk/src/window.rs:1249
 msgid "With the progress, when files are sent or received"
 msgstr "Con l'avanzamento, quando si inviano o ricevono file"
 
-#: rustinput-gtk/src/window.rs:1224
+#: rustinput-gtk/src/window.rs:1252
 msgid "Ask before receiving more than"
 msgstr "Chiedi prima di ricevere più di"
 
-#: rustinput-gtk/src/window.rs:1225
+#: rustinput-gtk/src/window.rs:1253
 msgid "Files copied on another computer that come along with the pointer. 0: never ask"
 msgstr "File copiati su un altro computer che arrivano insieme al puntatore. 0: non chiedere mai"
 
-#: rustinput-gtk/src/window.rs:1249
+#: rustinput-gtk/src/window.rs:1277
 msgid "Progress, history and log"
 msgstr "Avanzamento, cronologia e registro"
 
-#: rustinput-gtk/src/window.rs:1252
+#: rustinput-gtk/src/window.rs:1280
 msgid "Open"
 msgstr "Apri"
 
-#: rustinput-gtk/src/window.rs:1384
+#: rustinput-gtk/src/window.rs:1412
 msgid "Sharing the mouse and keyboard"
 msgstr "Condivisione del mouse e della tastiera"
 
-#: rustinput-gtk/src/window.rs:1385
+#: rustinput-gtk/src/window.rs:1413
 msgid "Capture and emulation are on"
 msgstr "Cattura ed emulazione attive"
 
-#: rustinput-gtk/src/window.rs:1388
+#: rustinput-gtk/src/window.rs:1416
 msgid "Input capture is off"
 msgstr "Cattura dell'input disattivata"
 
-#: rustinput-gtk/src/window.rs:1389
+#: rustinput-gtk/src/window.rs:1417
 msgid "Needed for every connection"
 msgstr "Necessaria per ogni connessione"
 
-#: rustinput-gtk/src/window.rs:1405
+#: rustinput-gtk/src/window.rs:1433
 msgid "Sending"
 msgstr "Invio"
 
-#: rustinput-gtk/src/window.rs:1406
+#: rustinput-gtk/src/window.rs:1434
 msgid "Past a screen edge, the mouse and keyboard go to the next computer"
 msgstr "Oltre un bordo dello schermo, mouse e tastiera passano al computer successivo"
 
-#: rustinput-gtk/src/window.rs:1419
+#: rustinput-gtk/src/window.rs:1447
 msgid "Receiving"
 msgstr "Ricezione"
 
-#: rustinput-gtk/src/window.rs:1420
+#: rustinput-gtk/src/window.rs:1448
 msgid "The other computers can control this one"
 msgstr "Gli altri computer possono controllare questo"
 
-#: rustinput-gtk/src/window.rs:1423
+#: rustinput-gtk/src/window.rs:1451
 msgid "Input emulation is off"
 msgstr "Emulazione dell'input disattivata"
 
-#: rustinput-gtk/src/window.rs:1424
+#: rustinput-gtk/src/window.rs:1452
 msgid "Needed for the other computers to control this one"
 msgstr "Necessaria perché gli altri computer possano controllare questo"
 
-#: rustinput-gtk/src/window.rs:1441
+#: rustinput-gtk/src/window.rs:1469
 msgid "Paused: no other computer controls this one"
 msgstr "In pausa: nessun altro computer controlla questo"
 
-#: rustinput-gtk/src/window.rs:1465
+#: rustinput-gtk/src/window.rs:1493
 msgid "Relaunch required"
 msgstr "Riavvio necessario"
 
-#: rustinput-gtk/src/window.rs:1466
+#: rustinput-gtk/src/window.rs:1494
 msgid "Accessibility granted: restart to turn on capture and emulation"
 msgstr "Accessibilità concessa: riavvia per attivare cattura ed emulazione"
 
-#: rustinput-gtk/src/window.rs:1469
+#: rustinput-gtk/src/window.rs:1497
 msgid "Relaunch"
 msgstr "Riavvia"
 
-#: rustinput-gtk/src/window.rs:1473
+#: rustinput-gtk/src/window.rs:1501
 msgid "Grant the Accessibility permission to turn it on"
 msgstr "Concedi il permesso Accessibilità per attivarla"
 
-#: rustinput-gtk/src/window.rs:1474
+#: rustinput-gtk/src/window.rs:1502
 msgid "Grant"
 msgstr "Concedi"
 
-#: rustinput-gtk/src/window.rs:1514
+#: rustinput-gtk/src/window.rs:1542
 msgid "When this computer tries to connect, {name} asks whether to authorize it and shows a code. Enter it here to authorize both computers on each other: for control, clipboard and files."
 msgstr "Quando questo computer cerca di connettersi, {name} chiede se autorizzarlo e mostra un codice. Inseriscilo qui perché i due computer si autorizzino a vicenda: per controllo, appunti e file."
 
-#: rustinput-gtk/src/window.rs:1520
+#: rustinput-gtk/src/window.rs:1548
 msgid "When this computer tries to connect, the other computer asks whether to authorize it and shows a code. Enter it here to authorize both computers on each other: for control, clipboard and files."
 msgstr "Quando questo computer cerca di connettersi, l'altro computer chiede se autorizzarlo e mostra un codice. Inseriscilo qui perché i due computer si autorizzino a vicenda: per controllo, appunti e file."
 
-#: rustinput-gtk/src/window.rs:1561
+#: rustinput-gtk/src/window.rs:1589
 msgid "Authorize with {name}"
 msgstr "Autorizza con {name}"
 
-#: rustinput-gtk/src/window.rs:1562
+#: rustinput-gtk/src/window.rs:1590
 msgid "Authorize with the other computer"
 msgstr "Autorizza con l'altro computer"
 
-#: rustinput-gtk/src/window.rs:1599
+#: rustinput-gtk/src/window.rs:1627
 msgid "Authorizing…"
 msgstr "Autorizzazione in corso…"
 
-#: rustinput-gtk/src/window.rs:1724
+#: rustinput-gtk/src/window.rs:1752
 msgid "Update now"
 msgstr "Aggiorna ora"
 
-#: rustinput-gtk/src/window.rs:1729
+#: rustinput-gtk/src/window.rs:1757
 msgid "Download"
 msgstr "Scarica"
 
-#: rustinput-gtk/src/window.rs:1738
+#: rustinput-gtk/src/window.rs:1766
 msgid "Downloading RustInput {version}… {percent} %"
 msgstr "Download di RustInput {version}… {percent} %"
 
-#: rustinput-gtk/src/window.rs:1744
+#: rustinput-gtk/src/window.rs:1772
 msgid "Downloading RustInput {version}…"
 msgstr "Download di RustInput {version}…"
 
-#: rustinput-gtk/src/window.rs:1746
+#: rustinput-gtk/src/window.rs:1774
 msgid "Checking the signature of the new version…"
 msgstr "Verifica della firma della nuova versione…"
 
-#: rustinput-gtk/src/window.rs:1748
+#: rustinput-gtk/src/window.rs:1776
 msgid "Installing… the system may ask for the password of an administrator"
 msgstr "Installazione… il sistema potrebbe chiedere la password di un amministratore"
 
-#: rustinput-gtk/src/window.rs:1754
+#: rustinput-gtk/src/window.rs:1782
 msgid "The update failed: {error}"
 msgstr "L’aggiornamento non è riuscito: {error}"
 

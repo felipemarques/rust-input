@@ -564,6 +564,25 @@ went down; the right Shift alone fires on its release when it was held 3 s
   from another one (it releases that one first). Nothing moves while
   paused.
 
+## Hiding the tray icon (0.62.0)
+
+`tray_icon` (on by default) is kept by the service like `theme`: `FrontendRequest::SetTrayIcon` writes it and
+answers every window with `FrontendEvent::TrayIcon` (also in `Sync` and when the file is edited by hand). The
+frontend takes the value at start too (`rustinput_gtk::run`), so no icon flashes. `Tray::set_enabled` drops the
+platform handle (ksni on Linux, the tray thread on Windows), which removes the icon at once, or spawns it again and
+`refresh` gives it the paused, update, transfer and computer state the `Tray` keeps. Nothing else stops: the
+service, the clipboard and the capture go on.
+
+With the icon off, closing the window only hides it (`Tray::hides_on_close`); the application is held, so no
+window does not end it. With the icon on and no system tray on the desktop, closing still quits. The option is not
+shown on macOS, whose menu bar item stays.
+
+To get the window back, start RustInput again. On Linux GApplication has the second launch activate the first one
+over D-Bus, and `build_ui` presents the window it has. On Windows that depends on a D-Bus the install may not have,
+so `windows_frontend` takes the named mutex `Local\io.github.felipemarques.RustInput.frontend`; a second launch that
+does not get it sends `FrontendRequest::ShowWindow` to the service, which becomes `FrontendEvent::ShowWindow` for the
+running window (as the radial menu does), and exits. A restart after an update gives the mutex up first.
+
 ## status, go and home (0.46.0)
 
 `rustinput status`, `go` and `home` (`rustinput-cli`) connect to the service

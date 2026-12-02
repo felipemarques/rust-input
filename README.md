@@ -40,6 +40,7 @@ Move the pointer past the edge of the screen and keep working on the next comput
 | 💻 `rustinput status`, `go` and `home` from a terminal, and a module for Waybar | ✅ ²⁸ | ✅ ²⁸ | ✅ ²⁸ | ✅ ²⁸ |
 | 📶 Latency and network usage of each connection, with charts of the last minute | ✅ ⁷ | ✅ | ✅ ² | ✅ ² |
 | 🔔 System tray icon, closing the window keeps sharing | ✅ | ✅ ³ | ✅ ³ | ✅ menu bar |
+| 🙈 Hide the tray icon (**Preferences**, `tray_icon`) and keep RustInput running | ✅ ²⁹ | ✅ ²⁹ | — | — |
 | 🧭 The tray icon shows where the mouse and keyboard are, and its menu moves them to any computer | ✅ ²⁵ | ✅ ²⁵ | ✅ ²⁵ | — |
 | ⏸️ Pause from the tray icon, the window or the radial menu; the other computers see it paused | ✅ ¹² | ✅ ¹² | ✅ ² | ✅ ² |
 | 🔐 Lock the screen of another computer, or of all of them at once, from the radial menu | ✅ ¹³ | ✅ ¹³ | ✅ ¹⁴ | ✅ ¹⁴ |
@@ -99,6 +100,7 @@ menu.
 ²⁶ New in 0.44.0: tested in automated runs between two Linux (X11) computers, not yet by hand.
 ²⁷ New in 0.45.0: tested in automated runs on Linux (X11), not yet by hand.
 ²⁸ New in 0.46.0: tested in automated runs between two Linux (X11) computers, not yet by hand.
+²⁹ New in 0.62.0: tested in automated runs on Linux (X11), not yet by hand; on Windows only built by CI.
 
 <p align="center">
   <img src="screenshots/main-window.png" width="820" alt="The Computers page of RustInput: this computer, its status and a connection">
@@ -1029,6 +1031,13 @@ On macOS the same is done by the menu bar item.
 
 Without a system tray, closing the window quits RustInput as before.
 
+To hide the icon and keep RustInput running, switch off **Show the icon in the system tray** in Preferences
+(`tray_icon = false` in `config.toml`, 0.62.0; not on macOS, whose menu bar item stays). The icon goes away at once and
+comes back when switched on, with the state it had. Without the icon, closing the window only hides it and
+RustInput goes on sharing; start RustInput again (the menu of applications, the Start menu on Windows) to see the
+window, and use **Quit RustInput** in the window menu to stop it. Without a system tray on the desktop, with the
+option on, closing the window quits as before.
+
 To start RustInput with the session without opening the window, switch on **Start RustInput with the session** in
 Preferences (Linux and the BSDs, 0.47.0): it writes `~/.config/autostart/io.github.felipemarques.RustInput.desktop`,
 which starts this RustInput (the AppImage it runs from, if so) with `RUSTINPUT_HIDDEN=1`. The window is still shown
@@ -1231,6 +1240,11 @@ language = "pt-BR"
 # ask GitHub for the latest version when starting and every 12 hours (the window
 # asks the first time when this is missing)
 check_updates = true
+
+# show the icon in the system tray (on by default; Linux and Windows). Off: the icon is
+# gone but RustInput keeps running, closing the window only hides it, and starting
+# RustInput again shows the window. Also "Show the icon in the system tray" in Preferences
+tray_icon = true
 
 # written by RustInput: the new version a notification told about, so it tells it once
 # update_notified = "0.32.0"

@@ -950,6 +950,34 @@ impl Window {
         crate::apply_theme(theme);
     }
 
+    /// The tray icon switch: the service keeps it, the tray follows it (see
+    /// [`FrontendEvent::TrayIcon`]). Not on macOS, whose menu bar item stays.
+    pub(super) fn setup_tray_icon(&self) {
+        let imp = self.imp();
+        if cfg!(target_os = "macos") {
+            imp.tray_icon_row.set_visible(false);
+            return;
+        }
+        imp.tray_icon_switch.connect_active_notify(clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |switch| {
+                if window.imp().updating_tray_icon.get() {
+                    return;
+                }
+                window.request(FrontendRequest::SetTrayIcon(switch.is_active()));
+            }
+        ));
+    }
+
+    /// whether the tray icon shows, as the service has it
+    pub(super) fn set_tray_icon(&self, show: bool) {
+        let imp = self.imp();
+        imp.updating_tray_icon.set(true);
+        imp.tray_icon_switch.set_active(show);
+        imp.updating_tray_icon.set(false);
+    }
+
     /// The language row: "As the system" and the languages, each in itself.
     /// Picking one keeps it in the configuration (the radial menu takes it
     /// right away) and offers to start RustInput again in it.

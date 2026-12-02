@@ -161,6 +161,8 @@ pub struct Service {
     netstats: NetStats,
     /// light or dark windows, as configured
     theme: Theme,
+    /// whether the icon shows in the system tray
+    tray_icon: bool,
     /// the arrangement of the computers, the same on all of them
     layout: Layout,
     /// answers the other devices about the arrangement, on the TCP port
@@ -336,6 +338,7 @@ impl Service {
         };
         let file_options = config.file_options();
         let theme = config.theme();
+        let tray_icon = config.tray_icon();
         clipboard.set_send_copied(file_options.available && file_options.send_copied);
         file_channel.set_ask_above(file_options.ask_above_mb.saturating_mul(1024 * 1024));
         files::menu::install(file_options.available && file_options.file_manager_menu);
@@ -422,6 +425,7 @@ impl Service {
             declined_introductions: HashSet::new(),
             netstats,
             theme,
+            tray_icon,
             pairing,
             pairing_events,
             pair_results,
@@ -674,6 +678,13 @@ impl Service {
                 self.save_config();
                 self.notify_frontend(FrontendEvent::Theme(theme));
             }
+            FrontendRequest::SetTrayIcon(show) => {
+                self.tray_icon = show;
+                self.config.set_tray_icon(show);
+                self.save_config();
+                self.notify_frontend(FrontendEvent::TrayIcon(show));
+            }
+            FrontendRequest::ShowWindow => self.notify_frontend(FrontendEvent::ShowWindow),
             FrontendRequest::SetLanguage(language) => {
                 rustinput_i18n::set(rustinput_i18n::resolve(language.as_deref()));
                 self.config.set_language(language);
@@ -1010,6 +1021,11 @@ impl Service {
             self.theme = theme;
             self.notify_frontend(FrontendEvent::Theme(theme));
         }
+        let tray_icon = self.config.tray_icon();
+        if tray_icon != self.tray_icon {
+            self.tray_icon = tray_icon;
+            self.notify_frontend(FrontendEvent::TrayIcon(tray_icon));
+        }
         self.show_clipboard = self.config.show_clipboard();
         let history = self.config.clipboard_history();
         self.keep_clipboard_history = history > 0;
@@ -1224,6 +1240,7 @@ impl Service {
         self.notify_frontend(FrontendEvent::AuthorizedUpdated(keys));
         self.notify_frontend(FrontendEvent::FileOptions(self.file_options));
         self.notify_frontend(FrontendEvent::Theme(self.theme));
+        self.notify_frontend(FrontendEvent::TrayIcon(self.tray_icon));
         self.notify_frontend(FrontendEvent::Updates(self.updates.clone()));
         self.notify_frontend(FrontendEvent::Paused(self.paused));
         self.notify_frontend(FrontendEvent::ShowClipboard(self.show_clipboard));
