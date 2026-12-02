@@ -13,8 +13,8 @@ use rustinput_ipc::{ClientHandle, SoundSource, SoundState};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use super::{
-    KEPT_STREAMS, Listener, OFFER_LIFETIME, OFFER_PERIOD, Sender, from_hex, new_stream, to_hex,
-    wire::StreamId,
+    KEPT_STREAMS, Listener, MicrophoneError, OFFER_LIFETIME, OFFER_PERIOD, Output, Sender,
+    from_hex, new_stream, to_hex, wire::StreamId,
 };
 
 /// after sending failed by itself, offers are refused this long
@@ -41,6 +41,11 @@ struct Sending {
     name: String,
     ip: IpAddr,
     until: Instant,
+    /// the listening computer puts the sound into a microphone (0.63.0):
+    /// nobody hears it there, so the speakers here keep playing
+    microphone: bool,
+    /// whether the speakers play while it sends
+    keep_speakers: bool,
 }
 
 /// a stream to hand out: to whom, and what
@@ -51,12 +56,18 @@ pub(crate) struct OfferRequest {
     pub(crate) id: StreamId,
     pub(crate) stream: String,
     pub(crate) key: String,
+    /// the sound goes into a microphone here (0.63.0)
+    pub(crate) microphone: bool,
 }
 
 pub(crate) struct SoundControl {
     listen: bool,
     send: bool,
     keep_speakers: bool,
+    /// the sound received goes into a microphone, not the speakers (0.63.0)
+    microphone: bool,
+    /// Windows: the output of the virtual audio cable to play into
+    microphone_device: Option<String>,
     port: u16,
     listener: Option<Listener>,
     offers: HashMap<ClientHandle, Offer>,
@@ -74,12 +85,21 @@ pub(crate) struct SoundControl {
 }
 
 impl SoundControl {
-    pub(crate) fn new(listen: bool, send: bool, keep_speakers: bool, port: u16) -> Self {
+    pub(crate) fn new(
+        listen: bool,
+        send: bool,
+        keep_speakers: bool,
+        microphone: bool,
+        microphone_device: Option<String>,
+        port: u16,
+    ) -> Self {
         let (failures_tx, failures) = unbounded_channel();
         let mut control = Self {
             listen: false,
             send,
             keep_speakers,
+            microphone,
+            microphone_device,
             port,
             listener: None,
             offers: HashMap::new(),
@@ -111,7 +131,7 @@ impl SoundControl {
             // a computer that listens does not send its own sound
             self.stop_sending();
             let failures = self.failures_tx.clone();
-            match Listener::start(self.port, move |e| {
+            match Listener::start(self.port, self.output(), move |e| {
                 let _ = failures.send(e);
             }) {
                 Ok(listener) => {
@@ -171,10 +191,39 @@ impl SoundControl {
     }
 
     pub(crate) fn set_keep_speakers(&mut self, on: bool) {
-        if self.keep_speakers != on {
-            self.keep_speakers = on;
-            // started again with or without the speakers at the next offer
+        self.keep_speakers = on;
+        // started again with or without the speakers at the next offer
+        if self
+            .sending
+            .as_ref()
+            .is_some_and(|s| s.keep_speakers != (on || s.microphone))
+        {
             self.stop_sending();
+        }
+    }
+
+    /// where the sound received goes
+    fn output(&self) -> Output {
+        match self.microphone {
+            true => Output::Microphone {
+                device: self.microphone_device.clone(),
+            },
+            false => Output::Speakers,
+        }
+    }
+
+    /// The sound received goes into a microphone of this computer, or to
+    /// its speakers again (0.63.0).
+    pub(crate) fn set_microphone(&mut self, on: bool) {
+        if self.microphone == on {
+            return;
+        }
+        self.microphone = on;
+        if let Some(listener) = &self.listener {
+            listener.set_output(self.output());
+            // the sending computers learn at once whether to keep their
+            // speakers playing
+            self.next_offers = Instant::now();
         }
     }
 
@@ -236,6 +285,7 @@ impl SoundControl {
                     id: stream,
                     stream: to_hex(&stream),
                     key: to_hex(&key),
+                    microphone: self.microphone,
                 }
             })
             .collect()
@@ -278,7 +328,9 @@ impl SoundControl {
     }
 
     /// The computer with the certificate `from`, called `name`, at `addr`,
-    /// listens and asks for the sound of this one.
+    /// listens and asks for the sound of this one; `microphone`: it puts
+    /// the sound into a microphone (the speakers here keep playing).
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn incoming(
         &mut self,
         from: &str,
@@ -287,6 +339,7 @@ impl SoundControl {
         port: u16,
         stream: &str,
         key: &str,
+        microphone: bool,
     ) -> Result<(), String> {
         if !super::SUPPORTED {
             return Err("this system does not share its sound".into());
@@ -308,29 +361,34 @@ impl SoundControl {
         };
         let to = SocketAddr::new(addr.ip(), port);
         let until = Instant::now() + OFFER_LIFETIME;
+        let keep_speakers = self.keep_speakers || microphone;
         if let Some(sending) = &mut self.sending {
             if sending.listener != from && Instant::now() < sending.until {
                 return Err(format!("it sends its sound to {}", sending.name));
             }
-            if sending.listener == from {
+            if sending.listener == from && sending.keep_speakers == keep_speakers {
                 sending.sender.retarget(to, stream, &key);
                 sending.until = until;
                 sending.ip = addr.ip();
+                sending.microphone = microphone;
                 return Ok(());
             }
         }
-        // to another listening computer, whose time ran out
+        // to another listening computer, whose time ran out, or to the
+        // same one with or without the speakers now
         self.stop_sending();
         let failures = self.failures_tx.clone();
         let first = self.first_number(&stream);
         self.sending = Some(Sending {
-            sender: Sender::start(to, stream, &key, first, self.keep_speakers, move |e| {
+            sender: Sender::start(to, stream, &key, first, keep_speakers, move |e| {
                 let _ = failures.send(e);
             }),
             listener: from.to_owned(),
             name: name.to_owned(),
             ip: addr.ip(),
             until,
+            microphone,
+            keep_speakers,
         });
         self.error = None;
         Ok(())
@@ -390,6 +448,13 @@ impl SoundControl {
             })
             .collect();
         sources.sort_by_key(|s| s.handle);
+        let microphone = self
+            .listener
+            .as_ref()
+            .filter(|_| self.microphone)
+            .map(Listener::microphone)
+            .unwrap_or_default();
+        let needs_cable = microphone.error == Some(MicrophoneError::NoCable);
         SoundState {
             supported: super::SUPPORTED,
             listen: self.listen,
@@ -397,7 +462,15 @@ impl SoundControl {
             keep_speakers: self.keep_speakers,
             sources,
             sending_to: self.sending.as_ref().map(|s| s.name.clone()),
-            error: self.error.clone(),
+            sending_to_microphone: self.sending.as_ref().is_some_and(|s| s.microphone),
+            microphone: self.microphone,
+            microphone_input: microphone.input,
+            needs_cable,
+            // a missing cable is told on its own
+            error: self.error.clone().or(microphone
+                .error
+                .filter(|_| !needs_cable)
+                .map(|e| e.to_string())),
         }
     }
 }
@@ -410,7 +483,7 @@ mod tests {
     fn every_offer_hands_out_a_new_key() {
         // listening only: nothing is recorded, and with nothing received
         // nothing plays on the computer running the test
-        let mut control = SoundControl::new(true, false, false, 0);
+        let mut control = SoundControl::new(true, false, false, false, None, 0);
         if control.listener.is_none() {
             return;
         }
@@ -433,7 +506,7 @@ mod tests {
 
     #[test]
     fn sending_again_under_a_key_goes_on_with_its_numbers() {
-        let mut control = SoundControl::new(false, false, false, 0);
+        let mut control = SoundControl::new(false, false, false, false, None, 0);
         control.numbers.push_back(([1; 8], 500));
         assert_eq!(control.first_number(&[1; 8]), 500);
         assert_eq!(control.first_number(&[2; 8]), 0);

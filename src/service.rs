@@ -372,6 +372,8 @@ impl Service {
             config.sound_listen(),
             config.sound_send(),
             config.sound_keep_speakers(),
+            config.sound_microphone(),
+            config.sound_microphone_device(),
             config.sound_port(),
         );
         let (sound_results_tx, sound_results) = tokio::sync::mpsc::unbounded_channel();
@@ -739,6 +741,13 @@ impl Service {
                 self.config.set_sound_keep_speakers(on);
                 self.save_config();
                 self.sound.set_keep_speakers(on);
+                self.show_sound();
+            }
+            FrontendRequest::SetSoundMicrophone(on) => {
+                self.config.set_sound_microphone(on);
+                self.save_config();
+                self.sound.set_microphone(on);
+                self.sound_turn();
                 self.show_sound();
             }
             FrontendRequest::SetSoundVolume {
@@ -1401,6 +1410,7 @@ impl Service {
                     offer.port,
                     offer.stream,
                     offer.key,
+                    offer.microphone,
                 )
                 .await
                 .map(|_| ())
@@ -2457,6 +2467,7 @@ impl Service {
                 port,
                 stream,
                 key,
+                microphone,
                 done,
             } => {
                 let name = self
@@ -2469,7 +2480,8 @@ impl Service {
                 let result = if self.switched_off.refuses(&from, addr.ip()) {
                     Err("it has this computer switched off in its list".to_owned())
                 } else {
-                    self.sound.incoming(&from, &name, addr, port, &stream, &key)
+                    self.sound
+                        .incoming(&from, &name, addr, port, &stream, &key, microphone)
                 };
                 if let Err(e) = &result {
                     log::info!("sound: {name} listens; not sending: {e}");

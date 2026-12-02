@@ -581,6 +581,20 @@ pub struct SoundState {
     pub sources: Vec<SoundSource>,
     /// the computer this one sends its sound to, now
     pub sending_to: Option<String>,
+    /// the computer this one sends to puts its sound into a microphone, and
+    /// the speakers here keep playing (0.63.0)
+    #[serde(default)]
+    pub sending_to_microphone: bool,
+    /// while listening: the sound received goes into a microphone of this
+    /// computer instead of its speakers (0.63.0)
+    #[serde(default)]
+    pub microphone: bool,
+    /// the microphone to choose in the other programs, once it is there
+    #[serde(default)]
+    pub microphone_input: Option<String>,
+    /// Windows: no virtual audio cable to play the sound received into
+    #[serde(default)]
+    pub needs_cable: bool,
     /// why the sound does not work here
     pub error: Option<String>,
 }
@@ -934,6 +948,9 @@ pub enum FrontendRequest {
     SetSoundSend(bool),
     /// the speakers play while the sound goes to another computer, or not
     SetSoundKeepSpeakers(bool),
+    /// the sound received goes into a microphone of this computer instead
+    /// of its speakers, or not (0.63.0)
+    SetSoundMicrophone(bool),
     /// the volume of the sound of a client, here
     SetSoundVolume {
         handle: ClientHandle,

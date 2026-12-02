@@ -72,6 +72,27 @@ pub(crate) enum MicrophoneError {
     Failed(String),
 }
 
+/// Where the sound received goes (0.63.0).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Output {
+    Speakers,
+    /// into a microphone of this computer, for the other programs;
+    /// `device`: the output of the virtual audio cable on Windows
+    /// (`sound_microphone_device`), the first known one when `None`
+    Microphone {
+        device: Option<String>,
+    },
+}
+
+/// what the thread that plays says about the microphone
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct MicrophoneState {
+    /// the name of the microphone to choose in the other programs, once
+    /// it is there
+    pub(crate) input: Option<String>,
+    pub(crate) error: Option<MicrophoneError>,
+}
+
 impl std::fmt::Display for MicrophoneError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -179,11 +200,14 @@ impl Source {
 }
 
 /// The listening side: receives the streams handed out, mixes and plays
-/// them. Stops when dropped.
+/// them, on the speakers or into a microphone. Stops when dropped.
 pub(crate) struct Listener {
     port: u16,
     /// by the handle of the computer in the list
     sources: Arc<Mutex<HashMap<u64, Source>>>,
+    /// where the thread that plays puts the sound
+    output: Arc<Mutex<Output>>,
+    microphone: Arc<Mutex<MicrophoneState>>,
     stop: Arc<AtomicBool>,
     threads: Vec<JoinHandle<()>>,
 }
@@ -204,9 +228,11 @@ fn bind(port: u16) -> Result<UdpSocket, String> {
 }
 
 impl Listener {
-    /// listens on UDP `port`; `failed` hears why playing does not work
+    /// listens on UDP `port` and plays to `output`; `failed` hears why
+    /// playing does not work
     pub(crate) fn start(
         port: u16,
+        output: Output,
         failed: impl Fn(String) + Send + 'static,
     ) -> Result<Self, String> {
         let socket = bind(port)?;
@@ -215,6 +241,8 @@ impl Listener {
             .set_read_timeout(Some(Duration::from_millis(100)))
             .map_err(|e| e.to_string())?;
         let sources: Arc<Mutex<HashMap<u64, Source>>> = Default::default();
+        let output = Arc::new(Mutex::new(output));
+        let microphone: Arc<Mutex<MicrophoneState>> = Default::default();
         let stop = Arc::new(AtomicBool::new(false));
         let receive = {
             let (sources, stop) = (sources.clone(), stop.clone());
@@ -224,19 +252,36 @@ impl Listener {
                 .map_err(|e| e.to_string())?
         };
         let play = {
-            let (sources, stop) = (sources.clone(), stop.clone());
+            let (sources, output, microphone, stop) = (
+                sources.clone(),
+                output.clone(),
+                microphone.clone(),
+                stop.clone(),
+            );
             std::thread::Builder::new()
                 .name("sound-play".into())
-                .spawn(move || play(sources, stop, failed))
+                .spawn(move || play(sources, output, microphone, stop, failed))
                 .map_err(|e| e.to_string())?
         };
         log::info!("sound: listening on UDP port {port}");
         Ok(Self {
             port,
             sources,
+            output,
+            microphone,
             stop,
             threads: vec![receive, play],
         })
+    }
+
+    /// plays to `output` from now on
+    pub(crate) fn set_output(&self, output: Output) {
+        *self.output.lock().expect("lock") = output;
+    }
+
+    /// the microphone, while the sound goes into one
+    pub(crate) fn microphone(&self) -> MicrophoneState {
+        self.microphone.lock().expect("lock").clone()
     }
 
     /// the UDP port it listens on
@@ -317,13 +362,64 @@ fn receive(socket: UdpSocket, sources: Arc<Mutex<HashMap<u64, Source>>>, stop: A
     }
 }
 
-fn play(sources: Arc<Mutex<HashMap<u64, Source>>>, stop: Arc<AtomicBool>, failed: impl Fn(String)) {
+/// how long the microphone is not asked for again after it failed
+const MICROPHONE_RETRY: Duration = Duration::from_secs(10);
+
+fn play(
+    sources: Arc<Mutex<HashMap<u64, Source>>>,
+    output: Arc<Mutex<Output>>,
+    microphone: Arc<Mutex<MicrophoneState>>,
+    stop: Arc<AtomicBool>,
+    failed: impl Fn(String),
+) {
     #[cfg(any(target_os = "linux", windows))]
     {
+        // The player goes before the microphone it plays into: a stream
+        // left on a sink that goes away moves to the speakers.
         let mut player: Option<backend::Player> = None;
+        let mut mic: Option<backend::Microphone> = None;
+        // the output the player and the microphone are for
+        let mut applied: Option<Output> = None;
+        let mut mic_at = Instant::now();
         let mut idle = 0u32;
         let mut retry_at = Instant::now();
         while !stop.load(Ordering::Relaxed) {
+            let wanted = output.lock().expect("lock").clone();
+            if applied.as_ref() != Some(&wanted) {
+                player = None;
+                mic = None;
+                *microphone.lock().expect("lock") = MicrophoneState::default();
+                applied = Some(wanted.clone());
+                (mic_at, retry_at) = (Instant::now(), Instant::now());
+            }
+            // The microphone stays while the sound goes into it, also in
+            // silence: a program that chose it would lose it otherwise.
+            if let (Output::Microphone { device }, None) = (&wanted, &mic) {
+                if Instant::now() >= mic_at {
+                    let made = backend::Microphone::new(device.as_deref());
+                    let mut state = microphone.lock().expect("lock");
+                    match made {
+                        Ok(made) => {
+                            log::info!(
+                                "sound: the sound received goes into the microphone {}",
+                                made.input()
+                            );
+                            *state = MicrophoneState {
+                                input: Some(made.input().to_owned()),
+                                error: None,
+                            };
+                            mic = Some(made);
+                        }
+                        Err(e) => {
+                            if state.error.as_ref() != Some(&e) {
+                                log::warn!("sound: no microphone: {e}");
+                            }
+                            state.error = Some(e);
+                            mic_at = Instant::now() + MICROPHONE_RETRY;
+                        }
+                    }
+                }
+            }
             let turn: Vec<_> = {
                 let mut sources = sources.lock().expect("lock");
                 sources
@@ -344,8 +440,17 @@ fn play(sources: Arc<Mutex<HashMap<u64, Source>>>, stop: Arc<AtomicBool>, failed
                 continue;
             }
             idle = 0;
+            // what is meant for the microphone never plays on the speakers
+            let to = match &wanted {
+                Output::Speakers => Some(None),
+                Output::Microphone { .. } => mic.as_ref().map(|m| Some(m.output())),
+            };
+            let Some(to) = to else {
+                std::thread::sleep(Duration::from_millis(5));
+                continue;
+            };
             if player.is_none() && Instant::now() >= retry_at {
-                match backend::Player::new(None) {
+                match backend::Player::new(to) {
                     Ok(p) => player = Some(p),
                     Err(e) => {
                         failed(e);
@@ -365,10 +470,12 @@ fn play(sources: Arc<Mutex<HashMap<u64, Source>>>, stop: Arc<AtomicBool>, failed
                 None => std::thread::sleep(Duration::from_millis(5)),
             }
         }
+        drop(player);
+        drop(mic);
     }
     #[cfg(not(any(target_os = "linux", windows)))]
     {
-        let _ = (sources, failed);
+        let _ = (sources, output, microphone, failed);
         while !stop.load(Ordering::Relaxed) {
             std::thread::sleep(Duration::from_millis(100));
         }
@@ -523,7 +630,7 @@ mod tests {
 
     #[test]
     fn a_listener_receives_what_is_sealed_for_it() {
-        let listener = Listener::start(0, |_| {}).expect("listening");
+        let listener = Listener::start(0, Output::Speakers, |_| {}).expect("listening");
         let (stream, key) = new_stream();
         let (other, other_key) = new_stream();
         listener.add(1, stream, &key, 100, false);

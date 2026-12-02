@@ -143,11 +143,15 @@ enum Message {
     },
     Introduced,
     /// the asking device listens: send the sound of this one as `stream`
-    /// (hex), sealed with `key` (hex), to its UDP `port` (0.52.0)
+    /// (hex), sealed with `key` (hex), to its UDP `port` (0.52.0); with
+    /// `microphone` it puts the sound into a microphone, and the speakers of
+    /// this one keep playing (0.63.0; older devices leave it out)
     Sound {
         port: u16,
         stream: String,
         key: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        microphone: bool,
     },
     /// the sound goes
     SoundOn,
@@ -213,6 +217,7 @@ pub(crate) enum ArrangementEvent {
         port: u16,
         stream: String,
         key: String,
+        microphone: bool,
         done: oneshot::Sender<Result<(), String>>,
     },
     /// the authorized device with the certificate `from` no longer listens
@@ -353,7 +358,12 @@ impl Arrangement {
                 });
                 Message::Introduced
             }
-            Message::Sound { port, stream, key } => {
+            Message::Sound {
+                port,
+                stream,
+                key,
+                microphone,
+            } => {
                 let (done, result) = oneshot::channel();
                 let _ = self.events.send(ArrangementEvent::Sound {
                     from: peer.to_owned(),
@@ -361,6 +371,7 @@ impl Arrangement {
                     port,
                     stream,
                     key,
+                    microphone,
                     done,
                 });
                 match timeout(QUESTION_TIMEOUT, result).await {
@@ -555,7 +566,8 @@ pub(crate) async fn introduce(
 
 /// Hands the device at one of `addrs`, which must have the certificate
 /// `expected`, the stream of its sound: it sends it to UDP `port` of this
-/// one (0.52.0). Its fingerprint, or why it does not send.
+/// one (0.52.0), which puts it into a microphone with `microphone`. Its
+/// fingerprint, or why it does not send.
 pub(crate) async fn sound(
     cert: Certificate,
     addrs: Vec<SocketAddr>,
@@ -563,8 +575,14 @@ pub(crate) async fn sound(
     port: u16,
     stream: String,
     key: String,
+    microphone: bool,
 ) -> Result<String, ArrangeError> {
-    let message = Message::Sound { port, stream, key };
+    let message = Message::Sound {
+        port,
+        stream,
+        key,
+        microphone,
+    };
     match ask(cert, addrs, Some(expected), message).await {
         Ok((peer, Message::SoundOn)) => Ok(peer),
         Ok((_, Message::Refused { reason })) => Err(ArrangeError::Refused(reason)),
@@ -1296,6 +1314,43 @@ mod tests {
             }
             other => panic!("unexpected {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_sound_offer_without_microphone_is_what_0_52_sends_and_reads() {
+        // 0.52.0 to 0.62.0 send it without `microphone`, and ignore it
+        let old = r#"{"Sound":{"port":4243,"stream":"00","key":"11"}}"#;
+        let asked: Message = serde_json::from_str(old).unwrap();
+        assert!(matches!(
+            asked,
+            Message::Sound {
+                microphone: false,
+                ..
+            }
+        ));
+        assert_eq!(serde_json::to_string(&asked).unwrap(), old);
+        let to_microphone = Message::Sound {
+            port: 4243,
+            stream: "00".into(),
+            key: "11".into(),
+            microphone: true,
+        };
+        let sent = serde_json::to_string(&to_microphone).unwrap();
+        assert!(sent.contains(r#""microphone":true"#));
+        // what an older device makes of it: the same offer, without it
+        #[derive(Deserialize)]
+        #[allow(dead_code)]
+        enum Older {
+            Sound {
+                port: u16,
+                stream: String,
+                key: String,
+            },
+        }
+        assert!(matches!(
+            serde_json::from_str::<Older>(&sent).unwrap(),
+            Older::Sound { port: 4243, .. }
+        ));
     }
 
     #[test]
