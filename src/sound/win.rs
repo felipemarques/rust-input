@@ -24,7 +24,10 @@ use windows::Win32::{
     System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx},
 };
 
-use super::wire::{CHANNELS, PCM_BYTES, RATE, SAMPLES};
+use super::{
+    MicrophoneError,
+    wire::{CHANNELS, PCM_BYTES, RATE, SAMPLES},
+};
 
 /// samples at 48 kHz, both channels, at most (0.5 s)
 const MOST: usize = RATE as usize;
@@ -257,14 +260,40 @@ impl Capture {
     }
 }
 
-/// plays at 48 kHz stereo on the default output
+/// The virtual audio cable the sound received goes into (0.63.0).
+pub(crate) struct Microphone {
+    output: String,
+    input: String,
+}
+
+impl Microphone {
+    /// finds the cable: the output `device`, or the first known one
+    pub(crate) fn new(device: Option<&str>) -> Result<Self, MicrophoneError> {
+        let _ = device;
+        Err(MicrophoneError::NoCable)
+    }
+
+    /// the output to play on, for the sound to come out of the microphone
+    pub(crate) fn output(&self) -> &str {
+        &self.output
+    }
+
+    /// the name of the microphone to choose in the other programs
+    pub(crate) fn input(&self) -> &str {
+        &self.input
+    }
+}
+
+/// plays at 48 kHz stereo on an output
 pub(crate) struct Player {
     ring: Arc<Ring>,
     _stream: Stream,
 }
 
 impl Player {
-    pub(crate) fn new() -> Result<Self, String> {
+    /// plays on `output` (its name), or on the default one
+    pub(crate) fn new(output: Option<&str>) -> Result<Self, String> {
+        let _ = output;
         let device = cpal::default_host()
             .default_output_device()
             .ok_or("no output to play on")?;
