@@ -32,6 +32,17 @@ use super::{
 pub(crate) const SINK: &str = "rustinput_sound";
 /// in the arguments of the module of the sink: the output to put back
 const RESTORE: &str = "rustinput.restore=";
+/// the sink the sound received is played into (0.63.0); programs do not
+/// see it as a microphone
+const MICROPHONE_SINK: &str = "rustinput_microphone_in";
+/// the microphone the other programs choose: it remaps the monitor of
+/// [`MICROPHONE_SINK`] (a remapped source is not a monitor, so browsers and
+/// Discord list it)
+const MICROPHONE_SOURCE: &str = "rustinput_microphone";
+/// in the arguments of the modules of the microphone: the process that made them
+const PID_TAG: &str = "rustinput.pid=";
+/// what the other programs list for the microphone
+const MICROPHONE_NAME: &str = "RustInput";
 
 fn spec() -> Spec {
     Spec {
@@ -138,6 +149,81 @@ impl Pulse {
         Ok(found.take())
     }
 
+    /// the default output and the default input
+    fn defaults(&mut self) -> Result<(Option<String>, Option<String>), String> {
+        let found = Rc::new(RefCell::new((None, None)));
+        let into = Rc::clone(&found);
+        let operation = self.context.introspect().get_server_info(move |info| {
+            *into.borrow_mut() = (
+                info.default_sink_name.as_ref().map(|n| n.to_string()),
+                info.default_source_name.as_ref().map(|n| n.to_string()),
+            );
+        });
+        self.wait(operation)?;
+        Ok(found.take())
+    }
+
+    fn set_default_source(&mut self, name: &str) -> Result<bool, String> {
+        let done = Rc::new(RefCell::new(false));
+        let into = Rc::clone(&done);
+        let operation = self
+            .context
+            .set_default_source(name, move |ok| *into.borrow_mut() = ok);
+        self.wait(operation)?;
+        Ok(done.take())
+    }
+
+    /// the modules that made our microphone: their index, what they make
+    /// and the process that loaded them (none when the tag is missing)
+    fn microphone_modules(&mut self) -> Result<Vec<(u32, Part, Option<u32>)>, String> {
+        let found = Rc::new(RefCell::new(Vec::new()));
+        let into = Rc::clone(&found);
+        let operation = self.context.introspect().get_module_info_list(move |item| {
+            if let ListResult::Item(module) = item {
+                let argument = module.argument.as_deref().unwrap_or("");
+                if let Some(part) = part_of(module.name.as_deref().unwrap_or(""), argument) {
+                    into.borrow_mut()
+                        .push((module.index, part, pid_of(argument)));
+                }
+            }
+        });
+        self.wait(operation)?;
+        Ok(found.take())
+    }
+
+    /// loads a module; the index it got
+    fn load(&mut self, name: &str, argument: &str) -> Result<u32, String> {
+        let index = Rc::new(RefCell::new(u32::MAX));
+        let into = Rc::clone(&index);
+        let operation = self
+            .context
+            .introspect()
+            .load_module(name, argument, move |loaded| *into.borrow_mut() = loaded);
+        self.wait(operation)?;
+        match index.take() {
+            u32::MAX => Err(format!("the sound server would not load {name}")),
+            loaded => Ok(loaded),
+        }
+    }
+
+    /// Removes the modules of a microphone whose process is gone (or never
+    /// said which it was), the sources before the sinks they read. Those of
+    /// a live process stay: returns whether one of them is the source.
+    fn remove_dead_microphones(&mut self) -> Result<bool, String> {
+        let mut modules = self.microphone_modules()?;
+        modules.sort_by_key(|(_, part, _)| *part);
+        let mut alive = false;
+        for (module, part, pid) in modules {
+            if pid.is_some_and(process_exists) {
+                alive |= part == Part::Source;
+                continue;
+            }
+            log::info!("sound: removing the microphone an earlier RustInput left");
+            self.unload(module)?;
+        }
+        Ok(alive)
+    }
+
     fn load_sink(&mut self, restore: &str) -> Result<u32, String> {
         let index = Rc::new(RefCell::new(u32::MAX));
         let into = Rc::clone(&index);
@@ -191,10 +277,63 @@ fn restore_of(argument: &str) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
+/// the two modules of the microphone
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Part {
+    // first, to be removed before the sink it reads
+    Source,
+    Sink,
+}
+
+/// which part of our microphone a module is, by its name and arguments
+fn part_of(name: &str, argument: &str) -> Option<Part> {
+    let has = |word: String| argument.split_whitespace().any(|w| w == word);
+    match name {
+        "module-null-sink" if has(format!("sink_name={MICROPHONE_SINK}")) => Some(Part::Sink),
+        "module-remap-source" if has(format!("source_name={MICROPHONE_SOURCE}")) => {
+            Some(Part::Source)
+        }
+        _ => None,
+    }
+}
+
+/// the process named after `rustinput.pid=` in the arguments
+fn pid_of(argument: &str) -> Option<u32> {
+    let at = argument.find(PID_TAG)? + PID_TAG.len();
+    let digits: String = argument[at..]
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    digits.parse().ok()
+}
+
+fn process_exists(pid: u32) -> bool {
+    std::path::Path::new(&format!("/proc/{pid}")).exists()
+}
+
+/// Nested quotes keep the space of the description inside one property,
+/// on PulseAudio and on pipewire-pulse.
+fn sink_arguments(pid: u32) -> String {
+    format!(
+        "sink_name={MICROPHONE_SINK} rate=48000 channels=2 \
+         sink_properties=\"device.description='RustInput microphone' {PID_TAG}{pid}\""
+    )
+}
+
+fn source_arguments(pid: u32) -> String {
+    format!(
+        "master={MICROPHONE_SINK}.monitor source_name={MICROPHONE_SOURCE} \
+         source_properties=\"device.description={MICROPHONE_NAME} {PID_TAG}{pid}\""
+    )
+}
+
 /// Removes the sink of an earlier RustInput that stopped without removing
-/// it (crash, `kill -9`), putting the output it replaced back.
+/// it (crash, `kill -9`), putting the output it replaced back; and the
+/// microphone it left, unless its process still runs (this one may be
+/// making its own at this very moment).
 pub(crate) fn clean_up() -> Result<(), String> {
     let mut pulse = Pulse::connect()?;
+    pulse.remove_dead_microphones()?;
     for (module, restore) in pulse.ours()? {
         log::info!(
             "sound: putting back {} in place of the sink of RustInput",
@@ -314,8 +453,12 @@ impl Recorder {
     }
 }
 
-/// The microphone the sound received goes into (0.63.0).
+/// The microphone the sound received goes into (0.63.0): a sink to play
+/// into and a source, which the other programs choose, that remaps the
+/// monitor of the sink. Both are removed when dropped.
 pub(crate) struct Microphone {
+    sink_module: u32,
+    source_module: u32,
     output: String,
     input: String,
 }
@@ -324,7 +467,54 @@ impl Microphone {
     /// adds the microphone (`device` is for Windows)
     pub(crate) fn new(device: Option<&str>) -> Result<Self, MicrophoneError> {
         let _ = device;
-        Err(MicrophoneError::Failed("not yet".into()))
+        Self::add().map_err(MicrophoneError::Failed)
+    }
+
+    fn add() -> Result<Self, String> {
+        let mut pulse = Pulse::connect()?;
+        if pulse.remove_dead_microphones()? {
+            return Err("another RustInput has the microphone".into());
+        }
+        // a new device may become the default; the user's choice stays
+        let (sink, source) = pulse.defaults()?;
+        let pid = std::process::id();
+        let sink_module = pulse.load("module-null-sink", &sink_arguments(pid))?;
+        let source_module = match pulse.load("module-remap-source", &source_arguments(pid)) {
+            Ok(module) => module,
+            Err(e) => {
+                let _ = pulse.unload(sink_module);
+                return Err(e);
+            }
+        };
+        let ours = |name: &str| {
+            name == MICROPHONE_SINK
+                || name == MICROPHONE_SOURCE
+                || name == format!("{MICROPHONE_SINK}.monitor")
+        };
+        // the server may switch a moment later, so look twice
+        for turn in 0..2 {
+            if turn > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(300));
+            }
+            let (now_sink, now_source) = pulse.defaults()?;
+            if now_sink.as_deref().is_some_and(ours) {
+                if let Some(back) = sink.as_deref().filter(|s| !ours(s)) {
+                    pulse.set_default_sink(back)?;
+                }
+            }
+            if now_source.as_deref().is_some_and(ours) {
+                if let Some(back) = source.as_deref().filter(|s| !ours(s)) {
+                    pulse.set_default_source(back)?;
+                }
+            }
+        }
+        log::info!("sound: the microphone {MICROPHONE_NAME} is ready");
+        Ok(Self {
+            sink_module,
+            source_module,
+            output: MICROPHONE_SINK.into(),
+            input: MICROPHONE_NAME.into(),
+        })
     }
 
     /// the output to play on, for the sound to come out of the microphone
@@ -335,6 +525,21 @@ impl Microphone {
     /// the name of the microphone to choose in the other programs
     pub(crate) fn input(&self) -> &str {
         &self.input
+    }
+}
+
+impl Drop for Microphone {
+    fn drop(&mut self) {
+        // the source reads the sink, so it goes first
+        let result = Pulse::connect().and_then(|mut p| {
+            let source = p.unload(self.source_module);
+            let sink = p.unload(self.sink_module);
+            source.and(sink)
+        });
+        match result {
+            Ok(()) => log::info!("sound: the microphone {MICROPHONE_NAME} is removed"),
+            Err(e) => log::warn!("sound: the microphone could not be removed: {e}"),
+        }
     }
 }
 
@@ -387,5 +592,208 @@ mod tests {
         );
         assert_eq!(restore_of(&format!("sink_name={SINK}")), None);
         assert_eq!(restore_of(&format!("{RESTORE}\"")), None);
+    }
+
+    #[test]
+    fn the_process_of_the_microphone() {
+        assert_eq!(pid_of(&sink_arguments(1234)), Some(1234));
+        assert_eq!(pid_of(&source_arguments(77)), Some(77));
+        assert_eq!(pid_of(&format!("sink_name={MICROPHONE_SINK}")), None);
+        assert_eq!(pid_of(&format!("{PID_TAG}x")), None);
+    }
+
+    #[test]
+    fn the_modules_of_the_microphone_are_known() {
+        assert_eq!(
+            part_of("module-null-sink", &sink_arguments(1)),
+            Some(Part::Sink)
+        );
+        assert_eq!(
+            part_of("module-remap-source", &source_arguments(1)),
+            Some(Part::Source)
+        );
+        // not ours: another name, or the silent sink of the speakers
+        assert_eq!(part_of("module-null-sink", "sink_name=other"), None);
+        assert_eq!(
+            part_of("module-null-sink", &format!("sink_name={SINK}")),
+            None
+        );
+        assert_eq!(part_of("module-remap-source", &sink_arguments(1)), None);
+        // the sources go before the sinks
+        assert!(Part::Source < Part::Sink);
+    }
+
+    #[test]
+    fn the_arguments_keep_the_description_in_one_property() {
+        let sink = sink_arguments(5);
+        assert!(sink.contains(
+            "sink_properties=\"device.description='RustInput microphone' rustinput.pid=5\""
+        ));
+        assert!(sink.contains("rate=48000 channels=2"));
+        let source = source_arguments(5);
+        assert!(source.contains("master=rustinput_microphone_in.monitor"));
+        assert!(
+            source.contains("source_properties=\"device.description=RustInput rustinput.pid=5\"")
+        );
+    }
+
+    #[test]
+    fn this_process_exists_and_a_far_one_does_not() {
+        assert!(process_exists(std::process::id()));
+        assert!(!process_exists(999_999_999));
+    }
+
+    /// The private sound server of the test: refuses anything else, so the
+    /// audio of the session is never touched.
+    fn private_server() {
+        let server = std::env::var("PULSE_SERVER").unwrap_or_default();
+        let path = server.strip_prefix("unix:").unwrap_or("");
+        assert!(
+            path.starts_with("/tmp/") && path.ends_with("/pulse/native"),
+            "PULSE_SERVER must point to a private stack (e2e-tests/audio_stack.sh <dir>, \
+             PULSE_SERVER=unix:<dir>/pulse/native with <dir> under /tmp); it is {server:?}"
+        );
+    }
+
+    fn microphone_modules_now() -> Vec<(u32, Part, Option<u32>)> {
+        Pulse::connect().unwrap().microphone_modules().unwrap()
+    }
+
+    fn source_exists(name: &str) -> bool {
+        let mut pulse = Pulse::connect().unwrap();
+        let found = Rc::new(RefCell::new(false));
+        let into = Rc::clone(&found);
+        let operation = pulse
+            .context
+            .introspect()
+            .get_source_info_by_name(name, move |item| {
+                if let ListResult::Item(_) = item {
+                    *into.borrow_mut() = true;
+                }
+            });
+        pulse.wait(operation).unwrap();
+        found.take()
+    }
+
+    /// the level (peak) and the zero crossings per second of one second
+    fn level_and_pitch(source: &str) -> (i16, usize) {
+        let mut recorder = Recorder::new(source).unwrap();
+        let mut samples = Vec::new();
+        let mut chunk = [0u8; PCM_BYTES];
+        // 1.5 s, the first half second may still be silent
+        for _ in 0..300 {
+            recorder.read(&mut chunk).unwrap();
+            for pair in 0..chunk.len() / 2 {
+                samples.push(i16::from_le_bytes([chunk[2 * pair], chunk[2 * pair + 1]]));
+            }
+        }
+        let mono: Vec<i16> = samples.iter().step_by(CHANNELS).copied().collect();
+        // the last second
+        let from = mono.len().saturating_sub(RATE as usize);
+        let mono = &mono[from..];
+        let peak = mono.iter().map(|s| s.saturating_abs()).max().unwrap_or(0);
+        let crossings = mono.windows(2).filter(|w| (w[0] < 0) != (w[1] < 0)).count();
+        (peak, crossings / 2)
+    }
+
+    /// Needs a private PipeWire stack:
+    /// `e2e-tests/audio_stack.sh /tmp/mic` in another terminal, then
+    /// `PULSE_SERVER=unix:/tmp/mic/pulse/native cargo test -p rustinput
+    /// sound::linux -- --ignored --test-threads=1`
+    #[test]
+    #[ignore = "needs a private sound server, see the comment"]
+    fn the_microphone_on_a_private_server() {
+        private_server();
+        let (sink, source) = Pulse::connect().unwrap().defaults().unwrap();
+        assert!(
+            microphone_modules_now().is_empty(),
+            "leftovers before the test"
+        );
+
+        // a leftover of a dead process goes; one of this process stays
+        {
+            let mut pulse = Pulse::connect().unwrap();
+            pulse
+                .load("module-null-sink", &sink_arguments(999_999))
+                .unwrap();
+            pulse
+                .load("module-remap-source", &source_arguments(999_999))
+                .unwrap();
+            assert_eq!(microphone_modules_now().len(), 2);
+            clean_up().unwrap();
+            assert!(
+                microphone_modules_now().is_empty(),
+                "the dead leftover stayed"
+            );
+            pulse
+                .load("module-null-sink", &sink_arguments(std::process::id()))
+                .unwrap();
+            pulse
+                .load("module-remap-source", &source_arguments(std::process::id()))
+                .unwrap();
+            clean_up().unwrap();
+            assert_eq!(
+                microphone_modules_now().len(),
+                2,
+                "clean_up removed a live one"
+            );
+            // another process has the microphone
+            assert_eq!(
+                Microphone::new(None).err(),
+                Some(MicrophoneError::Failed(
+                    "another RustInput has the microphone".into()
+                ))
+            );
+            for (module, _, _) in microphone_modules_now() {
+                pulse.unload(module).ok();
+            }
+            assert!(microphone_modules_now().is_empty());
+        }
+
+        // a leftover without a tag is removed by new
+        Pulse::connect()
+            .unwrap()
+            .load("module-null-sink", &format!("sink_name={MICROPHONE_SINK}"))
+            .unwrap();
+
+        let mic = Microphone::new(None).unwrap();
+        assert_eq!(mic.output(), "rustinput_microphone_in");
+        assert_eq!(mic.input(), "RustInput");
+        assert_eq!(microphone_modules_now().len(), 2);
+        assert!(source_exists("rustinput_microphone"));
+        let (now_sink, now_source) = Pulse::connect().unwrap().defaults().unwrap();
+        assert_eq!((now_sink, now_source), (sink.clone(), source.clone()));
+
+        // 440 Hz in the output comes out of the microphone
+        let mut player = Player::new(Some(mic.output())).unwrap();
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let playing = std::sync::Arc::clone(&stop);
+        let tone = std::thread::spawn(move || {
+            let mut pcm = [0u8; PCM_BYTES];
+            let mut n = 0u64;
+            while !playing.load(std::sync::atomic::Ordering::Relaxed) {
+                for frame in 0..PCM_BYTES / (2 * CHANNELS) {
+                    let t = n as f32 / RATE as f32;
+                    let v = ((t * 440.0 * std::f32::consts::TAU).sin() * 12000.0) as i16;
+                    for channel in 0..CHANNELS {
+                        let at = 2 * (frame * CHANNELS + channel);
+                        pcm[at..at + 2].copy_from_slice(&v.to_le_bytes());
+                    }
+                    n += 1;
+                }
+                player.write(&pcm).unwrap();
+            }
+        });
+        let (peak, hz) = level_and_pitch("rustinput_microphone");
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        tone.join().unwrap();
+        assert!(peak > 2000, "level {peak}");
+        assert!((420..=460).contains(&hz), "{hz} Hz");
+
+        drop(mic);
+        assert!(microphone_modules_now().is_empty());
+        assert!(!source_exists("rustinput_microphone"));
+        let (now_sink, now_source) = Pulse::connect().unwrap().defaults().unwrap();
+        assert_eq!((now_sink, now_source), (sink, source));
     }
 }
