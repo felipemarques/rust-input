@@ -1527,180 +1527,185 @@ msgstr "操作にポインターを合わせて離してください"
 
 #: CHANGELOG.md:12
 msgctxt "changelog"
+msgid "The icon in the system tray can be hidden (Preferences > Appearance > Show the icon in the system tray): RustInput keeps running, closing its window only hides it, and opening RustInput again from the applications menu or the Start menu shows the window."
+msgstr "システムトレイのアイコンを非表示にできるようになりました（設定 > 外観 > システムトレイにアイコンを表示する）。RustInput は動き続け、ウィンドウを閉じても隠れるだけで、アプリケーションメニューやスタートメニューから RustInput をもう一度開くとウィンドウが表示されます。"
+
+#: CHANGELOG.md:16
+msgctxt "changelog"
 msgid "Windows: \"Update now\" installs only files whose signature the installed RustInput checked, as on Linux; before, it trusted the checksum that GitHub tells, which does not show files replaced in a release."
 msgstr "Windows：「今すぐ更新」は、インストール済みの RustInput が署名を確認したファイルだけをインストールします（Linux と同じ）。以前は GitHub が示すチェックサムを信頼していましたが、それではリリース内で差し替えられたファイルを見抜けません。"
 
-#: CHANGELOG.md:16
+#: CHANGELOG.md:20
 msgctxt "changelog"
 msgid "Windows: with `login_screen = false` in the configuration, RustInput runs for an administrator without administrator rights, like the other programs of the user, so windows of programs run as administrator are out of its reach then (by default, working at the lock screen, they are not)."
 msgstr "Windows：設定で `login_screen = false` のとき、RustInput は管理者に対しても、ユーザーのほかのプログラムと同じく管理者権限なしで動くため、管理者として実行したプログラムのウィンドウは操作できません（既定のロック画面でも動く設定では操作できます）。"
 
-#: CHANGELOG.md:17
+#: CHANGELOG.md:21
 msgctxt "changelog"
 msgid "Windows: the installer always installs into Program Files, and the folder of RustInput can only be changed by the administrators (the service runs what is in it)."
 msgstr "Windows：インストーラーは常に Program Files にインストールし、RustInput のフォルダーは管理者だけが変更できます（サービスがその中身を実行するため）。"
 
-#: CHANGELOG.md:21
+#: CHANGELOG.md:25
 msgctxt "changelog"
 msgid "Someone on the network without authorization can no longer keep your computers from connecting by starting connections and never finishing them, nor fill the memory of RustInput or the list of computers found on the network."
 msgstr "承認されていないネットワーク上の誰かが、接続を始めては終わらせないことであなたのコンピューターの接続を妨げたり、RustInput のメモリやネットワークで見つかったコンピューターの一覧をいっぱいにしたりすることはできなくなりました。"
 
-#: CHANGELOG.md:25
+#: CHANGELOG.md:29
 msgctxt "changelog"
 msgid "Files: an offer whose sizes do not add up, or of more than a million items, is refused; before, one could get past the check of the free space and fill the disk, or freeze RustInput for hours."
 msgstr "ファイル：サイズの合計が合わない、または 100 万項目を超える送信は拒否されます。以前は空き容量の確認をすり抜けてディスクを満杯にしたり、RustInput を何時間も固まらせたりできました。"
 
-#: CHANGELOG.md:26
+#: CHANGELOG.md:30
 msgctxt "changelog"
 msgid "Files: inside a folder you send, a link to a file outside that folder is left out (and said so); a link you pick yourself is still sent."
 msgstr "ファイル：送るフォルダーの中にある、そのフォルダーの外のファイルへのリンクは除外されます（その旨も表示されます）。自分で選んだリンクは引き続き送られます。"
 
-#: CHANGELOG.md:27
+#: CHANGELOG.md:31
 msgctxt "changelog"
 msgid "Files: a transfer kept to go on with, put aside by a new one, shows up as interrupted, so you can remove it."
 msgstr "ファイル：続きのために残していた転送が新しい転送に置き換えられたとき、中断として表示され、削除できるようになりました。"
 
-#: CHANGELOG.md:31
+#: CHANGELOG.md:35
 msgctxt "changelog"
 msgid "A computer switched off in the list can no longer switch itself back on by sending an arrangement, nor look at or take the clipboard of this one, lock its screen or show the numbers of its monitors."
 msgstr "一覧でオフにしたコンピューターは、配置を送って自分をオンに戻すことも、こちらのクリップボードを見たり取得したりすることも、画面をロックしたりモニター番号を表示させたりすることもできなくなりました。"
 
-#: CHANGELOG.md:32
+#: CHANGELOG.md:36
 msgctxt "changelog"
 msgid "Removing the authorization of a computer now ends its connections at once: before, the connections it already had went on (mouse, keyboard, clipboard and files) until it disconnected by itself."
 msgstr "コンピューターの承認を取り消すと、その接続がすぐに切れるようになりました。以前は、すでにある接続（マウス、キーボード、クリップボード、ファイル）が、相手が自分で切断するまで続いていました。"
 
-#: CHANGELOG.md:36
+#: CHANGELOG.md:40
 msgctxt "changelog"
 msgid "Shared sound: the computer with the headphones hands out a new key every few seconds, so a computer that starts sending again never reuses one. Before, someone capturing the network could decode or forge parts of the sound in that case; a sound recorded on the way can no longer be played again either."
 msgstr "共有サウンド：ヘッドホンをつないだコンピューターが数秒ごとに新しい鍵を渡すため、送信を再開したコンピューターが鍵を使い回すことはありません。以前はこの場合、ネットワークを傍受した人が音声の一部を解読・偽造できました。途中で録音された音声を再生し直すこともできなくなりました。"
 
-#: CHANGELOG.md:40
+#: CHANGELOG.md:44
 msgctxt "changelog"
 msgid "Linux: \"Update now\" installs only the signed files of the version it announces, newer than the running one: the signed files of an older version can no longer be put in their place to bring that version back."
 msgstr "Linux：「今すぐ更新」は、告知したバージョン（実行中のものより新しいもの）の署名済みファイルだけをインストールします。古いバージョンの署名済みファイルを代わりに置いて、そのバージョンに戻すことはできなくなりました。"
 
-#: CHANGELOG.md:41
+#: CHANGELOG.md:45
 msgctxt "changelog"
 msgid "Linux: RustInput started from the terminal of another AppImage no longer takes that AppImage for its own (an update could have replaced it)."
 msgstr "Linux：別の AppImage のターミナルから起動した RustInput が、その AppImage を自分のものと見なさなくなりました（更新で置き換えてしまう可能性がありました）。"
 
-#: CHANGELOG.md:45
+#: CHANGELOG.md:49
 msgctxt "changelog"
 msgid "The connection for mouse, keyboard and clipboard now takes only its modern encryption (AES-GCM): an older and weaker kind it still allowed, never used in practice, is refused. Lan Mouse and older versions of RustInput still connect."
 msgstr "マウス、キーボード、クリップボードの接続は、最新の暗号化（AES-GCM）だけを受け付けるようになりました。まだ許可していた古くて弱い方式（実際には使われていませんでした）は拒否されます。Lan Mouse と以前のバージョンの RustInput は引き続き接続できます。"
 
-#: CHANGELOG.md:49
+#: CHANGELOG.md:53
 msgctxt "changelog"
 msgid "A computer switched off in the list of connections can no longer control this one either (it could before): switched off, neither controls the other, and it does not fill the clipboard of this one or get its sound. Its window says that this computer switched it off."
 msgstr "接続の一覧でオフにしたコンピューターは、こちらを操作することもできなくなりました（以前はできました）。オフの間はどちらも相手を操作せず、こちらのクリップボードに書き込むことも、こちらの音を受け取ることもありません。そのコンピューターのウィンドウには、こちらがオフにしたことが表示されます。"
 
-#: CHANGELOG.md:53
+#: CHANGELOG.md:57
 msgctxt "changelog"
 msgid "The sound of every computer in the headphones of one: switch on \"Hear the other computers here\" in Preferences on the computer with the headphones. The others send it their sound, encrypted, with their speakers silent meanwhile; each one has its volume and mute there."
 msgstr "すべてのコンピューターの音を 1 台のヘッドホンで: ヘッドホンをつないだコンピューターの「設定」で「ほかのコンピューターの音をここで聞く」をオンにします。ほかのコンピューターは音を暗号化して送り、その間スピーカーは鳴りません。それぞれの音量とミュートはそこで設定できます。"
 
-#: CHANGELOG.md:57
+#: CHANGELOG.md:61
 msgctxt "changelog"
 msgid "Linux: \"Update now\" downloads the new version, checks the signature of its release and installs it in place of this one; it runs after \"Restart now\". AI agents can do it too (apply_update)."
 msgstr "Linux: 「今すぐ更新」で新しいバージョンをダウンロードし、リリースの署名を確認して現在のバージョンと置き換えます。「今すぐ再起動」の後に動作します。AI エージェントも実行できます (apply_update)。"
 
-#: CHANGELOG.md:61
+#: CHANGELOG.md:65
 msgctxt "changelog"
 msgid "An AI agent (Claude Code, Claude Desktop or any MCP client) can see where the mouse and keyboard are, move them, send files and look for a new version: `claude mcp add rustinput -- rustinput mcp`. It can never authorize a computer, type or read a clipboard."
 msgstr "AI エージェント（Claude Code、Claude Desktop、その他の MCP クライアント）が、マウスとキーボードの場所の確認、別のコンピューターへの移動、ファイルの送信、新しいバージョンの確認を行えます: `claude mcp add rustinput -- rustinput mcp`。コンピューターの許可、入力、クリップボードの読み取りは決してできません。"
 
-#: CHANGELOG.md:65
+#: CHANGELOG.md:69
 msgctxt "changelog"
 msgid "Português (Portugal): the windows, the menus, what is new and the installer for Windows also speak the Portuguese of Portugal."
 msgstr "Português (Portugal): ウィンドウ、メニュー、新機能の説明、Windows 用インストーラーがポルトガルのポルトガル語にも対応しました。"
 
-#: CHANGELOG.md:69
+#: CHANGELOG.md:73
 msgctxt "changelog"
 msgid "After an update, the window shows what is new, once."
 msgstr "アップデート後、ウィンドウに新機能が一度だけ表示されます。"
 
-#: CHANGELOG.md:70
+#: CHANGELOG.md:74
 msgctxt "changelog"
 msgid "The list of computers shows the version of RustInput each one runs, and says when one is older than this one."
 msgstr "コンピューターの一覧に、それぞれで動いている RustInput のバージョンが表示され、このコンピューターより古い場合はそのことが示されます。"
 
-#: CHANGELOG.md:74
+#: CHANGELOG.md:78
 msgctxt "changelog"
 msgid "Linux: \"Start RustInput with the session\" in Preferences starts it without its window when you log in."
 msgstr "Linux：「設定」の「セッション開始時に RustInput を起動」をオンにすると、ログイン時にウィンドウなしで起動します。"
 
-#: CHANGELOG.md:78
+#: CHANGELOG.md:82
 msgctxt "changelog"
 msgid "`rustinput status`, `rustinput go <computer>` and `rustinput home` from a terminal, and `rustinput status --waybar` for a module of Waybar."
 msgstr "ターミナルから `rustinput status`、`rustinput go <computer>`、`rustinput home` を、Waybar のモジュールには `rustinput status --waybar` を使えます。"
 
-#: CHANGELOG.md:83
+#: CHANGELOG.md:87
 msgctxt "changelog"
 msgid "Search the copies: above the cards of the Clipboards tab, it looks into the history of every computer at once."
 msgstr "コピーを検索：「クリップボード」タブのカードの上で、すべてのコンピューターの履歴を一度に検索します。"
 
-#: CHANGELOG.md:87
+#: CHANGELOG.md:91
 msgctxt "changelog"
 msgid "The clipboard only when you ask: switch off \"Bring the clipboard along with the pointer\" in Preferences, then AltGr + right Shift + C takes it to the computer the pointer is on, or brings the one of the computer it came from."
 msgstr "クリップボードは必要なときだけ：「設定」で「クリップボードをポインターと一緒に送る」をオフにすると、AltGr + 右 Shift + C でポインターのあるコンピューターへクリップボードを送るか、ポインターの来たコンピューターのクリップボードをここへ取り込みます。"
 
-#: CHANGELOG.md:92
+#: CHANGELOG.md:96
 msgctxt "changelog"
 msgid "The tray icon shows where the mouse and keyboard are (a blue sign while they are on another computer), and its menu moves them to any computer."
 msgstr "トレイアイコンにマウスとキーボードの場所が表示され（別のコンピューターにあるときは青い印）、そのメニューから任意のコンピューターへ移動できます。"
 
-#: CHANGELOG.md:97
+#: CHANGELOG.md:101
 msgctxt "changelog"
 msgid "Keyboard shortcuts: AltGr + right Shift + 1 … 9 goes to that computer, + 0 back here; the right Shift held for 3 seconds always brings the pointer back. They are in Preferences."
 msgstr "キーボードショートカット：AltGr + 右 Shift + 1 … 9 でそのコンピューターへ、+ 0 でここに戻ります。右 Shift を3秒押し続けると、いつでもポインターが戻ります。「設定」にあります。"
 
-#: CHANGELOG.md:102
+#: CHANGELOG.md:106
 msgctxt "changelog"
 msgid "A computer paired with one of yours is offered to the others, which ask once whether to authorize it too."
 msgstr "あなたのコンピューターのいずれかとペアリングされたコンピューターは他のコンピューターにも提示され、それらも承認するかどうかを一度だけ確認します。"
 
-#: CHANGELOG.md:103
+#: CHANGELOG.md:107
 msgctxt "changelog"
 msgid "Names of other computers can no longer hide characters that turn the text around."
 msgstr "他のコンピューターの名前に、テキストの向きを反転させる文字を隠せなくなりました。"
 
-#: CHANGELOG.md:107
+#: CHANGELOG.md:111
 msgctxt "changelog"
 msgid "On this network: the Computers tab finds the other computers running RustInput nearby and adds them with one click. Off until you switch on \"Show this computer to the others\", on each computer."
 msgstr "「コンピューター」タブの「このネットワーク」欄で、近くで RustInput を実行している他のコンピューターが見つかり、ワンクリックで追加できます。各コンピューターで「このコンピューターを他に表示する」をオンにするまではオフです。"
 
-#: CHANGELOG.md:112
+#: CHANGELOG.md:116
 msgctxt "changelog"
 msgid "The transfers window says what did not go or come, and why: links to folders, files that changed or went away while they were sent (the rest goes on), names not allowed on the other system."
 msgstr "転送ウィンドウに、送られなかったものや届かなかったものとその理由が表示されます：フォルダーへのリンク、送信中に変更または削除されたファイル（残りは続行）、相手のシステムで使えない名前。"
 
-#: CHANGELOG.md:117
+#: CHANGELOG.md:121
 msgctxt "changelog"
 msgid "Large copies that come along with the pointer ask first (over 1 GB, in Preferences)."
 msgstr "ポインターと一緒に届く大きなコピーは、先に確認されます（1 GB 超。「設定」の「次のサイズを超える受信は確認する」で変更できます）。"
 
-#: CHANGELOG.md:118
+#: CHANGELOG.md:122
 msgctxt "changelog"
 msgid "A transfer that does not fit on the other computer is refused before it starts, with the sizes."
 msgstr "相手のコンピューターに収まらない転送は、開始前にサイズを示して拒否されます。"
 
-#: CHANGELOG.md:122
+#: CHANGELOG.md:126
 msgctxt "changelog"
 msgid "A transfer cut off by the network, a restart or a computer turned off goes on from the byte where it stopped."
 msgstr "ネットワーク、再起動、コンピューターの電源オフで中断された転送は、止まったバイトから再開します。"
 
-#: CHANGELOG.md:126
+#: CHANGELOG.md:130
 msgctxt "changelog"
 msgid "\"Clipboards\" in the radial menu opens the Clipboards tab."
 msgstr "ラジアルメニューの「クリップボード」で「クリップボード」タブが開きます。"
 
-#: CHANGELOG.md:130
+#: CHANGELOG.md:134
 msgctxt "changelog"
 msgid "The history of the clipboard of every computer, in memory only: bring back any copy of any computer."
 msgstr "各コンピューターのクリップボード履歴をメモリーにだけ保存：どのコンピューターのどのコピーでも呼び戻せます。"
 
-#: CHANGELOG.md:134
+#: CHANGELOG.md:138
 msgctxt "changelog"
 msgid "The Clipboards tab shows what every computer copied, and \"Copy here\" brings it."
 msgstr "「クリップボード」タブに各コンピューターがコピーした内容が表示され、「ここにコピー」で取り込めます。"
