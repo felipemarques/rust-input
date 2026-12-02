@@ -43,6 +43,10 @@ const MICROPHONE_SOURCE: &str = "rustinput_microphone";
 const PID_TAG: &str = "rustinput.pid=";
 /// what the other programs list for the microphone
 const MICROPHONE_NAME: &str = "RustInput";
+/// Held while the modules of the microphone are removed or added: the
+/// clean-up at start and the listener run at once, and a microphone loaded
+/// while the one left by a crash is still going away gets refused.
+static MICROPHONE_MODULES: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn spec() -> Spec {
     Spec {
@@ -206,13 +210,31 @@ impl Pulse {
         }
     }
 
+    fn source_exists(&mut self, name: &str) -> Result<bool, String> {
+        let found = Rc::new(RefCell::new(false));
+        let into = Rc::clone(&found);
+        let operation = self
+            .context
+            .introspect()
+            .get_source_info_by_name(name, move |item| {
+                if let ListResult::Item(_) = item {
+                    *into.borrow_mut() = true;
+                }
+            });
+        self.wait(operation)?;
+        Ok(found.take())
+    }
+
     /// Removes the modules of a microphone whose process is gone (or never
-    /// said which it was), the sources before the sinks they read. Those of
-    /// a live process stay: returns whether one of them is the source.
+    /// said which it was), the sources before the sinks they read, and
+    /// waits until they are gone. Those of a live process stay: returns
+    /// whether one of them is the source. Called with [`MICROPHONE_MODULES`]
+    /// held.
     fn remove_dead_microphones(&mut self) -> Result<bool, String> {
         let mut modules = self.microphone_modules()?;
         modules.sort_by_key(|(_, part, _)| *part);
         let mut alive = false;
+        let mut removed = false;
         for (module, part, pid) in modules {
             if pid.is_some_and(process_exists) {
                 alive |= part == Part::Source;
@@ -220,6 +242,16 @@ impl Pulse {
             }
             log::info!("sound: removing the microphone an earlier RustInput left");
             self.unload(module)?;
+            removed = true;
+        }
+        // PipeWire takes the devices away a moment after the modules
+        if removed && !alive {
+            for _ in 0..30 {
+                if !self.sink_exists(MICROPHONE_SINK)? && !self.source_exists(MICROPHONE_SOURCE)? {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
         }
         Ok(alive)
     }
@@ -333,7 +365,14 @@ fn source_arguments(pid: u32) -> String {
 /// making its own at this very moment).
 pub(crate) fn clean_up() -> Result<(), String> {
     let mut pulse = Pulse::connect()?;
-    pulse.remove_dead_microphones()?;
+    // the speakers come back also when this fails
+    let removed = {
+        let _held = MICROPHONE_MODULES.lock().unwrap_or_else(|e| e.into_inner());
+        pulse.remove_dead_microphones()
+    };
+    if let Err(e) = removed {
+        log::warn!("sound: the microphone an earlier RustInput left stays: {e}");
+    }
     for (module, restore) in pulse.ours()? {
         log::info!(
             "sound: putting back {} in place of the sink of RustInput",
@@ -471,6 +510,7 @@ impl Microphone {
     }
 
     fn add() -> Result<Self, String> {
+        let _held = MICROPHONE_MODULES.lock().unwrap_or_else(|e| e.into_inner());
         let mut pulse = Pulse::connect()?;
         if pulse.remove_dead_microphones()? {
             return Err("another RustInput has the microphone".into());
@@ -531,6 +571,7 @@ impl Microphone {
 impl Drop for Microphone {
     fn drop(&mut self) {
         // the source reads the sink, so it goes first
+        let _held = MICROPHONE_MODULES.lock().unwrap_or_else(|e| e.into_inner());
         let result = Pulse::connect().and_then(|mut p| {
             let source = p.unload(self.source_module);
             let sink = p.unload(self.sink_module);
