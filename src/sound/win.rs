@@ -25,7 +25,7 @@ use windows::Win32::{
 };
 
 use super::{
-    MicrophoneError,
+    MicrophoneError, cable,
     wire::{CHANNELS, PCM_BYTES, RATE, SAMPLES},
 };
 
@@ -260,6 +260,16 @@ impl Capture {
     }
 }
 
+/// The names Windows shows for the outputs (what a person picks by)
+fn output_names() -> Result<Vec<String>, String> {
+    let devices = cpal::default_host()
+        .output_devices()
+        .map_err(|e| e.to_string())?;
+    Ok(devices
+        .filter_map(|d| d.description().ok().map(|d| d.name().to_owned()))
+        .collect())
+}
+
 /// The virtual audio cable the sound received goes into (0.63.0).
 pub(crate) struct Microphone {
     output: String,
@@ -269,8 +279,20 @@ pub(crate) struct Microphone {
 impl Microphone {
     /// finds the cable: the output `device`, or the first known one
     pub(crate) fn new(device: Option<&str>) -> Result<Self, MicrophoneError> {
-        let _ = device;
-        Err(MicrophoneError::NoCable)
+        let outputs = output_names().map_err(MicrophoneError::Failed)?;
+        let wanted = device.map(str::trim).filter(|d| !d.is_empty());
+        match cable::pick(&outputs, wanted) {
+            Some(at) => {
+                let output = outputs[at].clone();
+                let input = cable::input_of(&output);
+                log::info!("sound: the sound received goes into {output} (microphone: {input})");
+                Ok(Self { output, input })
+            }
+            None => Err(match wanted {
+                Some(name) => MicrophoneError::Failed(format!("no output called {name}")),
+                None => MicrophoneError::NoCable,
+            }),
+        }
     }
 
     /// the output to play on, for the sound to come out of the microphone
@@ -293,10 +315,15 @@ pub(crate) struct Player {
 impl Player {
     /// plays on `output` (its name), or on the default one
     pub(crate) fn new(output: Option<&str>) -> Result<Self, String> {
-        let _ = output;
-        let device = cpal::default_host()
-            .default_output_device()
-            .ok_or("no output to play on")?;
+        let host = cpal::default_host();
+        let device = match output {
+            Some(name) => host
+                .output_devices()
+                .map_err(|e| e.to_string())?
+                .find(|d| d.description().is_ok_and(|d| d.name() == name))
+                .ok_or_else(|| format!("no output called {name}"))?,
+            None => host.default_output_device().ok_or("no output to play on")?,
+        };
         let supported = device.default_output_config().map_err(|e| e.to_string())?;
         let format = supported.sample_format();
         let config: StreamConfig = supported.config();
