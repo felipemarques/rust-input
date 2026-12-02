@@ -1067,6 +1067,32 @@ WirePlumber without the monitors of devices), and `lib.sh` points every
 instance's `PULSE_SERVER` at its own, so no test ever reaches the sound of
 the session.
 
+Into a microphone (0.63.0). With `sound_microphone` the `Listener` plays
+into a microphone instead of the speakers (`Output::Microphone`), for calls
+and recordings in other programs. Its playing thread owns everything: it
+makes the backend's `Microphone` when the output changes to it and keeps it
+while it stays, also in silence (a program that chose the microphone would
+fall back to another one if it went away), drops the `Player` before the
+`Microphone` (a stream left on a sink that goes away moves to the speakers),
+and plays nothing at all while there is no microphone yet, so that what is
+meant for it never comes out of the speakers. A failure is asked again every
+10 s and shown in the window (`MicrophoneState`, `SoundState::microphone_input`,
+`needs_cable`). On Linux the microphone is a null sink
+`rustinput_microphone_in` RustInput plays into and a `module-remap-source`
+of its monitor, `rustinput_microphone`, described as "RustInput" (a monitor
+is hidden by browsers and many call programs; a remapped source is not);
+both carry `rustinput.pid`, so `clean_up` removes those of a RustInput that
+is gone and never those of a live one, and the default output and input are
+put back if the sound server moved to them. Windows makes no microphone
+without a driver: `cable.rs` picks the output of an installed virtual audio
+cable (VB-CABLE first, then Virtual Audio Cable, then Voicemeeter, or
+`sound_microphone_device`) and names its other side for the window, and
+`Player` plays on that output. The offer carries `microphone`
+(`skip_serializing_if` false, so older computers get what they always got
+and ignore it when true): a sending computer then keeps its speakers playing
+whatever `sound_keep_speakers` says, since nobody hears the sound where it
+goes, and starts its `Sender` again when that changes.
+
 ### Installing a new version on Linux (0.51.0)
 
 `src/self_update.rs`. The release job of `release.yml` writes `SHA256SUMS`
