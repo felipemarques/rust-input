@@ -22,6 +22,7 @@
     allow(dead_code, unused_imports)
 )]
 
+pub(crate) mod cable;
 pub(crate) mod control;
 pub(crate) mod jitter;
 #[cfg(target_os = "linux")]
@@ -62,6 +63,26 @@ pub(crate) const KEPT_STREAMS: usize = 2;
 
 /// whether this system can share its sound
 pub(crate) const SUPPORTED: bool = cfg!(any(target_os = "linux", windows));
+
+/// Why the sound received cannot go into a microphone (0.63.0).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum MicrophoneError {
+    /// Windows: no virtual audio cable to play into
+    NoCable,
+    Failed(String),
+}
+
+impl std::fmt::Display for MicrophoneError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoCable => write!(
+                f,
+                "no virtual audio cable to play into: install VB-CABLE (https://vb-audio.com/Cable/)"
+            ),
+            Self::Failed(why) => write!(f, "{why}"),
+        }
+    }
+}
 
 /// puts back what an earlier RustInput left (the speakers it silenced)
 pub(crate) fn clean_up() {
@@ -324,7 +345,7 @@ fn play(sources: Arc<Mutex<HashMap<u64, Source>>>, stop: Arc<AtomicBool>, failed
             }
             idle = 0;
             if player.is_none() && Instant::now() >= retry_at {
-                match backend::Player::new() {
+                match backend::Player::new(None) {
                     Ok(p) => player = Some(p),
                     Err(e) => {
                         failed(e);

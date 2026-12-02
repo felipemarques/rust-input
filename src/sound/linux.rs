@@ -23,7 +23,10 @@ use libpulse_binding::{
 };
 use libpulse_simple_binding::Simple;
 
-use super::wire::{CHANNELS, PCM_BYTES, RATE};
+use super::{
+    MicrophoneError,
+    wire::{CHANNELS, PCM_BYTES, RATE},
+};
 
 /// the silent sink; its monitor is `rustinput_sound.monitor`
 pub(crate) const SINK: &str = "rustinput_sound";
@@ -311,11 +314,36 @@ impl Recorder {
     }
 }
 
-/// plays on the output of this computer
+/// The microphone the sound received goes into (0.63.0).
+pub(crate) struct Microphone {
+    output: String,
+    input: String,
+}
+
+impl Microphone {
+    /// adds the microphone (`device` is for Windows)
+    pub(crate) fn new(device: Option<&str>) -> Result<Self, MicrophoneError> {
+        let _ = device;
+        Err(MicrophoneError::Failed("not yet".into()))
+    }
+
+    /// the output to play on, for the sound to come out of the microphone
+    pub(crate) fn output(&self) -> &str {
+        &self.output
+    }
+
+    /// the name of the microphone to choose in the other programs
+    pub(crate) fn input(&self) -> &str {
+        &self.input
+    }
+}
+
+/// plays on an output of this computer
 pub(crate) struct Player(Simple);
 
 impl Player {
-    pub(crate) fn new() -> Result<Self, String> {
+    /// plays on `output` (its name), or on the default one
+    pub(crate) fn new(output: Option<&str>) -> Result<Self, String> {
         // about 20 ms in the server: little delay, and room for a late turn
         let attr = BufferAttr {
             maxlength: u32::MAX,
@@ -328,7 +356,7 @@ impl Player {
             None,
             "RustInput",
             Direction::Playback,
-            None,
+            output,
             "the sound of the other computers",
             &spec(),
             None,
