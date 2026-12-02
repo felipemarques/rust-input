@@ -271,95 +271,103 @@ msgstr "语言"
 msgid "Of the windows, the menus and the radial menu, on this computer"
 msgstr "本机上窗口、菜单和环形菜单的语言"
 
+#: rustinput-gtk/resources/window.ui:541
+msgid "Show the icon in the system tray"
+msgstr "在系统托盘中显示图标"
+
 #: rustinput-gtk/resources/window.ui:542
+msgid "Off: RustInput keeps running; open it again from the applications menu to see this window"
+msgstr "关闭：RustInput 继续运行；要查看此窗口，请从应用程序菜单再次打开它"
+
+#: rustinput-gtk/resources/window.ui:556
 msgid "Updates"
 msgstr "更新"
 
-#: rustinput-gtk/resources/window.ui:545
+#: rustinput-gtk/resources/window.ui:559
 msgid "Look for new versions"
 msgstr "检查新版本"
 
-#: rustinput-gtk/resources/window.ui:546
+#: rustinput-gtk/resources/window.ui:560
 msgid "Asks GitHub for the number of the latest version when RustInput starts and every 12 hours. Nothing about you or your computers is sent."
 msgstr "RustInput 启动时及每 12 小时向 GitHub 查询最新版本号。不会发送任何有关你或你的电脑的信息。"
 
-#: rustinput-gtk/resources/window.ui:557
+#: rustinput-gtk/resources/window.ui:571
 msgid "Latest version"
 msgstr "最新版本"
 
-#: rustinput-gtk/resources/window.ui:569
+#: rustinput-gtk/resources/window.ui:583
 msgid "Check now"
 msgstr "立即检查"
 
-#: rustinput-gtk/resources/window.ui:582
+#: rustinput-gtk/resources/window.ui:596
 msgid "Show this clipboard to the other computers"
 msgstr "向其他计算机显示本机的剪贴板"
 
-#: rustinput-gtk/resources/window.ui:583
+#: rustinput-gtk/resources/window.ui:597
 msgid "In their Clipboards tab, to the computers authorized here, which can also copy it from there. Passwords marked by a password manager are never shown."
 msgstr "显示在此处已授权的计算机的“剪贴板”标签页中，它们也可以从那里复制。密码管理器标记的密码永远不会显示。"
 
-#: rustinput-gtk/resources/window.ui:595
+#: rustinput-gtk/resources/window.ui:609
 msgid "Keep a history of the copies"
 msgstr "保留复制历史"
 
-#: rustinput-gtk/resources/window.ui:596
+#: rustinput-gtk/resources/window.ui:610
 msgid "The last copies of this computer, in memory only: they are gone when RustInput closes. Passwords marked by a password manager are not kept."
 msgstr "本机最近的复制内容，仅保存在内存中：RustInput 关闭后即消失。密码管理器标记的密码不会保留。"
 
-#: rustinput-gtk/resources/window.ui:610
+#: rustinput-gtk/resources/window.ui:624
 msgid "File transfers"
 msgstr "文件传输"
 
-#: rustinput-gtk/resources/window.ui:611
+#: rustinput-gtk/resources/window.ui:625
 msgid "Copy files on one computer and paste them on another"
 msgstr "在一台电脑上复制文件，在另一台上粘贴"
 
-#: rustinput-gtk/resources/window.ui:617
+#: rustinput-gtk/resources/window.ui:631
 msgid "Allowed to connect"
 msgstr "允许连接"
 
-#: rustinput-gtk/resources/window.ui:618
+#: rustinput-gtk/resources/window.ui:632
 msgid "The computers whose certificate this one accepts. A computer that is not here asks first, with a code."
 msgstr "本机接受其证书的电脑。不在此列表中的电脑会先通过配对码请求授权。"
 
-#: rustinput-gtk/resources/window.ui:637
+#: rustinput-gtk/resources/window.ui:651
 msgid "No computers allowed yet"
 msgstr "还没有允许的电脑"
 
-#: rustinput-gtk/resources/window.ui:638
+#: rustinput-gtk/resources/window.ui:652
 msgid "Authorize one with “Authorize”, or accept its request"
 msgstr "点击“授权”来授权一台电脑，或接受它的请求"
 
-#: rustinput-gtk/resources/window.ui:655
+#: rustinput-gtk/resources/window.ui:669
 msgid "About"
 msgstr "关于"
 
-#: rustinput-gtk/resources/window.ui:660
+#: rustinput-gtk/resources/window.ui:674
 msgid "Easily use your mouse and keyboard on multiple computers"
 msgstr "在多台电脑上轻松使用同一套鼠标和键盘"
 
-#: rustinput-gtk/resources/window.ui:669
+#: rustinput-gtk/resources/window.ui:683
 msgid "Version"
 msgstr "版本"
 
-#: rustinput-gtk/resources/window.ui:674
+#: rustinput-gtk/resources/window.ui:688
 msgid "Source code"
 msgstr "源代码"
 
-#: rustinput-gtk/resources/window.ui:687
+#: rustinput-gtk/resources/window.ui:701
 msgid "Based on Lan Mouse"
 msgstr "基于 Lan Mouse"
 
-#: rustinput-gtk/resources/window.ui:688
+#: rustinput-gtk/resources/window.ui:702
 msgid "by Ferdinand Schober and contributors"
 msgstr "由 Ferdinand Schober 及贡献者开发"
 
-#: rustinput-gtk/resources/window.ui:700
+#: rustinput-gtk/resources/window.ui:714
 msgid "License"
 msgstr "许可证"
 
-#: rustinput-gtk/resources/window.ui:713
+#: rustinput-gtk/resources/window.ui:727
 msgid "Logs"
 msgstr "日志"
 
@@ -508,35 +516,35 @@ msgstr "暂不"
 msgid "Authorize a computer?"
 msgstr "授权一台电脑？"
 
-#: rustinput-gtk/src/lib.rs:269
+#: rustinput-gtk/src/lib.rs:274
 msgid "Quit"
 msgstr "退出"
 
-#: rustinput-gtk/src/lib.rs:270
+#: rustinput-gtk/src/lib.rs:275
 msgid "_File"
 msgstr "文件(_F)"
 
-#: rustinput-gtk/src/lib.rs:498
+#: rustinput-gtk/src/lib.rs:508
 msgid "{name} and this computer authorized each other"
 msgstr "{name} 与本机已相互授权"
 
-#: rustinput-gtk/src/lib.rs:503
+#: rustinput-gtk/src/lib.rs:513
 msgid "Not authorized: {error}"
 msgstr "未授权：{error}"
 
-#: rustinput-gtk/src/lib.rs:510
+#: rustinput-gtk/src/lib.rs:520
 msgid "{address} connected"
 msgstr "{address} 已连接"
 
-#: rustinput-gtk/src/lib.rs:517
+#: rustinput-gtk/src/lib.rs:527
 msgid "The mouse came from {address}"
 msgstr "鼠标来自 {address}"
 
-#: rustinput-gtk/src/lib.rs:523
+#: rustinput-gtk/src/lib.rs:533
 msgid "{address} disconnected"
 msgstr "{address} 已断开连接"
 
-#: rustinput-gtk/src/lib.rs:619
+#: rustinput-gtk/src/lib.rs:636
 msgid "Files received from {name}: {count}, ready to paste"
 msgstr "已收到来自 {name} 的 {count} 个文件，可以粘贴"
 
@@ -775,55 +783,55 @@ msgstr "剪贴板…"
 msgid "Show RustInput"
 msgstr "显示 RustInput"
 
-#: rustinput-gtk/src/tray/mod.rs:115
+#: rustinput-gtk/src/tray/mod.rs:168
 msgid "Update to RustInput {version}…"
 msgstr "更新到 RustInput {version}…"
 
-#: rustinput-gtk/src/tray/mod.rs:254
+#: rustinput-gtk/src/tray/mod.rs:316
 msgid "Paused: the mouse and keyboard stay on this computer"
 msgstr "已暂停：鼠标和键盘留在这台计算机上"
 
-#: rustinput-gtk/src/tray/mod.rs:259
+#: rustinput-gtk/src/tray/mod.rs:321
 msgid "The mouse and keyboard are on {name}"
 msgstr "鼠标和键盘在 {name}"
 
-#: rustinput-gtk/src/tray/mod.rs:294
+#: rustinput-gtk/src/tray/mod.rs:356
 msgid "{files} waiting for {name}"
 msgstr "{files}，正在等待 {name}"
 
-#: rustinput-gtk/src/tray/mod.rs:308
+#: rustinput-gtk/src/tray/mod.rs:370
 msgid "{file} ({done}/{total}) to {name}: {percent}%"
 msgstr "发往 {name} 的 {file}（{done}/{total}）：{percent}%"
 
-#: rustinput-gtk/src/tray/mod.rs:309
+#: rustinput-gtk/src/tray/mod.rs:371
 msgid "{file} ({done}/{total}) from {name}: {percent}%"
 msgstr "来自 {name} 的 {file}（{done}/{total}）：{percent}%"
 
-#: rustinput-gtk/src/tray/mod.rs:316
+#: rustinput-gtk/src/tray/mod.rs:378
 msgid "{files} to {name}: {percent}%"
 msgstr "发往 {name} 的 {files}：{percent}%"
 
-#: rustinput-gtk/src/tray/mod.rs:317
+#: rustinput-gtk/src/tray/mod.rs:379
 msgid "{files} from {name}: {percent}%"
 msgstr "来自 {name} 的 {files}：{percent}%"
 
-#: rustinput-gtk/src/tray/mod.rs:325
+#: rustinput-gtk/src/tray/mod.rs:387
 msgid "{files} to {name}: interrupted at {percent}%"
 msgstr "发往 {name} 的 {files}：在 {percent}% 处中断"
 
-#: rustinput-gtk/src/tray/mod.rs:326
+#: rustinput-gtk/src/tray/mod.rs:388
 msgid "{files} from {name}: interrupted at {percent}%"
 msgstr "来自 {name} 的 {files}：在 {percent}% 处中断"
 
-#: rustinput-gtk/src/tray/mod.rs:341
+#: rustinput-gtk/src/tray/mod.rs:403
 msgid "{files} from {name}, ready to paste"
 msgstr "来自 {name} 的 {files}，可以粘贴"
 
-#: rustinput-gtk/src/tray/mod.rs:350
+#: rustinput-gtk/src/tray/mod.rs:412
 msgid "{files} from {name}, pasted"
 msgstr "来自 {name} 的 {files}，已粘贴"
 
-#: rustinput-gtk/src/tray/mod.rs:359
+#: rustinput-gtk/src/tray/mod.rs:421
 msgid "{files} from {name}, not pasted"
 msgstr "来自 {name} 的 {files}，未粘贴"
 
@@ -997,7 +1005,7 @@ msgstr "密码管理器已将其标记为机密：不会显示，但可以复制
 msgid "Password, hidden"
 msgstr "密码，已隐藏"
 
-#: rustinput-gtk/src/window/imp.rs:265
+#: rustinput-gtk/src/window/imp.rs:271
 msgid "Failed to relaunch RustInput"
 msgstr "无法重新启动 RustInput"
 
@@ -1269,207 +1277,207 @@ msgstr "{part}，即相接之处：整条边缘共用"
 msgid "Whole edge, in proportion"
 msgstr "整条边缘，按比例"
 
-#: rustinput-gtk/src/window.rs:957
+#: rustinput-gtk/src/window.rs:985
 msgid "As the system ({language})"
 msgstr "跟随系统（{language}）"
 
-#: rustinput-gtk/src/window.rs:980
+#: rustinput-gtk/src/window.rs:1008
 msgid "The windows change language when RustInput starts again"
 msgstr "RustInput 重新启动后，窗口语言才会更改"
 
-#: rustinput-gtk/src/window.rs:983
+#: rustinput-gtk/src/window.rs:1011
 msgid "Restart now"
 msgstr "立即重新启动"
 
-#: rustinput-gtk/src/window.rs:1043
+#: rustinput-gtk/src/window.rs:1071
 msgid "RustInput {version} is installed: it runs when RustInput starts again"
 msgstr "RustInput {version} 已安装：将在 RustInput 重新启动后运行"
 
-#: rustinput-gtk/src/window.rs:1074
+#: rustinput-gtk/src/window.rs:1102
 msgid "Asking GitHub…"
 msgstr "正在查询 GitHub…"
 
-#: rustinput-gtk/src/window.rs:1076
+#: rustinput-gtk/src/window.rs:1104
 msgid "Could not ask GitHub: {error}"
 msgstr "无法查询 GitHub：{error}"
 
-#: rustinput-gtk/src/window.rs:1078
+#: rustinput-gtk/src/window.rs:1106
 msgid "RustInput {version} is out; this computer has {current}"
 msgstr "RustInput {version} 已发布；本机版本为 {current}"
 
-#: rustinput-gtk/src/window.rs:1083
+#: rustinput-gtk/src/window.rs:1111
 msgid "{version} is the latest version"
 msgstr "{version} 是最新版本"
 
-#: rustinput-gtk/src/window.rs:1100
+#: rustinput-gtk/src/window.rs:1128
 msgid "Should RustInput look for new versions? It asks GitHub for the number of the latest version when it starts and every 12 hours; nothing about you or your computers is sent."
 msgstr "要让 RustInput 检查新版本吗？它会在启动时及每 12 小时向 GitHub 查询最新版本号；不会发送任何有关你或你的电脑的信息。"
 
-#: rustinput-gtk/src/window.rs:1106
+#: rustinput-gtk/src/window.rs:1134
 msgid "No"
 msgstr "否"
 
-#: rustinput-gtk/src/window.rs:1107
+#: rustinput-gtk/src/window.rs:1135
 msgid "Yes, look for them"
 msgstr "是，检查新版本"
 
-#: rustinput-gtk/src/window.rs:1109
+#: rustinput-gtk/src/window.rs:1137
 msgid "Later"
 msgstr "稍后"
 
-#: rustinput-gtk/src/window.rs:1118
+#: rustinput-gtk/src/window.rs:1146
 msgid "RustInput {version} is out; this computer has {current}."
 msgstr "RustInput {version} 已发布；本机版本为 {current}。"
 
-#: rustinput-gtk/src/window.rs:1185
+#: rustinput-gtk/src/window.rs:1213
 msgid "The update starts: Windows asks for administrator rights"
 msgstr "更新即将开始：Windows 会请求管理员权限"
 
-#: rustinput-gtk/src/window.rs:1210
+#: rustinput-gtk/src/window.rs:1238
 msgid "Files copied in the file manager go along with the pointer. When this is off, only files chosen with “Copy to RustInput” are sent"
 msgstr "在文件管理器中复制的文件会随指针一起发送。关闭后，只发送通过“复制到 RustInput”选择的文件"
 
-#: rustinput-gtk/src/window.rs:1216
+#: rustinput-gtk/src/window.rs:1244
 msgid "“Copy to RustInput” in the file manager"
 msgstr "文件管理器中的“复制到 RustInput”"
 
-#: rustinput-gtk/src/window.rs:1217
+#: rustinput-gtk/src/window.rs:1245
 msgid "In the menu of files and folders: Explorer, Nemo and Nautilus"
 msgstr "位于文件和文件夹的菜单中：Explorer、Nemo 和 Nautilus"
 
-#: rustinput-gtk/src/window.rs:1220
+#: rustinput-gtk/src/window.rs:1248
 msgid "Show the transfers window"
 msgstr "显示传输窗口"
 
-#: rustinput-gtk/src/window.rs:1221
+#: rustinput-gtk/src/window.rs:1249
 msgid "With the progress, when files are sent or received"
 msgstr "发送或接收文件时显示进度"
 
-#: rustinput-gtk/src/window.rs:1224
+#: rustinput-gtk/src/window.rs:1252
 msgid "Ask before receiving more than"
 msgstr "接收超过此大小前先询问"
 
-#: rustinput-gtk/src/window.rs:1225
+#: rustinput-gtk/src/window.rs:1253
 msgid "Files copied on another computer that come along with the pointer. 0: never ask"
 msgstr "在另一台电脑上复制、随指针一起过来的文件。0：从不询问"
 
-#: rustinput-gtk/src/window.rs:1249
+#: rustinput-gtk/src/window.rs:1277
 msgid "Progress, history and log"
 msgstr "进度、历史记录和日志"
 
-#: rustinput-gtk/src/window.rs:1252
+#: rustinput-gtk/src/window.rs:1280
 msgid "Open"
 msgstr "打开"
 
-#: rustinput-gtk/src/window.rs:1384
+#: rustinput-gtk/src/window.rs:1412
 msgid "Sharing the mouse and keyboard"
 msgstr "正在共享鼠标和键盘"
 
-#: rustinput-gtk/src/window.rs:1385
+#: rustinput-gtk/src/window.rs:1413
 msgid "Capture and emulation are on"
 msgstr "捕获和模拟已开启"
 
-#: rustinput-gtk/src/window.rs:1388
+#: rustinput-gtk/src/window.rs:1416
 msgid "Input capture is off"
 msgstr "输入捕获已关闭"
 
-#: rustinput-gtk/src/window.rs:1389
+#: rustinput-gtk/src/window.rs:1417
 msgid "Needed for every connection"
 msgstr "所有连接都需要此功能"
 
-#: rustinput-gtk/src/window.rs:1405
+#: rustinput-gtk/src/window.rs:1433
 msgid "Sending"
 msgstr "发送"
 
-#: rustinput-gtk/src/window.rs:1406
+#: rustinput-gtk/src/window.rs:1434
 msgid "Past a screen edge, the mouse and keyboard go to the next computer"
 msgstr "越过屏幕边缘后，鼠标和键盘会转到下一台电脑"
 
-#: rustinput-gtk/src/window.rs:1419
+#: rustinput-gtk/src/window.rs:1447
 msgid "Receiving"
 msgstr "接收"
 
-#: rustinput-gtk/src/window.rs:1420
+#: rustinput-gtk/src/window.rs:1448
 msgid "The other computers can control this one"
 msgstr "其他电脑可以控制本机"
 
-#: rustinput-gtk/src/window.rs:1423
+#: rustinput-gtk/src/window.rs:1451
 msgid "Input emulation is off"
 msgstr "输入模拟已关闭"
 
-#: rustinput-gtk/src/window.rs:1424
+#: rustinput-gtk/src/window.rs:1452
 msgid "Needed for the other computers to control this one"
 msgstr "其他电脑控制本机时需要此功能"
 
-#: rustinput-gtk/src/window.rs:1441
+#: rustinput-gtk/src/window.rs:1469
 msgid "Paused: no other computer controls this one"
 msgstr "已暂停：其他计算机无法控制这台计算机"
 
-#: rustinput-gtk/src/window.rs:1465
+#: rustinput-gtk/src/window.rs:1493
 msgid "Relaunch required"
 msgstr "需要重新启动"
 
-#: rustinput-gtk/src/window.rs:1466
+#: rustinput-gtk/src/window.rs:1494
 msgid "Accessibility granted: restart to turn on capture and emulation"
 msgstr "已授予辅助功能权限：重新启动以开启捕获和模拟"
 
-#: rustinput-gtk/src/window.rs:1469
+#: rustinput-gtk/src/window.rs:1497
 msgid "Relaunch"
 msgstr "重新启动"
 
-#: rustinput-gtk/src/window.rs:1473
+#: rustinput-gtk/src/window.rs:1501
 msgid "Grant the Accessibility permission to turn it on"
 msgstr "授予辅助功能权限以开启此功能"
 
-#: rustinput-gtk/src/window.rs:1474
+#: rustinput-gtk/src/window.rs:1502
 msgid "Grant"
 msgstr "授予"
 
-#: rustinput-gtk/src/window.rs:1514
+#: rustinput-gtk/src/window.rs:1542
 msgid "When this computer tries to connect, {name} asks whether to authorize it and shows a code. Enter it here to authorize both computers on each other: for control, clipboard and files."
 msgstr "本机尝试连接时，{name} 会询问是否授权并显示配对码。在此输入配对码，即可让两台电脑相互授权，用于控制、剪贴板和文件。"
 
-#: rustinput-gtk/src/window.rs:1520
+#: rustinput-gtk/src/window.rs:1548
 msgid "When this computer tries to connect, the other computer asks whether to authorize it and shows a code. Enter it here to authorize both computers on each other: for control, clipboard and files."
 msgstr "本机尝试连接时，另一台电脑会询问是否授权并显示配对码。在此输入配对码，即可让两台电脑相互授权，用于控制、剪贴板和文件。"
 
-#: rustinput-gtk/src/window.rs:1561
+#: rustinput-gtk/src/window.rs:1589
 msgid "Authorize with {name}"
 msgstr "与 {name} 相互授权"
 
-#: rustinput-gtk/src/window.rs:1562
+#: rustinput-gtk/src/window.rs:1590
 msgid "Authorize with the other computer"
 msgstr "与另一台电脑相互授权"
 
-#: rustinput-gtk/src/window.rs:1599
+#: rustinput-gtk/src/window.rs:1627
 msgid "Authorizing…"
 msgstr "正在授权…"
 
-#: rustinput-gtk/src/window.rs:1724
+#: rustinput-gtk/src/window.rs:1752
 msgid "Update now"
 msgstr "立即更新"
 
-#: rustinput-gtk/src/window.rs:1729
+#: rustinput-gtk/src/window.rs:1757
 msgid "Download"
 msgstr "下载"
 
-#: rustinput-gtk/src/window.rs:1738
+#: rustinput-gtk/src/window.rs:1766
 msgid "Downloading RustInput {version}… {percent} %"
 msgstr "正在下载 RustInput {version}… {percent} %"
 
-#: rustinput-gtk/src/window.rs:1744
+#: rustinput-gtk/src/window.rs:1772
 msgid "Downloading RustInput {version}…"
 msgstr "正在下载 RustInput {version}…"
 
-#: rustinput-gtk/src/window.rs:1746
+#: rustinput-gtk/src/window.rs:1774
 msgid "Checking the signature of the new version…"
 msgstr "正在检查新版本的签名…"
 
-#: rustinput-gtk/src/window.rs:1748
+#: rustinput-gtk/src/window.rs:1776
 msgid "Installing… the system may ask for the password of an administrator"
 msgstr "正在安装… 系统可能会要求输入管理员密码"
 
-#: rustinput-gtk/src/window.rs:1754
+#: rustinput-gtk/src/window.rs:1782
 msgid "The update failed: {error}"
 msgstr "更新失败：{error}"
 

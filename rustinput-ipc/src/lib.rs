@@ -767,6 +767,9 @@ pub enum FrontendEvent {
     LinkStats(Vec<LinkStats>),
     /// light or dark windows, from the configuration
     Theme(Theme),
+    /// whether the icon shows in the system tray, from the configuration
+    /// (0.62.0)
+    TrayIcon(bool),
     /// this computer, the arrangement and the computers it connects to,
     /// answering [`FrontendRequest::Arrangement`], again as they describe
     /// themselves
@@ -911,6 +914,12 @@ pub enum FrontendRequest {
     SetFileOptions(FileOptions),
     /// light or dark windows, kept in the configuration
     SetTheme(Theme),
+    /// shows the icon in the system tray, or hides it while RustInput goes
+    /// on running; kept in the configuration ([`FrontendEvent::TrayIcon`])
+    SetTrayIcon(bool),
+    /// asks the windows to show the main window ([`FrontendEvent::ShowWindow`]),
+    /// for a second launch of the program while no icon is in the tray
+    ShowWindow,
     /// the language of the windows, menus and the radial menu ("pt-BR"),
     /// `None` for that of the system, kept in the configuration
     SetLanguage(Option<String>),

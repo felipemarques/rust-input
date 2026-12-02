@@ -127,6 +127,16 @@ fn run() -> Result<(), RustInputError> {
         None => {
             //  otherwise start the service as a child process and
             //  run a frontend
+            #[cfg(all(feature = "gtk", windows))]
+            if !windows_frontend::acquire() {
+                // the window may be hidden, with no icon to bring it back:
+                // the running frontend shows it
+                log::info!("RustInput is running already, showing its window");
+                if let Err(e) = run_async(rustinput_cli::show_window()) {
+                    log::warn!("could not ask the running RustInput to show its window: {e}");
+                }
+                return Ok(());
+            }
             #[cfg(feature = "gtk")]
             {
                 // Only spawn a new daemon if one isn't already running
@@ -143,6 +153,7 @@ fn run() -> Result<(), RustInputError> {
                     env!("CARGO_PKG_VERSION"),
                     config::local_commit(),
                     config.theme(),
+                    config.tray_icon(),
                     config.language(),
                 );
                 if let Some(ref mut service) = service {
@@ -187,6 +198,9 @@ fn restart() -> Result<(), RustInputError> {
     let exe = rustinput::self_update::program()?;
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     log::info!("starting again");
+    // the new process must not take this one for the running frontend
+    #[cfg(windows)]
+    windows_frontend::release();
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -266,6 +280,8 @@ async fn run_service(config: Config) -> Result<(), ServiceError> {
     Ok(())
 }
 
+#[cfg(windows)]
+mod windows_frontend;
 #[cfg(windows)]
 mod windows_log;
 #[cfg(windows)]

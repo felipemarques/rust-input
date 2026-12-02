@@ -107,6 +107,8 @@ struct ConfigToml {
     /// "system", "light" or "dark": a string, so a value this version does
     /// not know does not make the whole file unreadable
     theme: Option<String>,
+    /// whether the icon shows in the system tray (on when missing)
+    tray_icon: Option<bool>,
     /// the language of the windows, menus and the radial menu ("pt-BR"),
     /// that of the system when missing
     language: Option<String>,
@@ -854,6 +856,19 @@ impl Config {
     pub fn set_theme(&mut self, theme: Theme) {
         let c = self.config_toml.get_or_insert_with(Default::default);
         c.theme = Some(theme.name().to_owned());
+    }
+
+    /// whether the icon shows in the system tray (`tray_icon`, on by default)
+    pub fn tray_icon(&self) -> bool {
+        self.config_toml
+            .as_ref()
+            .and_then(|c| c.tray_icon)
+            .unwrap_or(true)
+    }
+
+    pub fn set_tray_icon(&mut self, show: bool) {
+        let c = self.config_toml.get_or_insert_with(Default::default);
+        c.tray_icon = Some(show);
     }
 
     /// the language configured (`language`, "pt-BR"), `None` for the one of

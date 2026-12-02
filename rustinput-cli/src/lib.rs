@@ -333,6 +333,19 @@ pub async fn send_files(paths: Vec<std::path::PathBuf>) -> Result<(), CliError> 
     Ok(())
 }
 
+/// Asks the window of the running RustInput to show itself (a second launch
+/// of the program, while the tray has no icon to bring it back).
+pub async fn show_window() -> Result<(), CliError> {
+    let (mut rx, mut tx) = connect_async(Some(Duration::from_secs(5))).await?;
+    tx.request(FrontendRequest::ShowWindow).await?;
+    // as in `send_files`: the request must be read before the socket closes
+    let _ = tokio::time::timeout(Duration::from_millis(300), async {
+        while rx.next().await.is_some() {}
+    })
+    .await;
+    Ok(())
+}
+
 pub async fn run(args: CliArgs) -> Result<(), CliError> {
     execute(args.command).await?;
     Ok(())

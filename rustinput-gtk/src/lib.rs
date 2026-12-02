@@ -38,6 +38,9 @@ pub(crate) static LOCAL_COMMIT: OnceLock<[u8; 8]> = OnceLock::new();
 /// The theme in the configuration when the frontend started, set once by
 /// [`run`]: applied before the window shows.
 static THEME: OnceLock<Theme> = OnceLock::new();
+/// whether the tray icon shows, as in the configuration when the frontend
+/// started
+static TRAY_ICON: OnceLock<bool> = OnceLock::new();
 
 /// Light or dark windows: `Theme::System` follows the preference of the
 /// system, the others force it. It applies to every window of the
@@ -99,11 +102,13 @@ pub fn run(
     version: &'static str,
     local_commit: [u8; 8],
     theme: Theme,
+    tray_icon: bool,
     language: Option<String>,
 ) -> Result<(), GtkError> {
     log::debug!("running gtk frontend");
     APP_VERSION.set(version).expect("version set once");
     THEME.set(theme).expect("theme set once");
+    TRAY_ICON.set(tray_icon).expect("tray icon set once");
     i18n::start(language.as_deref());
     LOCAL_COMMIT
         .set(local_commit)
@@ -417,9 +422,14 @@ fn build_ui(app: &Application) {
     // With a tray icon (the menu bar item on macOS) closing the window
     // only hides it, see `tray`.
     #[cfg(not(target_os = "macos"))]
-    let tray = tray::setup(app, &window, &transfers);
+    let tray = Some(tray::setup(
+        app,
+        &window,
+        &transfers,
+        TRAY_ICON.get().copied().unwrap_or(true),
+    ));
     #[cfg(not(target_os = "macos"))]
-    let in_tray = tray.is_some();
+    let in_tray = tray.as_ref().is_some_and(|tray| tray.can_start_hidden());
     #[cfg(target_os = "macos")]
     let in_tray = true;
 
@@ -525,6 +535,13 @@ fn build_ui(app: &Application) {
                     FrontendEvent::Notice(notice) => window.show_toast(&notice),
                     FrontendEvent::LinkStats(stats) => window.update_link_stats(&stats),
                     FrontendEvent::Theme(theme) => window.set_theme(theme),
+                    FrontendEvent::TrayIcon(show) => {
+                        window.set_tray_icon(show);
+                        #[cfg(not(target_os = "macos"))]
+                        if let Some(tray) = &tray {
+                            tray.set_enabled(show);
+                        }
+                    }
                     FrontendEvent::Updates(state) => {
                         #[cfg(not(target_os = "macos"))]
                         if let Some(tray) = &tray {

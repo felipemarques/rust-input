@@ -2,7 +2,9 @@
 //!
 //! With a tray icon, closing the window only hides it: RustInput keeps
 //! sharing mouse, keyboard and clipboard, and the icon brings the window back
-//! or quits. Without a system tray closing the window quits, as before. The
+//! or quits. Without a system tray closing the window quits, as before. With
+//! the icon switched off in the preferences (`tray_icon`) closing the window
+//! only hides it too, and starting RustInput again shows the window. The
 //! menu of the icon also pauses RustInput (the icon then turns grey with a
 //! pause sign) and lists the file transfers. A new version of RustInput
 //! shows as a green sign with an arrow up on the icon, a line in the tooltip
@@ -46,6 +48,14 @@ const SHOW_FINISHED_MS: u64 = 30_000;
 /// the tray icon, removed when the application shuts down
 pub(crate) struct Tray {
     handle: RefCell<Option<platform::Handle>>,
+    /// where the icon sends what is picked in its menu
+    actions: async_channel::Sender<TrayAction>,
+    /// name and version, for the tooltip and the menu
+    label: String,
+    /// the preference: whether the icon should show
+    enabled: Cell<bool>,
+    /// whether the system tray is on screen (it can go away and come back)
+    on_screen: Cell<bool>,
     transfers: RefCell<Vec<TransferInfo>>,
     options: Cell<Option<FileOptions>>,
     /// the new version, when there is one
@@ -59,6 +69,49 @@ pub(crate) struct Tray {
 }
 
 impl Tray {
+    /// Whether closing the window may only hide it: there is an icon to get
+    /// it back, or the user switched the icon off and keeps RustInput
+    /// running without one. Otherwise (no system tray) closing quits.
+    fn hides_on_close(&self) -> bool {
+        !self.enabled.get() || (self.handle.borrow().is_some() && self.on_screen.get())
+    }
+
+    /// whether RustInput can start without showing its window
+    pub(crate) fn can_start_hidden(&self) -> bool {
+        self.hides_on_close()
+    }
+
+    /// puts the icon on screen if it is not, showing what it showed before
+    fn show_icon(&self) {
+        if self.handle.borrow().is_some() {
+            return;
+        }
+        match platform::spawn(self.actions.clone(), self.label.clone()) {
+            Some(handle) => {
+                log::info!("tray icon shown, closing the window keeps RustInput running");
+                self.on_screen.set(true);
+                self.handle.replace(Some(handle));
+                self.refresh();
+            }
+            None => log::info!("the tray icon could not be shown"),
+        }
+    }
+
+    /// Follows the preference `tray_icon`: the icon goes away at once, or
+    /// comes back with the current state. RustInput keeps running.
+    pub(crate) fn set_enabled(&self, on: bool) {
+        if self.enabled.replace(on) == on {
+            return;
+        }
+        if on {
+            self.show_icon();
+        } else {
+            log::info!("tray icon hidden, RustInput keeps running");
+            // dropping the handle removes the icon
+            self.handle.borrow_mut().take();
+        }
+    }
+
     /// shows the state of the file transfers in the menu and the tooltip
     pub(crate) fn show_transfers(&self, transfers: &[TransferInfo]) {
         self.transfers.replace(transfers.to_vec());
@@ -141,24 +194,26 @@ impl Tray {
     }
 }
 
-/// Puts RustInput into the system tray and makes closing `window` hide it.
-///
-/// Returns `None` if there is no system tray, in which case nothing changes.
+/// Puts RustInput into the system tray (unless `show_icon` is off) and makes
+/// closing `window` hide it. Without a system tray closing quits, as before.
 pub(crate) fn setup(
     app: &Application,
     window: &Window,
     transfers: &Rc<Transfers>,
-) -> Option<Rc<Tray>> {
+    show_icon: bool,
+) -> Rc<Tray> {
     let (actions_tx, actions) = async_channel::unbounded();
     // shown in the tooltip and at the top of the menu
     let label = format!(
         "RustInput {}",
         crate::APP_VERSION.get().copied().unwrap_or_default()
     );
-    let handle = platform::spawn(actions_tx, label)?;
-    log::info!("tray icon shown, closing the window keeps RustInput running");
     let tray = Rc::new(Tray {
-        handle: RefCell::new(Some(handle)),
+        handle: RefCell::new(None),
+        actions: actions_tx,
+        label,
+        enabled: Cell::new(show_icon),
+        on_screen: Cell::new(true),
         transfers: Default::default(),
         options: Default::default(),
         update: Default::default(),
@@ -167,18 +222,19 @@ pub(crate) fn setup(
         pointer_at: Default::default(),
     });
 
-    // whether the icon is on screen right now
-    let available = Rc::new(Cell::new(true));
+    if show_icon {
+        tray.show_icon();
+    }
 
     window.connect_close_request(clone!(
         #[strong]
-        available,
+        tray,
         #[weak]
         app,
         #[upgrade_or]
         glib::Propagation::Proceed,
         move |window| {
-            if available.get() {
+            if tray.hides_on_close() {
                 window.set_visible(false);
                 glib::Propagation::Stop
             } else {
@@ -208,6 +264,8 @@ pub(crate) fn setup(
         window,
         #[strong]
         transfers,
+        #[strong]
+        tray,
         async move {
             while let Ok(action) = actions.recv().await {
                 match action {
@@ -228,7 +286,11 @@ pub(crate) fn setup(
                         }
                     }
                     TrayAction::Available(on_screen) => {
-                        available.set(on_screen);
+                        // an icon switched off meanwhile has nothing to say
+                        if tray.handle.borrow().is_none() {
+                            continue;
+                        }
+                        tray.on_screen.set(on_screen);
                         if !on_screen && !window.is_visible() {
                             // nothing would be left on screen otherwise
                             window.present();
@@ -238,7 +300,7 @@ pub(crate) fn setup(
             }
         }
     ));
-    Some(tray)
+    tray
 }
 
 /// the item that pauses RustInput or lets it go on
