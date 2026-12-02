@@ -307,6 +307,17 @@ listening or goes quiet for 16 seconds, when sending is switched off, and, after
 again. A computer sends to one listening computer at a time, and a listening computer does not send its own sound.
 The sound goes uncompressed, 48 kHz stereo (about 1.5 Mbit/s per computer), on the local network only.
 
+**Put their sound into a microphone here** (0.63.0) sends what the listening computer hears into a microphone of its
+own instead of its speakers, for a call, a stream or a recording in another program on it, which picks that
+microphone like any other. The sending computers then keep their speakers playing, so the sound goes on where it is
+and a copy goes into the microphone over there. On Linux RustInput makes the microphone itself: it is called
+**RustInput** (PulseAudio or PipeWire, nothing to install), and it is removed when the option or listening is
+switched off. Windows makes no microphone without a driver, so RustInput plays into a virtual audio cable: install
+the free [VB-CABLE](https://vb-audio.com/Cable/) once, and the other programs choose **CABLE Output (VB-Audio Virtual
+Cable)** as their microphone (Virtual Audio Cable and Voicemeeter work too; `sound_microphone_device` names another
+output to play into). Installing a cable may make it the default output of Windows: if the sound of that computer
+goes quiet afterwards, choose the speakers again in its sound settings.
+
 ## Keyboard shortcuts
 
 | Keys | What they do |
@@ -1217,6 +1228,11 @@ sound_listen = false
 sound_send = true
 sound_keep_speakers = false
 sound_port = 4243
+# what this one hears goes into a microphone instead of its speakers (0.63.0,
+# off by default); on Windows into a virtual audio cable, the first known one
+# unless sound_microphone_device names its output
+sound_microphone = false
+# sound_microphone_device = "CABLE Input (VB-Audio Virtual Cable)"
 
 # hold Ctrl and the left Alt for the radial menu (on by default, X11 and Windows)
 radial_menu = true
