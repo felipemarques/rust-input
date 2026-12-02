@@ -1,5 +1,7 @@
 //! The shared sound in Preferences (0.52.0): whether this computer listens,
 //! whether it sends its own sound, and the volume of each computer heard.
+//! Since 0.63.0 what it hears can go into a microphone instead of its
+//! speakers.
 
 use std::{
     cell::{Cell, RefCell},
@@ -28,9 +30,12 @@ struct SourceRow {
 pub(crate) struct Sound {
     group: adw::PreferencesGroup,
     listen: gtk::Switch,
+    microphone: gtk::Switch,
     send: gtk::Switch,
     keep: gtk::Switch,
     status: adw::ActionRow,
+    /// where to get a virtual audio cable, on Windows without one
+    cable: gtk::LinkButton,
     sources: RefCell<HashMap<ClientHandle, SourceRow>>,
     /// the widgets are being set to what the service has
     updating: Rc<Cell<bool>>,
@@ -61,6 +66,12 @@ impl Window {
             tr("Hear the other computers here"),
             tr("Their sound plays on this computer; the volume of each is below"),
         );
+        let (microphone_row, microphone) = switch_row(
+            tr("Put their sound into a microphone here"),
+            tr(
+                "In place of the speakers, for calls and recordings in other programs; their speakers keep playing",
+            ),
+        );
         let (send_row, send) = switch_row(
             tr("Send the sound of this computer to the one that listens"),
             tr("Only to a computer authorized here, encrypted"),
@@ -71,7 +82,14 @@ impl Window {
         );
         let status = adw::ActionRow::builder().visible(false).build();
         status.add_css_class("property");
-        for row in [&listen_row, &send_row, &keep_row] {
+        let cable = gtk::LinkButton::builder()
+            .uri("https://vb-audio.com/Cable/")
+            .label("VB-CABLE")
+            .valign(gtk::Align::Center)
+            .visible(false)
+            .build();
+        status.add_suffix(&cable);
+        for row in [&listen_row, &microphone_row, &send_row, &keep_row] {
             group.add(row);
         }
         group.add(&status);
@@ -85,6 +103,7 @@ impl Window {
                 &listen,
                 FrontendRequest::SetSoundListen as fn(bool) -> FrontendRequest,
             ),
+            (&microphone, FrontendRequest::SetSoundMicrophone),
             (&send, FrontendRequest::SetSoundSend),
             (&keep, FrontendRequest::SetSoundKeepSpeakers),
         ] {
@@ -103,9 +122,11 @@ impl Window {
         self.imp().sound.replace(Some(Sound {
             group,
             listen,
+            microphone,
             send,
             keep,
             status,
+            cable,
             sources: RefCell::new(HashMap::new()),
             updating,
         }));
@@ -121,23 +142,41 @@ impl Window {
         sound.group.set_visible(state.supported);
         sound.updating.set(true);
         sound.listen.set_active(state.listen);
+        sound.microphone.set_active(state.microphone);
         sound.send.set_active(state.send);
         sound.keep.set_active(state.keep_speakers);
+        sound.microphone.set_sensitive(state.listen);
         // a computer that listens does not send its own sound
         sound.send.set_sensitive(!state.listen);
         sound.keep.set_sensitive(state.send && !state.listen);
         sound.updating.set(false);
+        let microphone = state.listen && state.microphone;
         let status = match (&state.error, &state.sending_to) {
             (Some(error), _) => Some(trf("The sound does not work: {error}", &[("error", error)])),
+            (None, _) if microphone && state.needs_cable => Some(
+                tr("Windows makes a microphone only with a virtual audio cable: install the free VB-CABLE, and RustInput puts the sound into it")
+                    .to_owned(),
+            ),
+            (None, Some(to)) if state.sending_to_microphone => Some(trf(
+                "The sound of this computer goes into a microphone of {name}, and plays here too",
+                &[("name", to)],
+            )),
             (None, Some(to)) => Some(trf(
                 "The sound of this computer plays on {name}",
                 &[("name", to)],
+            )),
+            (None, None) if microphone && state.microphone_input.is_some() => Some(trf(
+                "In the other programs, choose the microphone {name}",
+                &[("name", &state.microphone_input.as_deref().unwrap_or_default())],
             )),
             (None, None) if state.listen && state.sources.is_empty() => {
                 Some(tr("No computer of the list is switched on to send its sound").to_owned())
             }
             _ => None,
         };
+        sound
+            .cable
+            .set_visible(microphone && state.needs_cable && state.error.is_none());
         sound.status.set_visible(status.is_some());
         sound
             .status
@@ -156,7 +195,7 @@ impl Window {
                 .entry(source.handle)
                 .or_insert_with(|| self.source_row(&sound.group, source, sound.updating.clone()));
             row.row.set_title(&source.name);
-            row.row.set_subtitle(&answer_text(source));
+            row.row.set_subtitle(&answer_text(source, microphone));
             let known = matches!(source.answer, Some(Ok(())));
             row.scale.set_sensitive(known);
             row.mute.set_sensitive(known);
@@ -264,10 +303,12 @@ impl Window {
     }
 }
 
-/// what a computer answered to the stream handed out
-fn answer_text(source: &SoundSource) -> String {
+/// what a computer answered to the stream handed out; `microphone`: what
+/// is heard goes into a microphone
+fn answer_text(source: &SoundSource, microphone: bool) -> String {
     match (&source.answer, source.heard) {
         (None, _) => tr("Asking for its sound…").to_owned(),
+        (Some(Ok(())), true) if microphone => tr("Its sound goes into the microphone").to_owned(),
         (Some(Ok(())), true) => tr("Its sound plays here").to_owned(),
         (Some(Ok(())), false) => tr("It sends its sound; nothing plays there now").to_owned(),
         (Some(Err(why)), _) => trf("It does not send its sound: {why}", &[("why", why)]),

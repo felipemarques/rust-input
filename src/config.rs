@@ -149,6 +149,12 @@ struct ConfigToml {
     sound_keep_speakers: Option<bool>,
     /// the UDP port the sound arrives on while listening (4243)
     sound_port: Option<u16>,
+    /// the sound received goes into a microphone of this computer instead
+    /// of its speakers (0.63.0, off by default)
+    sound_microphone: Option<bool>,
+    /// Windows: the output of the virtual audio cable to play the sound
+    /// received into (the first known cable when not set)
+    sound_microphone_device: Option<String>,
     clients: Option<Vec<TomlClient>>,
     authorized_fingerprints: Option<HashMap<String, String>>,
     /// the arrangement of the computers, the same on all of them (see
@@ -798,6 +804,24 @@ impl Config {
             .unwrap_or(false)
     }
 
+    /// whether the sound received goes into a microphone of this computer
+    /// (`sound_microphone`)
+    pub fn sound_microphone(&self) -> bool {
+        self.config_toml
+            .as_ref()
+            .and_then(|c| c.sound_microphone)
+            .unwrap_or(false)
+    }
+
+    /// the output of the virtual audio cable on Windows
+    /// (`sound_microphone_device`)
+    pub fn sound_microphone_device(&self) -> Option<String> {
+        self.config_toml
+            .as_ref()
+            .and_then(|c| c.sound_microphone_device.clone())
+            .filter(|d| !d.trim().is_empty())
+    }
+
     /// the UDP port of the sound (`sound_port`, 4243)
     pub fn sound_port(&self) -> u16 {
         self.config_toml
@@ -828,6 +852,11 @@ impl Config {
     pub fn set_sound_keep_speakers(&mut self, on: bool) {
         let c = self.config_toml.get_or_insert_with(Default::default);
         c.sound_keep_speakers = Some(on);
+    }
+
+    pub fn set_sound_microphone(&mut self, on: bool) {
+        let c = self.config_toml.get_or_insert_with(Default::default);
+        c.sound_microphone = Some(on);
     }
 
     pub fn set_sound_volume(&mut self, fingerprint: String, volume: SoundVolume) {
