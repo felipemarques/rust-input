@@ -1587,205 +1587,210 @@ msgstr "Наведите на действие и отпустите"
 
 #: CHANGELOG.md:12
 msgctxt "changelog"
+msgid "Windows: the windows of RustInput open centered on the screen with the mouse pointer, as on Linux; before, they opened near the top left corner of the main screen."
+msgstr "Windows: окна RustInput открываются по центру экрана, на котором находится указатель мыши, как в Linux; раньше они открывались около левого верхнего угла основного экрана."
+
+#: CHANGELOG.md:16
+msgctxt "changelog"
 msgid "Linux: the first time a window of RustInput opens it is centered too; with 0.65.0 it could open off center, toward the bottom right of the screen."
 msgstr "Linux: окно RustInput теперь открывается по центру и в первый раз; в 0.65.0 оно могло открыться не по центру, ближе к правому нижнему углу экрана."
 
-#: CHANGELOG.md:16
+#: CHANGELOG.md:20
 msgctxt "changelog"
 msgid "Linux: the windows of RustInput open centered on the screen with the mouse pointer; with Cinnamon, a window shown again from the system tray no longer opens with its title bar under a panel."
 msgstr "Linux: окна RustInput открываются по центру экрана, на котором находится указатель мыши; в Cinnamon окно, снова показанное из системного трея, больше не открывается так, что его заголовок оказывается под панелью."
 
-#: CHANGELOG.md:20
+#: CHANGELOG.md:24
 msgctxt "changelog"
 msgid "Shared sound: the computer that sends can send its microphone too (Preferences > Sound > Send my microphone too), mixed with its sound: with the other computer putting the sound into a microphone, an AI, a call or a recording there hears the sound and the voice of this computer. Off by default."
 msgstr "Общий звук: отправляющий компьютер может отправлять и свой микрофон (Параметры > Звук > Отправлять также мой микрофон), смешанный с его звуком: если другой компьютер направляет звук в микрофон, ИИ, звонок или запись там слышат звук и голос этого компьютера. По умолчанию выключено."
 
-#: CHANGELOG.md:24
+#: CHANGELOG.md:28
 msgctxt "changelog"
 msgid "Shared sound: the computer that listens can put the sound of the others into a microphone of its own instead of its speakers (Preferences > Sound > Put their sound into a microphone here), for calls, streams and recordings in other programs, and the computers that send keep playing it. Linux makes the microphone \"RustInput\" by itself; Windows needs the free virtual audio cable VB-CABLE, whose \"CABLE Output\" is then the microphone."
 msgstr "Общий звук: слушающий компьютер может направлять звук остальных в собственный микрофон вместо динамиков (Параметры > Звук > Направлять их звук в микрофон здесь) — для звонков, трансляций и записи в других программах, а отправляющие компьютеры продолжают его воспроизводить. В Linux RustInput сам создаёт микрофон «RustInput»; в Windows нужен бесплатный виртуальный аудиокабель VB-CABLE, и микрофоном становится его «CABLE Output»."
 
-#: CHANGELOG.md:28
+#: CHANGELOG.md:32
 msgctxt "changelog"
 msgid "The icon in the system tray can be hidden (Preferences > Appearance > Show the icon in the system tray): RustInput keeps running, closing its window only hides it, and opening RustInput again from the applications menu or the Start menu shows the window."
 msgstr "Значок в системном трее теперь можно скрыть (Параметры > Внешний вид > Показывать значок в системном трее): RustInput продолжает работать, закрытие окна лишь скрывает его, а повторный запуск RustInput из меню приложений или меню «Пуск» показывает окно."
 
-#: CHANGELOG.md:32
+#: CHANGELOG.md:36
 msgctxt "changelog"
 msgid "Windows: \"Update now\" installs only files whose signature the installed RustInput checked, as on Linux; before, it trusted the checksum that GitHub tells, which does not show files replaced in a release."
 msgstr "Windows: «Обновить сейчас» устанавливает только файлы, подпись которых проверил установленный RustInput, как в Linux; раньше он доверял контрольной сумме из GitHub, которая не выдаёт подменённые в релизе файлы."
 
-#: CHANGELOG.md:36
+#: CHANGELOG.md:40
 msgctxt "changelog"
 msgid "Windows: with `login_screen = false` in the configuration, RustInput runs for an administrator without administrator rights, like the other programs of the user, so windows of programs run as administrator are out of its reach then (by default, working at the lock screen, they are not)."
 msgstr "Windows: при `login_screen = false` в настройках RustInput работает для администратора без прав администратора, как другие программы пользователя, поэтому окна программ, запущенных от имени администратора, ему недоступны (по умолчанию, при работе на экране блокировки, доступны)."
 
-#: CHANGELOG.md:37
+#: CHANGELOG.md:41
 msgctxt "changelog"
 msgid "Windows: the installer always installs into Program Files, and the folder of RustInput can only be changed by the administrators (the service runs what is in it)."
 msgstr "Windows: установщик всегда устанавливает в Program Files, а папку RustInput могут изменять только администраторы (служба запускает то, что в ней лежит)."
 
-#: CHANGELOG.md:41
+#: CHANGELOG.md:45
 msgctxt "changelog"
 msgid "Someone on the network without authorization can no longer keep your computers from connecting by starting connections and never finishing them, nor fill the memory of RustInput or the list of computers found on the network."
 msgstr "Посторонний в сети без авторизации больше не может мешать вашим компьютерам подключаться, открывая соединения и не завершая их, а также заполнять память RustInput или список найденных в сети компьютеров."
 
-#: CHANGELOG.md:45
+#: CHANGELOG.md:49
 msgctxt "changelog"
 msgid "Files: an offer whose sizes do not add up, or of more than a million items, is refused; before, one could get past the check of the free space and fill the disk, or freeze RustInput for hours."
 msgstr "Файлы: предложение, размеры в котором не сходятся или в котором больше миллиона элементов, отклоняется; раньше оно могло обойти проверку свободного места и заполнить диск или заморозить RustInput на часы."
 
-#: CHANGELOG.md:46
+#: CHANGELOG.md:50
 msgctxt "changelog"
 msgid "Files: inside a folder you send, a link to a file outside that folder is left out (and said so); a link you pick yourself is still sent."
 msgstr "Файлы: внутри отправляемой папки ссылка на файл вне этой папки пропускается (и об этом сообщается); ссылка, которую вы выбрали сами, по-прежнему отправляется."
 
-#: CHANGELOG.md:47
+#: CHANGELOG.md:51
 msgctxt "changelog"
 msgid "Files: a transfer kept to go on with, put aside by a new one, shows up as interrupted, so you can remove it."
 msgstr "Файлы: передача, сохранённая для продолжения и отложенная новой, показывается как прерванная, чтобы её можно было удалить."
 
-#: CHANGELOG.md:51
+#: CHANGELOG.md:55
 msgctxt "changelog"
 msgid "A computer switched off in the list can no longer switch itself back on by sending an arrangement, nor look at or take the clipboard of this one, lock its screen or show the numbers of its monitors."
 msgstr "Компьютер, выключенный в списке, больше не может снова включить себя, отправив расположение, а также смотреть или забирать буфер обмена этого компьютера, блокировать его экран или показывать номера его мониторов."
 
-#: CHANGELOG.md:52
+#: CHANGELOG.md:56
 msgctxt "changelog"
 msgid "Removing the authorization of a computer now ends its connections at once: before, the connections it already had went on (mouse, keyboard, clipboard and files) until it disconnected by itself."
 msgstr "Снятие авторизации с компьютера теперь сразу закрывает его соединения: раньше уже открытые соединения продолжали работать (мышь, клавиатура, буфер обмена и файлы), пока он не отключался сам."
 
-#: CHANGELOG.md:56
+#: CHANGELOG.md:60
 msgctxt "changelog"
 msgid "Shared sound: the computer with the headphones hands out a new key every few seconds, so a computer that starts sending again never reuses one. Before, someone capturing the network could decode or forge parts of the sound in that case; a sound recorded on the way can no longer be played again either."
 msgstr "Общий звук: компьютер с наушниками каждые несколько секунд выдаёт новый ключ, и компьютер, снова начинающий передавать звук, никогда не использует ключ повторно. Раньше перехвативший сеть мог в этом случае расшифровать или подделать части звука; записанный по пути звук теперь тоже нельзя воспроизвести повторно."
 
-#: CHANGELOG.md:60
+#: CHANGELOG.md:64
 msgctxt "changelog"
 msgid "Linux: \"Update now\" installs only the signed files of the version it announces, newer than the running one: the signed files of an older version can no longer be put in their place to bring that version back."
 msgstr "Linux: «Обновить сейчас» устанавливает только подписанные файлы объявленной версии, более новой, чем текущая: подписанные файлы прежней версии больше нельзя подложить вместо них, чтобы вернуть ту версию."
 
-#: CHANGELOG.md:61
+#: CHANGELOG.md:65
 msgctxt "changelog"
 msgid "Linux: RustInput started from the terminal of another AppImage no longer takes that AppImage for its own (an update could have replaced it)."
 msgstr "Linux: RustInput, запущенный из терминала другого AppImage, больше не принимает тот AppImage за свой (обновление могло его заменить)."
 
-#: CHANGELOG.md:65
+#: CHANGELOG.md:69
 msgctxt "changelog"
 msgid "The connection for mouse, keyboard and clipboard now takes only its modern encryption (AES-GCM): an older and weaker kind it still allowed, never used in practice, is refused. Lan Mouse and older versions of RustInput still connect."
 msgstr "Соединение для мыши, клавиатуры и буфера обмена теперь принимает только современное шифрование (AES-GCM): более старый и слабый вариант, который оно ещё допускало и который на практике не использовался, отклоняется. Lan Mouse и прежние версии RustInput по-прежнему подключаются."
 
-#: CHANGELOG.md:69
+#: CHANGELOG.md:73
 msgctxt "changelog"
 msgid "A computer switched off in the list of connections can no longer control this one either (it could before): switched off, neither controls the other, and it does not fill the clipboard of this one or get its sound. Its window says that this computer switched it off."
 msgstr "Компьютер, выключенный в списке подключений, больше не управляет и этим (раньше мог): выключенный, ни один не управляет другим, он не заполняет буфер обмена этого компьютера и не получает его звук. Его окно сообщает, что этот компьютер его выключил."
 
-#: CHANGELOG.md:73
+#: CHANGELOG.md:77
 msgctxt "changelog"
 msgid "The sound of every computer in the headphones of one: switch on \"Hear the other computers here\" in Preferences on the computer with the headphones. The others send it their sound, encrypted, with their speakers silent meanwhile; each one has its volume and mute there."
 msgstr "Звук всех компьютеров в наушниках одного: включите «Слушать здесь другие компьютеры» в «Настройках» компьютера с наушниками. Остальные отправляют ему свой звук в зашифрованном виде, а их динамики тем временем молчат; у каждого там своя громкость и отключение звука."
 
-#: CHANGELOG.md:77
+#: CHANGELOG.md:81
 msgctxt "changelog"
 msgid "Linux: \"Update now\" downloads the new version, checks the signature of its release and installs it in place of this one; it runs after \"Restart now\". AI agents can do it too (apply_update)."
 msgstr "Linux: «Обновить сейчас» загружает новую версию, проверяет подпись выпуска и устанавливает её вместо текущей; она заработает после «Перезапустить сейчас». Это могут сделать и ИИ-агенты (apply_update)."
 
-#: CHANGELOG.md:81
+#: CHANGELOG.md:85
 msgctxt "changelog"
 msgid "An AI agent (Claude Code, Claude Desktop or any MCP client) can see where the mouse and keyboard are, move them, send files and look for a new version: `claude mcp add rustinput -- rustinput mcp`. It can never authorize a computer, type or read a clipboard."
 msgstr "ИИ-агент (Claude Code, Claude Desktop или любой клиент MCP) может видеть, где мышь и клавиатура, переводить их на другой компьютер, отправлять файлы и искать новую версию: `claude mcp add rustinput -- rustinput mcp`. Он никогда не авторизует компьютер, не набирает текст и не читает буфер обмена."
 
-#: CHANGELOG.md:85
+#: CHANGELOG.md:89
 msgctxt "changelog"
 msgid "Português (Portugal): the windows, the menus, what is new and the installer for Windows also speak the Portuguese of Portugal."
 msgstr "Português (Portugal): окна, меню, список новшеств и установщик для Windows теперь говорят и на европейском португальском."
 
-#: CHANGELOG.md:89
+#: CHANGELOG.md:93
 msgctxt "changelog"
 msgid "After an update, the window shows what is new, once."
 msgstr "После обновления окно один раз показывает, что нового."
 
-#: CHANGELOG.md:90
+#: CHANGELOG.md:94
 msgctxt "changelog"
 msgid "The list of computers shows the version of RustInput each one runs, and says when one is older than this one."
 msgstr "Список компьютеров показывает, какая версия RustInput на каждом, и сообщает, если она старее, чем на этом."
 
-#: CHANGELOG.md:94
+#: CHANGELOG.md:98
 msgctxt "changelog"
 msgid "Linux: \"Start RustInput with the session\" in Preferences starts it without its window when you log in."
 msgstr "Linux: параметр «Запускать RustInput вместе с сеансом» на вкладке «Параметры» запускает программу без окна при входе в систему."
 
-#: CHANGELOG.md:98
+#: CHANGELOG.md:102
 msgctxt "changelog"
 msgid "`rustinput status`, `rustinput go <computer>` and `rustinput home` from a terminal, and `rustinput status --waybar` for a module of Waybar."
 msgstr "`rustinput status`, `rustinput go <computer>` и `rustinput home` из терминала, а также `rustinput status --waybar` для модуля Waybar."
 
-#: CHANGELOG.md:103
+#: CHANGELOG.md:107
 msgctxt "changelog"
 msgid "Search the copies: above the cards of the Clipboards tab, it looks into the history of every computer at once."
 msgstr "Искать в копиях: поле над карточками вкладки «Буферы обмена» ищет сразу по истории всех компьютеров."
 
-#: CHANGELOG.md:107
+#: CHANGELOG.md:111
 msgctxt "changelog"
 msgid "The clipboard only when you ask: switch off \"Bring the clipboard along with the pointer\" in Preferences, then AltGr + right Shift + C takes it to the computer the pointer is on, or brings the one of the computer it came from."
 msgstr "Буфер обмена — только по запросу: выключите «Переносить буфер обмена вместе с указателем» на вкладке «Параметры», и тогда AltGr + правый Shift + C переносит его на компьютер, где находится указатель, или забирает буфер с компьютера, откуда указатель пришёл."
 
-#: CHANGELOG.md:112
+#: CHANGELOG.md:116
 msgctxt "changelog"
 msgid "The tray icon shows where the mouse and keyboard are (a blue sign while they are on another computer), and its menu moves them to any computer."
 msgstr "Значок в области уведомлений показывает, где мышь и клавиатура (синий знак, пока они на другом компьютере), а его меню переводит их на любой компьютер."
 
-#: CHANGELOG.md:117
+#: CHANGELOG.md:121
 msgctxt "changelog"
 msgid "Keyboard shortcuts: AltGr + right Shift + 1 … 9 goes to that computer, + 0 back here; the right Shift held for 3 seconds always brings the pointer back. They are in Preferences."
 msgstr "Сочетания клавиш: AltGr + правый Shift + 1 … 9 — на соответствующий компьютер, + 0 — обратно сюда; правый Shift, удерживаемый 3 секунды, всегда возвращает указатель. Они на вкладке «Параметры»."
 
-#: CHANGELOG.md:122
+#: CHANGELOG.md:126
 msgctxt "changelog"
 msgid "A computer paired with one of yours is offered to the others, which ask once whether to authorize it too."
 msgstr "Компьютер, сопряжённый с одним из ваших, предлагается остальным, и они один раз спрашивают, авторизовать ли его тоже."
 
-#: CHANGELOG.md:123
+#: CHANGELOG.md:127
 msgctxt "changelog"
 msgid "Names of other computers can no longer hide characters that turn the text around."
 msgstr "Имена других компьютеров больше не могут скрывать символы, меняющие направление текста."
 
-#: CHANGELOG.md:127
+#: CHANGELOG.md:131
 msgctxt "changelog"
 msgid "On this network: the Computers tab finds the other computers running RustInput nearby and adds them with one click. Off until you switch on \"Show this computer to the others\", on each computer."
 msgstr "Раздел «В этой сети» на вкладке «Компьютеры» находит другие компьютеры поблизости с RustInput и добавляет их одним щелчком. Выключен, пока на каждом компьютере не включён параметр «Показывать этот компьютер другим»."
 
-#: CHANGELOG.md:132
+#: CHANGELOG.md:136
 msgctxt "changelog"
 msgid "The transfers window says what did not go or come, and why: links to folders, files that changed or went away while they were sent (the rest goes on), names not allowed on the other system."
 msgstr "Окно передач сообщает, что не отправилось или не пришло, и почему: ссылки на папки, файлы, изменённые или удалённые во время отправки (остальное продолжается), имена, недопустимые в другой системе."
 
-#: CHANGELOG.md:137
+#: CHANGELOG.md:141
 msgctxt "changelog"
 msgid "Large copies that come along with the pointer ask first (over 1 GB, in Preferences)."
 msgstr "Большие копии, приходящие вместе с указателем, сначала запрашивают подтверждение (более 1 GB, настраивается параметром «Спрашивать перед получением более» на вкладке «Параметры»)."
 
-#: CHANGELOG.md:138
+#: CHANGELOG.md:142
 msgctxt "changelog"
 msgid "A transfer that does not fit on the other computer is refused before it starts, with the sizes."
 msgstr "Передача, которая не помещается на другом компьютере, отклоняется до начала, с указанием размеров."
 
-#: CHANGELOG.md:142
+#: CHANGELOG.md:146
 msgctxt "changelog"
 msgid "A transfer cut off by the network, a restart or a computer turned off goes on from the byte where it stopped."
 msgstr "Передача, прерванная сетью, перезапуском или выключением компьютера, продолжается с того байта, на котором остановилась."
 
-#: CHANGELOG.md:146
+#: CHANGELOG.md:150
 msgctxt "changelog"
 msgid "\"Clipboards\" in the radial menu opens the Clipboards tab."
 msgstr "Пункт «Буферы обмена» в радиальном меню открывает вкладку «Буферы обмена»."
 
-#: CHANGELOG.md:150
+#: CHANGELOG.md:154
 msgctxt "changelog"
 msgid "The history of the clipboard of every computer, in memory only: bring back any copy of any computer."
 msgstr "История буфера обмена каждого компьютера, только в памяти: верните любую копию любого компьютера."
 
-#: CHANGELOG.md:154
+#: CHANGELOG.md:158
 msgctxt "changelog"
 msgid "The Clipboards tab shows what every computer copied, and \"Copy here\" brings it."
 msgstr "Вкладка «Буферы обмена» показывает, что скопировал каждый компьютер, а «Скопировать сюда» переносит это сюда."

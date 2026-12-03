@@ -594,13 +594,23 @@ size with `XGetGeometry` (the surface still says 1x1 at the first map), picks th
 `XQueryPointer` (the monitor of the surface when the pointer is on none), sets `PPosition | USPosition` in the
 normal hints so the window manager does not place the window again, and calls `XMoveWindow`, all on the Xlib
 connection of GDK: from another connection, or from `notify::mapped`, the move raced with the placement of the
-window manager and lost. Windows with a parent, maximized or fullscreen ones, Wayland, Windows and macOS are left to
-the system.
+window manager and lost. Windows with a parent, maximized or fullscreen ones, Wayland and macOS are left to the
+system.
 
 At the first map the X window may still be 1x1 (0.65.1): GDK's resize goes through the window manager, which had not
 applied it 2 times in 5 under Muffin, and centering 1x1 left the window toward the bottom right. Then the centering
 waits for the first `layout` of the surface (about 90 ms later, before the first frame) and runs once with the real
 size.
+
+On Windows (0.66.0) GDK places the window itself, each time it is shown: at the spot Windows gave it when it was
+created (`CW_USEDEFAULT`, near the top left corner of the main monitor), only kept inside the work area; it centers
+only windows with a parent, over it. There the `map` handler runs after `gdk_win32_toplevel_present` has resized the
+window and shown it, so the size is already right: it takes the HWND with `gdk_win32_surface_get_handle` (declared
+by hand: GDK is in the GTK library, and the `gdk4-win32` crate would need a `gtk4-win32.pc` the cross-checks from
+Linux do not have), the monitor of `GetCursorPos`, its work area (without the taskbar) from `GetMonitorInfoW`, and
+moves the window with `SetWindowPos`. On a monitor with another scale GTK may resize the window right away, during the
+move (then it is centered again with the new size), or at its next frame: when the monitor changed, a `layout` with
+another size in the next second centers it once more.
 
 ## status, go and home (0.46.0)
 
