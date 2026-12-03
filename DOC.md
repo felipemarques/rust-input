@@ -1093,6 +1093,16 @@ and ignore it when true): a sending computer then keeps its speakers playing
 whatever `sound_keep_speakers` says, since nobody hears the sound where it
 goes, and starts its `Sender` again when that changes.
 
+The microphone too (0.64.0). With `sound_send_microphone` the sending computer
+mixes its microphone into the 5 ms datagrams before sealing them, so the
+listener gets one stream with the sound and the voice. The default microphone
+is used (or `sound_send_microphone_device`): on Linux the default source,
+never a monitor nor the microphone of RustInput itself; on Windows the default
+recording device, never a virtual cable nor "Stereo Mix". It is held 20 to
+60 ms, because the microphone and the recording follow two clocks. Switching
+it changes what is sent at once, without stopping the `Sender`. It is off by
+default because it sends your voice.
+
 ### Installing a new version on Linux (0.51.0)
 
 `src/self_update.rs`. The release job of `release.yml` writes `SHA256SUMS`

@@ -1,7 +1,8 @@
 //! The shared sound in Preferences (0.52.0): whether this computer listens,
 //! whether it sends its own sound, and the volume of each computer heard.
 //! Since 0.63.0 what it hears can go into a microphone instead of its
-//! speakers.
+//! speakers. Since 0.64.0 the computer that sends can mix its microphone
+//! into what it sends.
 
 use std::{
     cell::{Cell, RefCell},
@@ -33,6 +34,8 @@ pub(crate) struct Sound {
     microphone: gtk::Switch,
     send: gtk::Switch,
     keep: gtk::Switch,
+    send_microphone: gtk::Switch,
+    send_microphone_row: adw::ActionRow,
     status: adw::ActionRow,
     /// where to get a virtual audio cable, on Windows without one
     cable: gtk::LinkButton,
@@ -80,6 +83,12 @@ impl Window {
             tr("Keep the speakers of this computer playing"),
             tr("Off: they are silent while its sound plays on the other computer"),
         );
+        let (send_microphone_row, send_microphone) = switch_row(
+            tr("Send my microphone too"),
+            tr(
+                "Your voice goes along with the sound of this computer, for an AI or a recording on the other one",
+            ),
+        );
         let status = adw::ActionRow::builder().visible(false).build();
         status.add_css_class("property");
         let cable = gtk::LinkButton::builder()
@@ -89,7 +98,13 @@ impl Window {
             .visible(false)
             .build();
         status.add_suffix(&cable);
-        for row in [&listen_row, &microphone_row, &send_row, &keep_row] {
+        for row in [
+            &listen_row,
+            &microphone_row,
+            &send_row,
+            &keep_row,
+            &send_microphone_row,
+        ] {
             group.add(row);
         }
         group.add(&status);
@@ -106,6 +121,7 @@ impl Window {
             (&microphone, FrontendRequest::SetSoundMicrophone),
             (&send, FrontendRequest::SetSoundSend),
             (&keep, FrontendRequest::SetSoundKeepSpeakers),
+            (&send_microphone, FrontendRequest::SetSoundSendMicrophone),
         ] {
             switch.connect_active_notify(clone!(
                 #[weak(rename_to = window)]
@@ -125,6 +141,8 @@ impl Window {
             microphone,
             send,
             keep,
+            send_microphone,
+            send_microphone_row,
             status,
             cable,
             sources: RefCell::new(HashMap::new()),
@@ -149,7 +167,22 @@ impl Window {
         // a computer that listens does not send its own sound
         sound.send.set_sensitive(!state.listen);
         sound.keep.set_sensitive(state.send && !state.listen);
+        sound.send_microphone.set_active(state.send_microphone);
+        sound
+            .send_microphone
+            .set_sensitive(state.send && !state.listen);
         sound.updating.set(false);
+        // while sending, the row says which microphone goes along
+        let subtitle = match (&state.send_microphone_error, &state.send_microphone_input) {
+            (Some(error), _) if state.sending_to.is_some() && state.send_microphone => {
+                trf("The microphone does not go along: {error}", &[("error", error)])
+            }
+            (None, Some(name)) if state.sending_to.is_some() && state.send_microphone => {
+                trf("The microphone {name} goes along with the sound", &[("name", name)])
+            }
+            _ => tr("Your voice goes along with the sound of this computer, for an AI or a recording on the other one").to_owned(),
+        };
+        sound.send_microphone_row.set_subtitle(&subtitle);
         let microphone = state.listen && state.microphone;
         let status = match (&state.error, &state.sending_to) {
             (Some(error), _) => Some(trf("The sound does not work: {error}", &[("error", error)])),

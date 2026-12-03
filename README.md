@@ -318,6 +318,11 @@ Cable)** as their microphone (Virtual Audio Cable and Voicemeeter work too; `sou
 output to play into). Installing a cable may make it the default output of Windows: if the sound of that computer
 goes quiet afterwards, choose the speakers again in its sound settings.
 
+**Send my microphone too** (0.64.0) mixes the microphone of the sending computer into the sound it sends, so that a
+listening computer that puts the sound into a microphone gives an AI, a call or a recording there the sound and the
+voice of this one. It uses the default microphone (never a monitor, a virtual cable or the microphone of RustInput
+itself), it is off by default because it sends your voice, and `sound_send_microphone_device` names another one.
+
 ## Keyboard shortcuts
 
 | Keys | What they do |
@@ -1233,6 +1238,10 @@ sound_port = 4243
 # unless sound_microphone_device names its output
 sound_microphone = false
 # sound_microphone_device = "CABLE Input (VB-Audio Virtual Cable)"
+# the microphone of this one goes along with the sound it sends (0.64.0, off by
+# default); the default microphone unless sound_send_microphone_device names one
+sound_send_microphone = false
+# sound_send_microphone_device = "..."
 
 # hold Ctrl and the left Alt for the radial menu (on by default, X11 and Windows)
 radial_menu = true
