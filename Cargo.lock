@@ -3205,7 +3205,7 @@ dependencies = [
 
 [[package]]
 name = "rustinput"
-version = "0.65.1"
+version = "0.66.0"
 dependencies = [
  "ab_glyph",
  "ar-reshaper",
