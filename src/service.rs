@@ -368,14 +368,17 @@ impl Service {
         // what an earlier RustInput left of the shared sound (the speakers
         // it silenced), before this one shares it
         std::thread::spawn(crate::sound::clean_up);
-        let sound = crate::sound::control::SoundControl::new(
-            config.sound_listen(),
-            config.sound_send(),
-            config.sound_keep_speakers(),
-            config.sound_microphone(),
-            config.sound_microphone_device(),
-            config.sound_port(),
-        );
+        let sound =
+            crate::sound::control::SoundControl::new(crate::sound::control::SoundSettings {
+                listen: config.sound_listen(),
+                send: config.sound_send(),
+                keep_speakers: config.sound_keep_speakers(),
+                microphone: config.sound_microphone(),
+                microphone_device: config.sound_microphone_device(),
+                send_microphone: config.sound_send_microphone(),
+                send_microphone_device: config.sound_send_microphone_device(),
+                port: config.sound_port(),
+            });
         let (sound_results_tx, sound_results) = tokio::sync::mpsc::unbounded_channel();
         let mut sound_tick = tokio::time::interval(std::time::Duration::from_secs(1));
         sound_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -741,6 +744,12 @@ impl Service {
                 self.config.set_sound_keep_speakers(on);
                 self.save_config();
                 self.sound.set_keep_speakers(on);
+                self.show_sound();
+            }
+            FrontendRequest::SetSoundSendMicrophone(on) => {
+                self.config.set_sound_send_microphone(on);
+                self.save_config();
+                self.sound.set_send_microphone(on);
                 self.show_sound();
             }
             FrontendRequest::SetSoundMicrophone(on) => {

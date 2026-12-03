@@ -595,6 +595,15 @@ pub struct SoundState {
     /// Windows: no virtual audio cable to play the sound received into
     #[serde(default)]
     pub needs_cable: bool,
+    /// the microphone of this computer goes with its sound (0.64.0)
+    #[serde(default)]
+    pub send_microphone: bool,
+    /// while sending: the microphone that goes with the sound, once it records
+    #[serde(default)]
+    pub send_microphone_input: Option<String>,
+    /// while sending: why the microphone does not go
+    #[serde(default)]
+    pub send_microphone_error: Option<String>,
     /// why the sound does not work here
     pub error: Option<String>,
 }
@@ -951,6 +960,8 @@ pub enum FrontendRequest {
     /// the sound received goes into a microphone of this computer instead
     /// of its speakers, or not (0.63.0)
     SetSoundMicrophone(bool),
+    /// the microphone of this computer goes with its sound, or not (0.64.0)
+    SetSoundSendMicrophone(bool),
     /// the volume of the sound of a client, here
     SetSoundVolume {
         handle: ClientHandle,

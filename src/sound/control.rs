@@ -60,6 +60,20 @@ pub(crate) struct OfferRequest {
     pub(crate) microphone: bool,
 }
 
+/// what the configuration says about the sound
+#[derive(Default)]
+pub(crate) struct SoundSettings {
+    pub(crate) listen: bool,
+    pub(crate) send: bool,
+    pub(crate) keep_speakers: bool,
+    pub(crate) microphone: bool,
+    pub(crate) microphone_device: Option<String>,
+    /// the microphone of this computer goes with its sound (0.64.0)
+    pub(crate) send_microphone: bool,
+    pub(crate) send_microphone_device: Option<String>,
+    pub(crate) port: u16,
+}
+
 pub(crate) struct SoundControl {
     listen: bool,
     send: bool,
@@ -68,6 +82,10 @@ pub(crate) struct SoundControl {
     microphone: bool,
     /// Windows: the output of the virtual audio cable to play into
     microphone_device: Option<String>,
+    /// the microphone of this computer goes with its sound (0.64.0)
+    send_microphone: bool,
+    /// the microphone to send, the default one when `None`
+    send_microphone_device: Option<String>,
     port: u16,
     listener: Option<Listener>,
     offers: HashMap<ClientHandle, Offer>,
@@ -85,14 +103,17 @@ pub(crate) struct SoundControl {
 }
 
 impl SoundControl {
-    pub(crate) fn new(
-        listen: bool,
-        send: bool,
-        keep_speakers: bool,
-        microphone: bool,
-        microphone_device: Option<String>,
-        port: u16,
-    ) -> Self {
+    pub(crate) fn new(settings: SoundSettings) -> Self {
+        let SoundSettings {
+            listen,
+            send,
+            keep_speakers,
+            microphone,
+            microphone_device,
+            send_microphone,
+            send_microphone_device,
+            port,
+        } = settings;
         let (failures_tx, failures) = unbounded_channel();
         let mut control = Self {
             listen: false,
@@ -100,6 +121,8 @@ impl SoundControl {
             keep_speakers,
             microphone,
             microphone_device,
+            send_microphone,
+            send_microphone_device,
             port,
             listener: None,
             offers: HashMap::new(),
@@ -199,6 +222,23 @@ impl SoundControl {
             .is_some_and(|s| s.keep_speakers != (on || s.microphone))
         {
             self.stop_sending();
+        }
+    }
+
+    /// The microphone that goes with the sound sent: `None` when none does,
+    /// `Some(None)` for the default one.
+    fn voice(&self) -> Option<Option<String>> {
+        self.send_microphone
+            .then(|| self.send_microphone_device.clone())
+    }
+
+    /// The microphone of this computer goes with its sound, or no longer
+    /// (0.64.0): at once, while it sends too.
+    pub(crate) fn set_send_microphone(&mut self, on: bool) {
+        self.send_microphone = on;
+        let voice = self.voice();
+        if let Some(sending) = &mut self.sending {
+            sending.sender.set_voice(voice);
         }
     }
 
@@ -379,10 +419,12 @@ impl SoundControl {
         self.stop_sending();
         let failures = self.failures_tx.clone();
         let first = self.first_number(&stream);
+        let mut sender = Sender::start(to, stream, &key, first, keep_speakers, move |e| {
+            let _ = failures.send(e);
+        });
+        sender.set_voice(self.voice());
         self.sending = Some(Sending {
-            sender: Sender::start(to, stream, &key, first, keep_speakers, move |e| {
-                let _ = failures.send(e);
-            }),
+            sender,
             listener: from.to_owned(),
             name: name.to_owned(),
             ip: addr.ip(),
@@ -455,6 +497,12 @@ impl SoundControl {
             .map(Listener::microphone)
             .unwrap_or_default();
         let needs_cable = microphone.error == Some(MicrophoneError::NoCable);
+        let voice = self
+            .sending
+            .as_ref()
+            .filter(|_| self.send_microphone)
+            .map(|s| s.sender.voice())
+            .unwrap_or_default();
         SoundState {
             supported: super::SUPPORTED,
             listen: self.listen,
@@ -466,6 +514,9 @@ impl SoundControl {
             microphone: self.microphone,
             microphone_input: microphone.input,
             needs_cable,
+            send_microphone: self.send_microphone,
+            send_microphone_input: voice.input,
+            send_microphone_error: voice.error,
             // a missing cable is told on its own
             error: self.error.clone().or(microphone
                 .error
@@ -483,7 +534,10 @@ mod tests {
     fn every_offer_hands_out_a_new_key() {
         // listening only: nothing is recorded, and with nothing received
         // nothing plays on the computer running the test
-        let mut control = SoundControl::new(true, false, false, false, None, 0);
+        let mut control = SoundControl::new(SoundSettings {
+            listen: true,
+            ..Default::default()
+        });
         if control.listener.is_none() {
             return;
         }
@@ -506,7 +560,7 @@ mod tests {
 
     #[test]
     fn sending_again_under_a_key_goes_on_with_its_numbers() {
-        let mut control = SoundControl::new(false, false, false, false, None, 0);
+        let mut control = SoundControl::new(SoundSettings::default());
         control.numbers.push_back(([1; 8], 500));
         assert_eq!(control.first_number(&[1; 8]), 500);
         assert_eq!(control.first_number(&[2; 8]), 0);
