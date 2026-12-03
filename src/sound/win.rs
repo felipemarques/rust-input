@@ -9,7 +9,10 @@
 use std::{
     collections::VecDeque,
     path::PathBuf,
-    sync::{Arc, Condvar, Mutex},
+    sync::{
+        Arc, Condvar, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -19,10 +22,12 @@ use cpal::{
 };
 use windows::Win32::{
     Media::Audio::{
-        Endpoints::IAudioEndpointVolume, IMMDeviceEnumerator, MMDeviceEnumerator, eConsole, eRender,
+        DEVICE_STATE_ACTIVE, Endpoints::IAudioEndpointVolume, IAudioSessionControl2,
+        IAudioSessionManager2, IMMDeviceEnumerator, MMDeviceEnumerator, eConsole, eRender,
     },
     System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx},
 };
+use windows::core::Interface;
 
 use super::{
     MicrophoneError, cable,
@@ -309,25 +314,153 @@ impl Microphone {
 /// The microphone of this computer, recorded to go with its sound (0.64.0).
 pub(crate) struct Voice {
     name: String,
+    ring: Arc<Ring>,
+    failed: Arc<AtomicBool>,
+    // stops recording when dropped
+    _stream: Stream,
+}
+
+/// the error of cpal as a sentence; Windows may refuse the microphone
+fn voice_error(name: &str, e: &impl std::fmt::Display) -> String {
+    let text = e.to_string();
+    let lower = text.to_lowercase();
+    if lower.contains("0x80070005")
+        || lower.contains("access is denied")
+        || lower.contains("e_accessdenied")
+    {
+        "Windows does not let RustInput use the microphone: Settings > Privacy & security > \
+         Microphone, let desktop apps use it"
+            .into()
+    } else {
+        format!("{name}: {text}")
+    }
 }
 
 impl Voice {
     /// records `device` (the name Windows shows), or the default microphone
     pub(crate) fn open(device: Option<&str>) -> Result<Self, String> {
-        let _ = device;
-        Err("not yet on Windows".into())
+        let host = cpal::default_host();
+        let inputs: Vec<_> = host
+            .input_devices()
+            .map_err(|e| e.to_string())?
+            .filter_map(|d| {
+                let name = d.description().ok()?.name().to_owned();
+                Some((name, d))
+            })
+            .collect();
+        let names: Vec<String> = inputs.iter().map(|(n, _)| n.clone()).collect();
+        let default = host
+            .default_input_device()
+            .and_then(|d| d.description().ok().map(|d| d.name().to_owned()));
+        let at = cable::pick_voice(&names, default.as_deref(), device)?;
+        let (name, device) = inputs.into_iter().nth(at).ok_or("no microphone")?;
+        let supported = device
+            .default_input_config()
+            .map_err(|e| voice_error(&name, &e))?;
+        let format = supported.sample_format();
+        let config: StreamConfig = supported.config();
+        let channels = usize::from(config.channels.max(1));
+        let ring = Arc::new(Ring::default());
+        let failed = Arc::new(AtomicBool::new(false));
+        let mut resampler = Resampler::new(config.sample_rate, RATE);
+        let stream = {
+            let ring = ring.clone();
+            let failed = failed.clone();
+            let label = name.clone();
+            let wake = ring.clone();
+            device
+                .build_input_stream_raw(
+                    config,
+                    format,
+                    move |data: &Data, _: &_| {
+                        let input = floats(data);
+                        let mut samples = ring.samples.lock().expect("lock");
+                        for frame in input.chunks_exact(channels) {
+                            let stereo = [frame[0], frame[if channels > 1 { 1 } else { 0 }]];
+                            resampler.push(stereo, &mut |[l, r]| {
+                                samples.push_back(to_i16(l));
+                                samples.push_back(to_i16(r));
+                            });
+                        }
+                        while samples.len() > MOST {
+                            samples.pop_front();
+                        }
+                        ring.more.notify_one();
+                    },
+                    move |e| {
+                        log::warn!("sound: microphone {label}: {e}");
+                        failed.store(true, Ordering::SeqCst);
+                        wake.more.notify_one();
+                    },
+                    None,
+                )
+                .map_err(|e| voice_error(&name, &e))?
+        };
+        stream.play().map_err(|e| voice_error(&name, &e))?;
+        log::info!("sound: recording the microphone {name}");
+        Ok(Self {
+            name,
+            ring,
+            failed,
+            _stream: stream,
+        })
     }
 
-    /// the name the sound settings show
+    /// the name Windows shows for the microphone
     pub(crate) fn name(&self) -> &str {
         &self.name
     }
 
-    /// the next 5 ms, 48 kHz stereo; waits for them
+    /// The next 5 ms, 48 kHz stereo; waits for them, a second at most.
     pub(crate) fn read(&mut self, into: &mut [u8; PCM_BYTES]) -> Result<(), String> {
-        let _ = into;
-        Err("not yet on Windows".into())
+        let deadline = Instant::now() + Duration::from_secs(1);
+        let mut samples = self.ring.samples.lock().expect("lock");
+        while samples.len() < SAMPLES {
+            if self.failed.load(Ordering::SeqCst) {
+                return Err(format!(
+                    "the microphone {} failed or was removed",
+                    self.name
+                ));
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(format!("the microphone {} records nothing", self.name));
+            }
+            samples = self.ring.more.wait_timeout(samples, left).expect("lock").0;
+        }
+        for (i, sample) in samples.drain(..SAMPLES).enumerate() {
+            into[2 * i..2 * i + 2].copy_from_slice(&sample.to_le_bytes());
+        }
+        Ok(())
     }
+}
+
+/// The sound played here is never lowered by Windows during a call: this
+/// process opts out of the ducking on every output.
+fn no_ducking() -> Result<(), String> {
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let enumerator: IMMDeviceEnumerator =
+            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(|e| e.to_string())?;
+        let devices = enumerator
+            .EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)
+            .map_err(|e| e.to_string())?;
+        for i in 0..devices.GetCount().map_err(|e| e.to_string())? {
+            let Ok(device) = devices.Item(i) else {
+                continue;
+            };
+            let Ok(manager) = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else {
+                continue;
+            };
+            if let Ok(control) = manager
+                .GetAudioSessionControl(None, 0)
+                .and_then(|c| c.cast::<IAudioSessionControl2>())
+            {
+                let _ = control.SetDuckingPreference(true);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// plays at 48 kHz stereo on an output
@@ -413,6 +546,9 @@ impl Player {
                 .map_err(|e| format!("playing: {e}"))?
         };
         stream.play().map_err(|e| e.to_string())?;
+        if let Err(e) = no_ducking() {
+            log::debug!("sound: ducking stays on: {e}");
+        }
         Ok(Self {
             ring,
             _stream: stream,
