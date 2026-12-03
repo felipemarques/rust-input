@@ -1577,200 +1577,205 @@ msgstr "Pointez une action et relâchez"
 
 #: CHANGELOG.md:12
 msgctxt "changelog"
+msgid "Linux: the first time a window of RustInput opens it is centered too; with 0.65.0 it could open off center, toward the bottom right of the screen."
+msgstr "Linux : la première fois qu’une fenêtre de RustInput s’ouvre, elle est aussi centrée ; avec la 0.65.0 elle pouvait s’ouvrir décentrée, vers le bas et la droite de l’écran."
+
+#: CHANGELOG.md:16
+msgctxt "changelog"
 msgid "Linux: the windows of RustInput open centered on the screen with the mouse pointer; with Cinnamon, a window shown again from the system tray no longer opens with its title bar under a panel."
 msgstr "Linux : les fenêtres de RustInput s’ouvrent centrées sur l’écran où se trouve le pointeur de la souris ; avec Cinnamon, une fenêtre affichée de nouveau depuis la zone de notification ne s’ouvre plus avec sa barre de titre sous un panneau."
 
-#: CHANGELOG.md:16
+#: CHANGELOG.md:20
 msgctxt "changelog"
 msgid "Shared sound: the computer that sends can send its microphone too (Preferences > Sound > Send my microphone too), mixed with its sound: with the other computer putting the sound into a microphone, an AI, a call or a recording there hears the sound and the voice of this computer. Off by default."
 msgstr "Son partagé : l’ordinateur qui envoie peut aussi envoyer son microphone (Préférences > Son > Envoyer aussi mon microphone), mélangé à son son : l’autre ordinateur mettant le son dans un microphone, une IA, un appel ou un enregistrement là-bas entend le son et la voix de cet ordinateur. Désactivé par défaut."
 
-#: CHANGELOG.md:20
+#: CHANGELOG.md:24
 msgctxt "changelog"
 msgid "Shared sound: the computer that listens can put the sound of the others into a microphone of its own instead of its speakers (Preferences > Sound > Put their sound into a microphone here), for calls, streams and recordings in other programs, and the computers that send keep playing it. Linux makes the microphone \"RustInput\" by itself; Windows needs the free virtual audio cable VB-CABLE, whose \"CABLE Output\" is then the microphone."
 msgstr "Son partagé : l’ordinateur qui écoute peut envoyer le son des autres dans un microphone à lui au lieu de ses haut-parleurs (Préférences > Son > Envoyer leur son dans un microphone ici), pour les appels, les diffusions et les enregistrements dans d’autres programmes, et les ordinateurs qui l’envoient continuent de le jouer. Linux crée lui-même le microphone « RustInput » ; Windows a besoin du câble audio virtuel gratuit VB-CABLE, dont « CABLE Output » devient le microphone."
 
-#: CHANGELOG.md:24
+#: CHANGELOG.md:28
 msgctxt "changelog"
 msgid "The icon in the system tray can be hidden (Preferences > Appearance > Show the icon in the system tray): RustInput keeps running, closing its window only hides it, and opening RustInput again from the applications menu or the Start menu shows the window."
 msgstr "L’icône de la zone de notification peut être masquée (Préférences > Apparence > Afficher l’icône dans la zone de notification) : RustInput continue de fonctionner, fermer sa fenêtre ne fait que la masquer, et rouvrir RustInput depuis le menu des applications ou le menu Démarrer affiche la fenêtre."
 
-#: CHANGELOG.md:28
+#: CHANGELOG.md:32
 msgctxt "changelog"
 msgid "Windows: \"Update now\" installs only files whose signature the installed RustInput checked, as on Linux; before, it trusted the checksum that GitHub tells, which does not show files replaced in a release."
 msgstr "Windows : « Mettre à jour maintenant » n’installe que des fichiers dont le RustInput installé a vérifié la signature, comme sous Linux ; avant, il se fiait à la somme qu’indique GitHub, qui ne révèle pas des fichiers remplacés dans une version."
 
-#: CHANGELOG.md:32
+#: CHANGELOG.md:36
 msgctxt "changelog"
 msgid "Windows: with `login_screen = false` in the configuration, RustInput runs for an administrator without administrator rights, like the other programs of the user, so windows of programs run as administrator are out of its reach then (by default, working at the lock screen, they are not)."
 msgstr "Windows : avec `login_screen = false` dans la configuration, RustInput s’exécute pour un administrateur sans droits d’administrateur, comme les autres programmes de l’utilisateur ; les fenêtres de programmes lancés en administrateur sont alors hors de sa portée (par défaut, en fonctionnant à l’écran de verrouillage, elles ne le sont pas)."
 
-#: CHANGELOG.md:33
+#: CHANGELOG.md:37
 msgctxt "changelog"
 msgid "Windows: the installer always installs into Program Files, and the folder of RustInput can only be changed by the administrators (the service runs what is in it)."
 msgstr "Windows : le programme d’installation installe toujours dans Program Files, et le dossier de RustInput ne peut être modifié que par les administrateurs (le service exécute ce qu’il contient)."
 
-#: CHANGELOG.md:37
+#: CHANGELOG.md:41
 msgctxt "changelog"
 msgid "Someone on the network without authorization can no longer keep your computers from connecting by starting connections and never finishing them, nor fill the memory of RustInput or the list of computers found on the network."
 msgstr "Quelqu’un sur le réseau sans autorisation ne peut plus empêcher vos ordinateurs de se connecter en ouvrant des connexions qu’il ne termine jamais, ni remplir la mémoire de RustInput ou la liste des ordinateurs trouvés sur le réseau."
 
-#: CHANGELOG.md:41
+#: CHANGELOG.md:45
 msgctxt "changelog"
 msgid "Files: an offer whose sizes do not add up, or of more than a million items, is refused; before, one could get past the check of the free space and fill the disk, or freeze RustInput for hours."
 msgstr "Fichiers : une offre dont les tailles ne s’additionnent pas, ou de plus d’un million d’éléments, est refusée ; avant, elle pouvait passer la vérification de l’espace libre et remplir le disque, ou bloquer RustInput pendant des heures."
 
-#: CHANGELOG.md:42
+#: CHANGELOG.md:46
 msgctxt "changelog"
 msgid "Files: inside a folder you send, a link to a file outside that folder is left out (and said so); a link you pick yourself is still sent."
 msgstr "Fichiers : dans un dossier que vous envoyez, un lien vers un fichier hors de ce dossier est laissé de côté (et c’est indiqué) ; un lien que vous choisissez vous-même est toujours envoyé."
 
-#: CHANGELOG.md:43
+#: CHANGELOG.md:47
 msgctxt "changelog"
 msgid "Files: a transfer kept to go on with, put aside by a new one, shows up as interrupted, so you can remove it."
 msgstr "Fichiers : un transfert gardé pour reprendre, mis de côté par un nouveau, apparaît comme interrompu, pour que vous puissiez le supprimer."
 
-#: CHANGELOG.md:47
+#: CHANGELOG.md:51
 msgctxt "changelog"
 msgid "A computer switched off in the list can no longer switch itself back on by sending an arrangement, nor look at or take the clipboard of this one, lock its screen or show the numbers of its monitors."
 msgstr "Un ordinateur désactivé dans la liste ne peut plus se réactiver en envoyant une disposition, ni voir ou prendre le presse-papiers de celui-ci, verrouiller son écran ou afficher les numéros de ses moniteurs."
 
-#: CHANGELOG.md:48
+#: CHANGELOG.md:52
 msgctxt "changelog"
 msgid "Removing the authorization of a computer now ends its connections at once: before, the connections it already had went on (mouse, keyboard, clipboard and files) until it disconnected by itself."
 msgstr "Retirer l’autorisation d’un ordinateur ferme désormais ses connexions aussitôt : avant, les connexions qu’il avait déjà continuaient (souris, clavier, presse-papiers et fichiers) jusqu’à ce qu’il se déconnecte de lui-même."
 
-#: CHANGELOG.md:52
+#: CHANGELOG.md:56
 msgctxt "changelog"
 msgid "Shared sound: the computer with the headphones hands out a new key every few seconds, so a computer that starts sending again never reuses one. Before, someone capturing the network could decode or forge parts of the sound in that case; a sound recorded on the way can no longer be played again either."
 msgstr "Son partagé : l’ordinateur avec le casque remet une nouvelle clé toutes les quelques secondes, et un ordinateur qui recommence à envoyer du son n’en réutilise jamais une. Avant, quelqu’un qui capturait le réseau pouvait déchiffrer ou falsifier des parties du son dans ce cas ; un son enregistré en route ne peut plus non plus être rejoué."
 
-#: CHANGELOG.md:56
+#: CHANGELOG.md:60
 msgctxt "changelog"
 msgid "Linux: \"Update now\" installs only the signed files of the version it announces, newer than the running one: the signed files of an older version can no longer be put in their place to bring that version back."
 msgstr "Linux : « Mettre à jour maintenant » n’installe que les fichiers signés de la version annoncée, plus récente que celle en cours : les fichiers signés d’une version antérieure ne peuvent plus être mis à leur place pour revenir à cette version."
 
-#: CHANGELOG.md:57
+#: CHANGELOG.md:61
 msgctxt "changelog"
 msgid "Linux: RustInput started from the terminal of another AppImage no longer takes that AppImage for its own (an update could have replaced it)."
 msgstr "Linux : RustInput lancé depuis le terminal d’une autre AppImage ne prend plus cette AppImage pour la sienne (une mise à jour pouvait la remplacer)."
 
-#: CHANGELOG.md:61
+#: CHANGELOG.md:65
 msgctxt "changelog"
 msgid "The connection for mouse, keyboard and clipboard now takes only its modern encryption (AES-GCM): an older and weaker kind it still allowed, never used in practice, is refused. Lan Mouse and older versions of RustInput still connect."
 msgstr "La connexion de la souris, du clavier et du presse-papiers n’accepte plus que son chiffrement moderne (AES-GCM) : un type plus ancien et plus faible qu’elle permettait encore, jamais utilisé en pratique, est refusé. Lan Mouse et les versions précédentes de RustInput se connectent toujours."
 
-#: CHANGELOG.md:65
+#: CHANGELOG.md:69
 msgctxt "changelog"
 msgid "A computer switched off in the list of connections can no longer control this one either (it could before): switched off, neither controls the other, and it does not fill the clipboard of this one or get its sound. Its window says that this computer switched it off."
 msgstr "Un ordinateur désactivé dans la liste des connexions ne contrôle plus celui-ci non plus (il le pouvait avant) : désactivé, aucun ne contrôle l’autre, et il ne remplit pas le presse-papiers de celui-ci ni ne reçoit son son. Sa fenêtre indique que cet ordinateur l’a désactivé."
 
-#: CHANGELOG.md:69
+#: CHANGELOG.md:73
 msgctxt "changelog"
 msgid "The sound of every computer in the headphones of one: switch on \"Hear the other computers here\" in Preferences on the computer with the headphones. The others send it their sound, encrypted, with their speakers silent meanwhile; each one has its volume and mute there."
 msgstr "Le son de tous les ordinateurs dans le casque d’un seul : activez « Écouter ici les autres ordinateurs » dans « Préférences » sur l’ordinateur avec le casque. Les autres lui envoient leur son, chiffré, leurs haut-parleurs muets pendant ce temps ; chacun y a son volume et sa coupure du son."
 
-#: CHANGELOG.md:73
+#: CHANGELOG.md:77
 msgctxt "changelog"
 msgid "Linux: \"Update now\" downloads the new version, checks the signature of its release and installs it in place of this one; it runs after \"Restart now\". AI agents can do it too (apply_update)."
 msgstr "Linux : « Mettre à jour maintenant » télécharge la nouvelle version, vérifie la signature de sa publication et l’installe à la place de celle-ci ; elle s’exécute après « Redémarrer maintenant ». Les agents d’IA peuvent aussi le faire (apply_update)."
 
-#: CHANGELOG.md:77
+#: CHANGELOG.md:81
 msgctxt "changelog"
 msgid "An AI agent (Claude Code, Claude Desktop or any MCP client) can see where the mouse and keyboard are, move them, send files and look for a new version: `claude mcp add rustinput -- rustinput mcp`. It can never authorize a computer, type or read a clipboard."
 msgstr "Un agent d’IA (Claude Code, Claude Desktop ou tout client MCP) peut voir où sont la souris et le clavier, les déplacer vers un autre ordinateur, envoyer des fichiers et chercher une nouvelle version : `claude mcp add rustinput -- rustinput mcp`. Il ne peut jamais autoriser un ordinateur, taper au clavier ni lire un presse-papiers."
 
-#: CHANGELOG.md:81
+#: CHANGELOG.md:85
 msgctxt "changelog"
 msgid "Português (Portugal): the windows, the menus, what is new and the installer for Windows also speak the Portuguese of Portugal."
 msgstr "Português (Portugal) : les fenêtres, les menus, les nouveautés et le programme d’installation pour Windows parlent aussi le portugais du Portugal."
 
-#: CHANGELOG.md:85
+#: CHANGELOG.md:89
 msgctxt "changelog"
 msgid "After an update, the window shows what is new, once."
 msgstr "Après une mise à jour, la fenêtre affiche les nouveautés, une seule fois."
 
-#: CHANGELOG.md:86
+#: CHANGELOG.md:90
 msgctxt "changelog"
 msgid "The list of computers shows the version of RustInput each one runs, and says when one is older than this one."
 msgstr "La liste des ordinateurs indique la version de RustInput de chacun et signale quand l’un d’eux est plus ancien que celui-ci."
 
-#: CHANGELOG.md:90
+#: CHANGELOG.md:94
 msgctxt "changelog"
 msgid "Linux: \"Start RustInput with the session\" in Preferences starts it without its window when you log in."
 msgstr "Linux : « Lancer RustInput avec la session », dans « Préférences », le démarre sans sa fenêtre à l’ouverture de la session."
 
-#: CHANGELOG.md:94
+#: CHANGELOG.md:98
 msgctxt "changelog"
 msgid "`rustinput status`, `rustinput go <computer>` and `rustinput home` from a terminal, and `rustinput status --waybar` for a module of Waybar."
 msgstr "`rustinput status`, `rustinput go <computer>` et `rustinput home` depuis un terminal, et `rustinput status --waybar` pour un module de Waybar."
 
-#: CHANGELOG.md:99
+#: CHANGELOG.md:103
 msgctxt "changelog"
 msgid "Search the copies: above the cards of the Clipboards tab, it looks into the history of every computer at once."
 msgstr "Rechercher dans les copies : au-dessus des cartes de l’onglet « Presse-papiers », la recherche parcourt l’historique de tous les ordinateurs à la fois."
 
-#: CHANGELOG.md:103
+#: CHANGELOG.md:107
 msgctxt "changelog"
 msgid "The clipboard only when you ask: switch off \"Bring the clipboard along with the pointer\" in Preferences, then AltGr + right Shift + C takes it to the computer the pointer is on, or brings the one of the computer it came from."
 msgstr "Le presse-papiers seulement à la demande : désactivez « Emporter le presse-papiers avec le pointeur » dans « Préférences », puis AltGr + Maj droite + C l’envoie vers l’ordinateur où se trouve le pointeur, ou rapporte celui de l’ordinateur d’où il vient."
 
-#: CHANGELOG.md:108
+#: CHANGELOG.md:112
 msgctxt "changelog"
 msgid "The tray icon shows where the mouse and keyboard are (a blue sign while they are on another computer), and its menu moves them to any computer."
 msgstr "L’icône de la zone de notification montre où sont la souris et le clavier (un signe bleu tant qu’ils sont sur un autre ordinateur), et son menu les envoie vers n’importe quel ordinateur."
 
-#: CHANGELOG.md:113
+#: CHANGELOG.md:117
 msgctxt "changelog"
 msgid "Keyboard shortcuts: AltGr + right Shift + 1 … 9 goes to that computer, + 0 back here; the right Shift held for 3 seconds always brings the pointer back. They are in Preferences."
 msgstr "Raccourcis clavier : AltGr + Maj droite + 1 … 9 va sur cet ordinateur, + 0 revient ici ; Maj droite maintenue 3 secondes ramène toujours le pointeur. Ils sont dans « Préférences »."
 
-#: CHANGELOG.md:118
+#: CHANGELOG.md:122
 msgctxt "changelog"
 msgid "A computer paired with one of yours is offered to the others, which ask once whether to authorize it too."
 msgstr "Un ordinateur appairé avec l’un des vôtres est proposé aux autres, qui demandent une fois s’ils doivent l’autoriser aussi."
 
-#: CHANGELOG.md:119
+#: CHANGELOG.md:123
 msgctxt "changelog"
 msgid "Names of other computers can no longer hide characters that turn the text around."
 msgstr "Les noms des autres ordinateurs ne peuvent plus cacher de caractères qui inversent le sens du texte."
 
-#: CHANGELOG.md:123
+#: CHANGELOG.md:127
 msgctxt "changelog"
 msgid "On this network: the Computers tab finds the other computers running RustInput nearby and adds them with one click. Off until you switch on \"Show this computer to the others\", on each computer."
 msgstr "La section « Sur ce réseau » de l’onglet « Ordinateurs » trouve les autres ordinateurs à proximité avec RustInput et les ajoute en un clic. Désactivée tant que « Montrer cet ordinateur aux autres » n’est pas activé, sur chaque ordinateur."
 
-#: CHANGELOG.md:128
+#: CHANGELOG.md:132
 msgctxt "changelog"
 msgid "The transfers window says what did not go or come, and why: links to folders, files that changed or went away while they were sent (the rest goes on), names not allowed on the other system."
 msgstr "La fenêtre des transferts indique ce qui n’est pas parti ou pas arrivé, et pourquoi : liens vers des dossiers, fichiers modifiés ou disparus pendant l’envoi (le reste continue), noms non autorisés sur l’autre système."
 
-#: CHANGELOG.md:133
+#: CHANGELOG.md:137
 msgctxt "changelog"
 msgid "Large copies that come along with the pointer ask first (over 1 GB, in Preferences)."
 msgstr "Les grosses copies qui arrivent avec le pointeur demandent d’abord une confirmation (au-delà de 1 GB, réglable avec « Demander avant de recevoir plus de », dans « Préférences »)."
 
-#: CHANGELOG.md:134
+#: CHANGELOG.md:138
 msgctxt "changelog"
 msgid "A transfer that does not fit on the other computer is refused before it starts, with the sizes."
 msgstr "Un transfert qui ne tient pas sur l’autre ordinateur est refusé avant de commencer, avec les tailles."
 
-#: CHANGELOG.md:138
+#: CHANGELOG.md:142
 msgctxt "changelog"
 msgid "A transfer cut off by the network, a restart or a computer turned off goes on from the byte where it stopped."
 msgstr "Un transfert coupé par le réseau, un redémarrage ou un ordinateur éteint reprend à l’octet où il s’était arrêté."
 
-#: CHANGELOG.md:142
+#: CHANGELOG.md:146
 msgctxt "changelog"
 msgid "\"Clipboards\" in the radial menu opens the Clipboards tab."
 msgstr "L’élément « Presse-papiers » du menu radial ouvre l’onglet « Presse-papiers »."
 
-#: CHANGELOG.md:146
+#: CHANGELOG.md:150
 msgctxt "changelog"
 msgid "The history of the clipboard of every computer, in memory only: bring back any copy of any computer."
 msgstr "L’historique du presse-papiers de chaque ordinateur, en mémoire seulement : récupérez n’importe quelle copie de n’importe quel ordinateur."
 
-#: CHANGELOG.md:150
+#: CHANGELOG.md:154
 msgctxt "changelog"
 msgid "The Clipboards tab shows what every computer copied, and \"Copy here\" brings it."
 msgstr "L’onglet « Presse-papiers » montre ce que chaque ordinateur a copié, et « Copier ici » le rapporte."
