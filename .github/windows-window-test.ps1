@@ -43,6 +43,20 @@ public static class WinProbe
     public struct RECT { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)]
     public struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct DEVMODE
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+        public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra;
+        public int dmFields;
+        public int dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
+        public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+        public short dmLogPixels;
+        public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+        public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2;
+        public int dmPanningWidth, dmPanningHeight;
+    }
     [StructLayout(LayoutKind.Sequential)]
     public struct MONITORINFO
     {
@@ -66,12 +80,41 @@ public static class WinProbe
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettingsW(string device, int mode, ref DEVMODE dm);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsW(ref DEVMODE dm, int flags);
+
+    // the sizes the screen can take, as "WxH"
+    public static string[] Modes()
+    {
+        List<string> found = new List<string>();
+        DEVMODE dm = new DEVMODE();
+        dm.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+        for (int i = 0; EnumDisplaySettingsW(null, i, ref dm); i++)
+        {
+            string mode = dm.dmPelsWidth + "x" + dm.dmPelsHeight;
+            if (!found.Contains(mode)) found.Add(mode);
+        }
+        return found.ToArray();
+    }
+
+    // DISP_CHANGE_SUCCESSFUL (0) when the screen takes that size
+    public static int SetResolution(int width, int height)
+    {
+        DEVMODE dm = new DEVMODE();
+        dm.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+        if (!EnumDisplaySettingsW(null, -1, ref dm)) return -100; // ENUM_CURRENT_SETTINGS
+        dm.dmPelsWidth = width;
+        dm.dmPelsHeight = height;
+        dm.dmFields = 0x80000 | 0x100000; // DM_PELSWIDTH | DM_PELSHEIGHT
+        return ChangeDisplaySettingsW(ref dm, 0);
+    }
 
     // The windows of RustInput are in physical pixels: this process must be
     // too, or Windows would scale what it is told.
     public static void DpiAware() { SetProcessDPIAware(); }
 
-    // the visible top-level windows of the processes `pids` titled `title`
+    // the visible top-level windows of the processes `pids` titled `title`,
+    // or `title` and more after a space (the main window adds its version)
     public static IntPtr[] Find(uint[] pids, string title)
     {
         List<IntPtr> found = new List<IntPtr>();
@@ -82,7 +125,8 @@ public static class WinProbe
             if (Array.IndexOf(pids, pid) < 0 || !IsWindowVisible(hwnd)) return true;
             StringBuilder text = new StringBuilder(256);
             GetWindowText(hwnd, text, 256);
-            if (text.ToString() == title) found.Add(hwnd);
+            string t = text.ToString();
+            if (t == title || t.StartsWith(title + " ")) found.Add(hwnd);
             return true;
         }, IntPtr.Zero);
         return found.ToArray();
@@ -170,6 +214,7 @@ function Stop-Ours {
     for ($i = 0; $i -lt 50 -and (Get-Ours).Count -gt 0; $i++) { Start-Sleep -Milliseconds 200 }
 }
 
+# the main window, titled "RustInput <version>"
 function Wait-Window([string]$What, [int]$Seconds) {
     $deadline = (Get-Date).AddSeconds($Seconds)
     while ((Get-Date) -lt $deadline) {
@@ -196,6 +241,10 @@ function Test-Centered([string]$What, [IntPtr]$Hwnd) {
     $c = [WinProbe]::Cursor()
     if ($r[2] -gt $w[2]) { $wantX = $w[0] } else { $wantX = $w[0] + [int](($w[2] - $r[2]) / 2) }
     if ($r[3] -gt $w[3]) { $wantY = $w[1] } else { $wantY = $w[1] + [int](($w[3] - $r[3]) / 2) }
+    if ($r[2] -ge $w[2] -or $r[3] -ge $w[3]) {
+        # then the window would be at the corner either way
+        Fail "${What}: the window ($($r[2])x$($r[3])) does not fit the work area ($($w[2])x$($w[3])), so its place says nothing"
+    }
     $dx = $r[0] - $wantX
     $dy = $r[1] - $wantY
     Write-Host ("{0}: window x={1},y={2} {3}x{4}, work area x={5},y={6} {7}x{8} (cursor {9},{10}), center off by dx={11},dy={12}" -f `
@@ -223,8 +272,20 @@ try {
         'whats_new_seen = "999.0.0"'
     )
     Get-Content -LiteralPath $config | ForEach-Object { Write-Host "config: $_" }
-    $env:RUST_LOG = 'debug'
+    # what placement.rs does, in the log
+    $env:RUSTINPUT_LOG_LEVEL = 'info,rustinput_gtk::placement=debug'
     Remove-Item Env:RUSTINPUT_HIDDEN -ErrorAction SilentlyContinue
+    # The screen of the runner is 1024x768, smaller than the window, which
+    # then sits at the corner centered or not: make it larger first.
+    Write-Host "screen sizes: $([WinProbe]::Modes() -join ' ')"
+    $sized = $false
+    foreach ($size in @(@(1920, 1080), @(1680, 1050), @(1600, 1200), @(1600, 900), @(1440, 900))) {
+        $result = [WinProbe]::SetResolution($size[0], $size[1])
+        Write-Host "screen at $($size[0])x$($size[1]): $result"
+        if ($result -eq 0) { $sized = $true; break }
+    }
+    if (-not $sized) { Fail 'the screen could not be made larger than 1024x768' }
+    Start-Sleep -Milliseconds 1000
     $work = [WinProbe]::WorkAreaAtCursor()
     Write-Host "work area at the cursor: x=$($work[0]),y=$($work[1]) $($work[2])x$($work[3])"
     # not in the middle: the cursor position must not be what centers it
