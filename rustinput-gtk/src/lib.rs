@@ -16,6 +16,7 @@ mod macos_privacy;
 #[cfg(target_os = "macos")]
 mod macos_status_item;
 mod notification;
+mod placement;
 mod transfers;
 #[cfg(not(target_os = "macos"))]
 mod tray;

@@ -583,6 +583,20 @@ so `windows_frontend` takes the named mutex `Local\io.github.felipemarques.RustI
 does not get it sends `FrontendRequest::ShowWindow` to the service, which becomes `FrontendEvent::ShowWindow` for the
 running window (as the radial menu does), and exits. A restart after an update gives the mutex up first.
 
+## Where the windows open (0.65.0)
+
+GTK4 cannot place a window, so the window manager does, and Muffin (Cinnamon) puts a window shown again (the main
+window from the tray, the transfers window that only hides on close) exactly at the corner of its monitor, with the
+title bar under the panel of a lower monitor. On X11 `placement::center_when_shown` therefore centers the windows
+RustInput builds (main, transfers, introduction, ask transfer, authorization) each time they are mapped, on the
+monitor with the mouse pointer. In the `map` handler, which runs after GDK queued the map request, it reads the real
+size with `XGetGeometry` (the surface still says 1x1 at the first map), picks the monitor of the pointer from
+`XQueryPointer` (the monitor of the surface when the pointer is on none), sets `PPosition | USPosition` in the
+normal hints so the window manager does not place the window again, and calls `XMoveWindow`, all on the Xlib
+connection of GDK: from another connection, or from `notify::mapped`, the move raced with the placement of the
+window manager and lost. Windows with a parent, maximized or fullscreen ones, Wayland, Windows and macOS are left to
+the system.
+
 ## status, go and home (0.46.0)
 
 `rustinput status`, `go` and `home` (`rustinput-cli`) connect to the service

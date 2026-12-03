@@ -99,6 +99,7 @@ pub(crate) fn ask(main: &Window, id: u64, peer: &str, files_count: u32, bytes: u
         .resizable(false)
         .content(&outer)
         .build();
+    crate::placement::center_when_shown(&window);
 
     let answered = Rc::new(Cell::new(false));
     let answer = {

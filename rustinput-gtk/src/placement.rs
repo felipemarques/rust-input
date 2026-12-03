@@ -1,0 +1,245 @@
+//! Windows that open centered on the screen with the mouse pointer (0.65.0).
+//!
+//! GTK4 has no call to position a window, so the window manager places it.
+//! Muffin (Cinnamon) puts a window that is shown again, from the system tray
+//! for instance, exactly at the corner of the monitor, which leaves its title
+//! bar under the panel of a lower monitor. On X11 the window is therefore
+//! moved on the map signal, over the Xlib connection of GDK itself, so the
+//! window manager receives the move after the map request, in order. The
+//! position hint (`PPosition`, `USPosition`) tells it not to place the window
+//! again. Elsewhere (Wayland, Windows, macOS) nothing is done.
+
+use gtk::prelude::*;
+
+/// Centers `window` on the monitor with the mouse pointer each time it is
+/// shown. Windows with a parent (the window manager centers them over it) and
+/// maximized or fullscreen ones are left alone.
+#[cfg(all(unix, not(target_os = "macos")))]
+pub(crate) fn center_when_shown(window: &impl IsA<gtk::Window>) {
+    window.upcast_ref::<gtk::Window>().connect_map(x11::center);
+}
+
+/// Nothing to do outside X11.
+#[cfg(not(all(unix, not(target_os = "macos"))))]
+pub(crate) fn center_when_shown(_window: &impl IsA<gtk::Window>) {}
+
+/// A rectangle in pixels of the X server.
+#[cfg(all(unix, not(target_os = "macos")))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Rect {
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+}
+
+/// Where the top left corner of a window of `width` by `height` goes to be
+/// centered on the monitor with the pointer; `fallback` is the index of the
+/// monitor used when the pointer is on none. The window never starts above or
+/// left of the monitor, so a window larger than it shows its top.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn centered_position(
+    monitors: &[Rect],
+    pointer: (i32, i32),
+    fallback: usize,
+    width: i32,
+    height: i32,
+) -> Option<(i32, i32)> {
+    let contains = |m: &&Rect| {
+        pointer.0 >= m.x
+            && pointer.0 < m.x + m.width
+            && pointer.1 >= m.y
+            && pointer.1 < m.y + m.height
+    };
+    let monitor = monitors
+        .iter()
+        .find(contains)
+        .or_else(|| monitors.get(fallback))
+        .or_else(|| monitors.first())?;
+    Some((
+        (monitor.x + (monitor.width - width) / 2).max(monitor.x),
+        (monitor.y + (monitor.height - height) / 2).max(monitor.y),
+    ))
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+mod x11 {
+    use super::{Rect, centered_position};
+    use gdk4_x11::x11::xlib;
+    use gtk::prelude::*;
+
+    pub(super) fn center(window: &gtk::Window) {
+        if window.transient_for().is_some() || window.is_maximized() || window.is_fullscreen() {
+            return;
+        }
+        let Some(surface) = window.surface() else {
+            return;
+        };
+        let Some(x_surface) = surface.downcast_ref::<gdk4_x11::X11Surface>() else {
+            return;
+        };
+        let display = surface.display();
+        let Some(x_display) = display.downcast_ref::<gdk4_x11::X11Display>() else {
+            return;
+        };
+        let xid = x_surface.xid();
+        // SAFETY: the pointer is the connection of GDK, valid while the
+        // display lives, and used only here on the main thread, as GDK does.
+        let dpy = unsafe { x_display.xdisplay() };
+        if dpy.is_null() {
+            return;
+        }
+        let root = x_display.xrootwindow();
+
+        // the real size: the cached one of the surface is 1x1 at the first map
+        let (mut root_return, mut x, mut y) = (0, 0, 0);
+        let (mut w, mut h, mut border, mut depth) = (0, 0, 0, 0);
+        // SAFETY: valid display and window; all out parameters are valid.
+        let ok = unsafe {
+            xlib::XGetGeometry(
+                dpy,
+                xid,
+                &mut root_return,
+                &mut x,
+                &mut y,
+                &mut w,
+                &mut h,
+                &mut border,
+                &mut depth,
+            )
+        };
+        if ok == 0 {
+            return;
+        }
+
+        let (mut root_r, mut child_r) = (0, 0);
+        let (mut px, mut py, mut wx, mut wy, mut mask) = (0, 0, 0, 0, 0);
+        // SAFETY: valid display and root window; all out parameters are valid.
+        let ok = unsafe {
+            xlib::XQueryPointer(
+                dpy,
+                root,
+                &mut root_r,
+                &mut child_r,
+                &mut px,
+                &mut py,
+                &mut wx,
+                &mut wy,
+                &mut mask,
+            )
+        };
+        if ok == 0 {
+            return;
+        }
+
+        let list = display.monitors();
+        let rects: Vec<Rect> = (0..list.n_items())
+            .filter_map(|i| list.item(i)?.downcast::<gtk::gdk::Monitor>().ok())
+            .map(|m| {
+                let g = m.geometry();
+                let s = m.scale_factor().max(1);
+                Rect {
+                    x: g.x() * s,
+                    y: g.y() * s,
+                    width: g.width() * s,
+                    height: g.height() * s,
+                }
+            })
+            .collect();
+        let fallback = display
+            .monitor_at_surface(&surface)
+            .and_then(|current| {
+                (0..list.n_items()).find(|&i| list.item(i).as_ref() == Some(current.upcast_ref()))
+            })
+            .unwrap_or(0) as usize;
+
+        let Some((nx, ny)) = centered_position(&rects, (px, py), fallback, w as i32, h as i32)
+        else {
+            return;
+        };
+        log::debug!("centering the window at {nx},{ny} (size {w}x{h}, pointer {px},{py})");
+
+        // SAFETY: valid display and window; the hints are allocated by Xlib
+        // and freed here.
+        unsafe {
+            let hints = xlib::XAllocSizeHints();
+            if hints.is_null() {
+                return;
+            }
+            let mut supplied = 0;
+            if xlib::XGetWMNormalHints(dpy, xid, hints, &mut supplied) == 0 {
+                *hints = std::mem::zeroed();
+            }
+            (*hints).flags |= xlib::PPosition | xlib::USPosition;
+            (*hints).x = nx;
+            (*hints).y = ny;
+            xlib::XSetWMNormalHints(dpy, xid, hints);
+            xlib::XFree(hints.cast());
+            xlib::XMoveWindow(dpy, xid, nx, ny);
+            xlib::XFlush(dpy);
+        }
+    }
+}
+
+#[cfg(all(test, unix, not(target_os = "macos")))]
+mod tests {
+    use super::*;
+
+    const TOP: Rect = Rect {
+        x: 0,
+        y: 0,
+        width: 1920,
+        height: 1080,
+    };
+    const BOTTOM: Rect = Rect {
+        x: 0,
+        y: 1080,
+        width: 1920,
+        height: 1080,
+    };
+
+    #[test]
+    fn pointer_on_the_lower_monitor() {
+        let got = centered_position(&[TOP, BOTTOM], (500, 1500), 0, 800, 600);
+        assert_eq!(got, Some((560, 1320)));
+    }
+
+    #[test]
+    fn pointer_on_the_upper_monitor() {
+        let got = centered_position(&[TOP, BOTTOM], (500, 200), 1, 800, 600);
+        assert_eq!(got, Some((560, 240)));
+    }
+
+    #[test]
+    fn pointer_outside_uses_the_fallback() {
+        let got = centered_position(&[TOP, BOTTOM], (5000, 5000), 1, 800, 600);
+        assert_eq!(got, Some((560, 1320)));
+        // an index out of range uses the first monitor
+        let got = centered_position(&[TOP, BOTTOM], (5000, 5000), 9, 800, 600);
+        assert_eq!(got, Some((560, 240)));
+    }
+
+    #[test]
+    fn larger_than_the_monitor_keeps_the_top_left() {
+        let got = centered_position(&[TOP, BOTTOM], (10, 1100), 0, 3000, 2000);
+        assert_eq!(got, Some((0, 1080)));
+    }
+
+    #[test]
+    fn no_monitor_no_position() {
+        assert_eq!(centered_position(&[], (0, 0), 0, 10, 10), None);
+    }
+
+    #[test]
+    fn scaled_monitor_in_device_pixels() {
+        // a 1920x1080 logical monitor at scale 2 is 3840x2160 device pixels
+        let big = Rect {
+            x: 0,
+            y: 0,
+            width: 3840,
+            height: 2160,
+        };
+        let got = centered_position(&[big], (100, 100), 0, 1000, 800);
+        assert_eq!(got, Some((1420, 680)));
+    }
+}

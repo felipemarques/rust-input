@@ -108,6 +108,7 @@ pub(crate) fn ask(main: &Window, by: &str, name: &str, fingerprint: &str) {
         .resizable(false)
         .content(&outer)
         .build();
+    crate::placement::center_when_shown(&window);
     let answered = Rc::new(Cell::new(false));
     let fingerprint = fingerprint.to_owned();
     let answer = {

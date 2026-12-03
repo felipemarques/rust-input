@@ -13,6 +13,7 @@ glib::wrapper! {
 impl AuthorizationWindow {
     pub(crate) fn new(fingerprint: &str, code: Option<&str>) -> Self {
         let window: Self = Object::builder().build();
+        crate::placement::center_when_shown(&window);
         window.imp().set_fingerprint(fingerprint);
         window.imp().set_code(code);
         window
