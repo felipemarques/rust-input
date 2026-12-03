@@ -10,7 +10,9 @@
 //! ([`jitter`]), mixes them and plays them. Unless `sound_keep_speakers`,
 //! the speakers of a sending computer are silent meanwhile. A sending
 //! computer that hears nothing from the listening one for
-//! [`OFFER_LIFETIME`] stops.
+//! [`OFFER_LIFETIME`] stops. With `sound_send_microphone` (0.64.0) the
+//! microphone of a sending computer is mixed into what it sends
+//! ([`Feed`]).
 //!
 //! The sound is recorded and played with the threads of [`Listener`] and
 //! [`Sender`], away from the loop of the service.
@@ -32,7 +34,7 @@ mod win;
 pub(crate) mod wire;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     net::{Ipv6Addr, SocketAddr, UdpSocket},
     sync::{
         Arc, Mutex,
@@ -82,6 +84,141 @@ pub(crate) enum Output {
     Microphone {
         device: Option<String>,
     },
+}
+
+/// What a sending computer says about its microphone, which goes with its
+/// sound (0.64.0).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct VoiceState {
+    /// the name of the microphone, while it records
+    pub(crate) input: Option<String>,
+    pub(crate) error: Option<String>,
+}
+
+/// how long a microphone that failed is not opened again
+const VOICE_RETRY: Duration = Duration::from_secs(5);
+/// the microphone held before it is mixed in (20 ms)
+const VOICE_START: usize = 4 * wire::SAMPLES;
+/// the microphone held at most (60 ms)
+const VOICE_MOST: usize = 12 * wire::SAMPLES;
+
+/// The microphone between the thread that records it and the one that
+/// sends (0.64.0). They follow two clocks, the microphone's and the
+/// output's, which differ a little: like a stream received, the microphone
+/// is held a little before it is mixed in, held again when it runs dry, and
+/// its oldest samples go when it runs ahead.
+#[derive(Debug, Default)]
+pub(crate) struct Feed {
+    samples: VecDeque<i16>,
+    mixing: bool,
+}
+
+impl Feed {
+    /// recorded: `samples`, both channels
+    pub(crate) fn push(&mut self, samples: &[i16]) {
+        self.samples.extend(samples);
+        if self.samples.len() > VOICE_MOST {
+            // whole frames, both channels
+            let extra = (self.samples.len() - VOICE_START) & !1;
+            self.samples.drain(..extra);
+        }
+    }
+
+    /// the next 5 ms to mix in, while there is enough
+    pub(crate) fn take(&mut self) -> Option<[i16; wire::SAMPLES]> {
+        if !self.mixing && self.samples.len() < VOICE_START {
+            return None;
+        }
+        if self.samples.len() < wire::SAMPLES {
+            self.mixing = false;
+            return None;
+        }
+        self.mixing = true;
+        let mut out = [0i16; wire::SAMPLES];
+        for (o, s) in out.iter_mut().zip(self.samples.drain(..wire::SAMPLES)) {
+            *o = s;
+        }
+        Some(out)
+    }
+
+    /// the 5 ms recorded `pcm` with the microphone mixed in, when there is
+    /// some
+    fn mix_into(&mut self, pcm: &mut [u8; PCM_BYTES]) {
+        if let Some(voice) = self.take() {
+            *pcm = wire::bytes(&jitter::mix(&[(wire::samples(pcm), 1.0), (voice, 1.0)]));
+        }
+    }
+}
+
+/// The microphone recorded while the sound is sent: the thread that
+/// records it stops when dropped.
+struct VoiceRecording {
+    /// the microphone asked for, the default one when `None`
+    device: Option<String>,
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Drop for VoiceRecording {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// Records the microphone `device` (the default one when `None`) into
+/// `feed` until `stop`, opening it again a while after it failed.
+fn record_voice(
+    device: Option<String>,
+    feed: Arc<Mutex<Feed>>,
+    state: Arc<Mutex<VoiceState>>,
+    stop: Arc<AtomicBool>,
+) {
+    #[cfg(any(target_os = "linux", windows))]
+    while !stop.load(Ordering::Relaxed) {
+        let error = match backend::Voice::open(device.as_deref()) {
+            Ok(mut voice) => {
+                log::info!("sound: the microphone {} goes with the sound", voice.name());
+                *state.lock().expect("lock") = VoiceState {
+                    input: Some(voice.name().to_owned()),
+                    error: None,
+                };
+                let mut pcm = [0u8; PCM_BYTES];
+                loop {
+                    if stop.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    if let Err(e) = voice.read(&mut pcm) {
+                        break e;
+                    }
+                    feed.lock().expect("lock").push(&wire::samples(&pcm));
+                }
+            }
+            Err(e) => e,
+        };
+        {
+            let mut state = state.lock().expect("lock");
+            if state.error.as_ref() != Some(&error) {
+                log::warn!("sound: the microphone does not go with the sound: {error}");
+            }
+            *state = VoiceState {
+                input: None,
+                error: Some(error),
+            };
+        }
+        *feed.lock().expect("lock") = Feed::default();
+        let again = Instant::now() + VOICE_RETRY;
+        while Instant::now() < again && !stop.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    {
+        let _ = (device, feed, stop);
+        state.lock().expect("lock").error = Some("this system does not share its sound".into());
+    }
 }
 
 /// what the thread that plays says about the microphone
@@ -497,6 +634,10 @@ pub(crate) struct Sender {
     next: Arc<AtomicU32>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    /// the microphone mixed into what is sent (0.64.0)
+    feed: Arc<Mutex<Feed>>,
+    voice: Option<VoiceRecording>,
+    voice_state: Arc<Mutex<VoiceState>>,
 }
 
 impl Sender {
@@ -518,12 +659,14 @@ impl Sender {
         }));
         let stop = Arc::new(AtomicBool::new(false));
         let next = Arc::new(AtomicU32::new(first));
+        let feed: Arc<Mutex<Feed>> = Default::default();
         let thread = {
-            let (target, stop, next) = (target.clone(), stop.clone(), next.clone());
+            let (target, stop, next, feed) =
+                (target.clone(), stop.clone(), next.clone(), feed.clone());
             std::thread::Builder::new()
                 .name("sound-send".into())
                 .spawn(move || {
-                    if let Err(e) = send(target, next, stop, keep_speakers) {
+                    if let Err(e) = send(target, next, stop, feed, keep_speakers) {
                         log::warn!("sound: sending stopped: {e}");
                         failed(e);
                     }
@@ -536,7 +679,51 @@ impl Sender {
             next,
             stop,
             thread,
+            feed,
+            voice: None,
+            voice_state: Default::default(),
         }
+    }
+
+    /// Mixes the microphone `voice` into what it sends from now on (0.64.0):
+    /// `Some(None)` the default one, `None` none.
+    pub(crate) fn set_voice(&mut self, voice: Option<Option<String>>) {
+        if self.voice.as_ref().map(|v| &v.device) == voice.as_ref() {
+            return;
+        }
+        // the recording before goes first, with what it held
+        self.voice = None;
+        *self.feed.lock().expect("lock") = Feed::default();
+        *self.voice_state.lock().expect("lock") = VoiceState::default();
+        let Some(device) = voice else {
+            return;
+        };
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread = {
+            let (device, feed, state, stop) = (
+                device.clone(),
+                self.feed.clone(),
+                self.voice_state.clone(),
+                stop.clone(),
+            );
+            std::thread::Builder::new()
+                .name("sound-voice".into())
+                .spawn(move || record_voice(device, feed, state, stop))
+                .map_err(|e| {
+                    self.voice_state.lock().expect("lock").error = Some(e.to_string());
+                })
+                .ok()
+        };
+        self.voice = Some(VoiceRecording {
+            device,
+            stop,
+            thread,
+        });
+    }
+
+    /// the microphone mixed into what it sends
+    pub(crate) fn voice(&self) -> VoiceState {
+        self.voice_state.lock().expect("lock").clone()
     }
 
     /// Stops; the stream it sent last and the number it got to, so that a
@@ -577,6 +764,7 @@ fn send(
     target: Arc<Mutex<Target>>,
     next: Arc<AtomicU32>,
     stop: Arc<AtomicBool>,
+    feed: Arc<Mutex<Feed>>,
     keep_speakers: bool,
 ) -> Result<(), String> {
     #[cfg(any(target_os = "linux", windows))]
@@ -590,6 +778,7 @@ fn send(
         let mut warned = false;
         while !stop.load(Ordering::Relaxed) {
             capture.read(&mut pcm)?;
+            feed.lock().expect("lock").mix_into(&mut pcm);
             let (to, datagram) = {
                 let target = target.lock().expect("lock");
                 (target.to, target.seal.seal(number, &pcm))
@@ -610,7 +799,7 @@ fn send(
     }
     #[cfg(not(any(target_os = "linux", windows)))]
     {
-        let _ = (target, next, stop, keep_speakers);
+        let _ = (target, next, stop, feed, keep_speakers);
         Err("this system does not share its sound".into())
     }
 }
@@ -656,6 +845,50 @@ mod tests {
         }
         assert!(heard);
         assert!(!listener.heard(2));
+    }
+
+    fn feed(v: i16, frames: usize) -> Vec<i16> {
+        vec![v; frames * wire::CHANNELS]
+    }
+
+    #[test]
+    fn the_microphone_is_held_then_mixed_in() {
+        let mut f = Feed::default();
+        // 15 ms: held
+        for _ in 0..3 {
+            f.push(&feed(100, wire::FRAMES));
+        }
+        assert_eq!(f.take(), None);
+        f.push(&feed(100, wire::FRAMES));
+        // 20 ms: mixed in, 5 ms at a time, while there is some
+        for _ in 0..4 {
+            assert_eq!(f.take(), Some([100; wire::SAMPLES]));
+        }
+        // ran dry: held again until 20 ms are there
+        assert_eq!(f.take(), None);
+        f.push(&feed(7, wire::FRAMES));
+        assert_eq!(f.take(), None);
+        // mixing into what is recorded
+        for _ in 0..3 {
+            f.push(&feed(7, wire::FRAMES));
+        }
+        let mut pcm = wire::bytes(&[1000; wire::SAMPLES]);
+        f.mix_into(&mut pcm);
+        assert_eq!(wire::samples(&pcm), [1007; wire::SAMPLES]);
+    }
+
+    #[test]
+    fn a_microphone_that_runs_ahead_loses_its_oldest() {
+        let mut f = Feed::default();
+        for v in 0..20 {
+            f.push(&feed(v, wire::FRAMES));
+        }
+        // never more than 60 ms: then back to 20, the newest kept
+        assert!(f.samples.len() <= VOICE_MOST);
+        assert_eq!(f.samples.len() % wire::CHANNELS, 0);
+        assert_eq!(f.samples.back(), Some(&19));
+        // past 60 ms at the 13th push, the newest 20 ms stayed (9 to 12)
+        assert_eq!(f.take(), Some([9; wire::SAMPLES]));
     }
 
     #[test]

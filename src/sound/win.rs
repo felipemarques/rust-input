@@ -306,6 +306,30 @@ impl Microphone {
     }
 }
 
+/// The microphone of this computer, recorded to go with its sound (0.64.0).
+pub(crate) struct Voice {
+    name: String,
+}
+
+impl Voice {
+    /// records `device` (the name Windows shows), or the default microphone
+    pub(crate) fn open(device: Option<&str>) -> Result<Self, String> {
+        let _ = device;
+        Err("not yet on Windows".into())
+    }
+
+    /// the name the sound settings show
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// the next 5 ms, 48 kHz stereo; waits for them
+    pub(crate) fn read(&mut self, into: &mut [u8; PCM_BYTES]) -> Result<(), String> {
+        let _ = into;
+        Err("not yet on Windows".into())
+    }
+}
+
 /// plays at 48 kHz stereo on an output
 pub(crate) struct Player {
     ring: Arc<Ring>,

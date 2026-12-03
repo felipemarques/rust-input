@@ -155,6 +155,12 @@ struct ConfigToml {
     /// Windows: the output of the virtual audio cable to play the sound
     /// received into (the first known cable when not set)
     sound_microphone_device: Option<String>,
+    /// the microphone of this computer goes with its sound to the one that
+    /// listens (0.64.0, off by default)
+    sound_send_microphone: Option<bool>,
+    /// the microphone to send: a source of the sound server on Linux, the
+    /// name Windows shows on Windows (the default microphone when not set)
+    sound_send_microphone_device: Option<String>,
     clients: Option<Vec<TomlClient>>,
     authorized_fingerprints: Option<HashMap<String, String>>,
     /// the arrangement of the computers, the same on all of them (see
@@ -822,6 +828,23 @@ impl Config {
             .filter(|d| !d.trim().is_empty())
     }
 
+    /// whether the microphone of this computer goes with its sound
+    /// (`sound_send_microphone`, off by default)
+    pub fn sound_send_microphone(&self) -> bool {
+        self.config_toml
+            .as_ref()
+            .and_then(|c| c.sound_send_microphone)
+            .unwrap_or(false)
+    }
+
+    /// the microphone to send (`sound_send_microphone_device`)
+    pub fn sound_send_microphone_device(&self) -> Option<String> {
+        self.config_toml
+            .as_ref()
+            .and_then(|c| c.sound_send_microphone_device.clone())
+            .filter(|d| !d.trim().is_empty())
+    }
+
     /// the UDP port of the sound (`sound_port`, 4243)
     pub fn sound_port(&self) -> u16 {
         self.config_toml
@@ -857,6 +880,11 @@ impl Config {
     pub fn set_sound_microphone(&mut self, on: bool) {
         let c = self.config_toml.get_or_insert_with(Default::default);
         c.sound_microphone = Some(on);
+    }
+
+    pub fn set_sound_send_microphone(&mut self, on: bool) {
+        let c = self.config_toml.get_or_insert_with(Default::default);
+        c.sound_send_microphone = Some(on);
     }
 
     pub fn set_sound_volume(&mut self, fingerprint: String, volume: SoundVolume) {

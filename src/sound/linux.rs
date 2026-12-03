@@ -210,6 +210,30 @@ impl Pulse {
         }
     }
 
+    /// the sources of the server: their name, description and whether they
+    /// are the monitor of a sink
+    fn sources(&mut self) -> Result<Vec<SourceInfo>, String> {
+        let found = Rc::new(RefCell::new(Vec::new()));
+        let into = Rc::clone(&found);
+        let operation = self.context.introspect().get_source_info_list(move |item| {
+            if let ListResult::Item(source) = item {
+                let name = source.name.as_deref().unwrap_or("").to_owned();
+                into.borrow_mut().push(SourceInfo {
+                    description: source
+                        .description
+                        .as_deref()
+                        .filter(|d| !d.is_empty())
+                        .unwrap_or(&name)
+                        .to_owned(),
+                    monitor: source.monitor_of_sink.is_some(),
+                    name,
+                });
+            }
+        });
+        self.wait(operation)?;
+        Ok(found.take())
+    }
+
     fn source_exists(&mut self, name: &str) -> Result<bool, String> {
         let found = Rc::new(RefCell::new(false));
         let into = Rc::clone(&found);
@@ -461,11 +485,16 @@ impl Capture {
     }
 }
 
-/// records 5 ms at a time from a monitor
+/// records 5 ms at a time from a monitor, or from a microphone
 pub(crate) struct Recorder(Simple);
 
 impl Recorder {
     pub(crate) fn new(source: &str) -> Result<Self, String> {
+        Self::open(source, "the sound of this computer for another one")
+    }
+
+    /// `what`: what the sound server shows of the recording
+    fn open(source: &str, what: &str) -> Result<Self, String> {
         let attr = BufferAttr {
             maxlength: u32::MAX,
             tlength: u32::MAX,
@@ -478,7 +507,7 @@ impl Recorder {
             "RustInput",
             Direction::Record,
             Some(source),
-            "the sound of this computer for another one",
+            what,
             &spec(),
             None,
             Some(&attr),
@@ -489,6 +518,72 @@ impl Recorder {
 
     pub(crate) fn read(&mut self, into: &mut [u8; PCM_BYTES]) -> Result<(), String> {
         self.0.read(into).map_err(|e| format!("recording: {e}"))
+    }
+}
+
+/// a source of the sound server
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct SourceInfo {
+    name: String,
+    description: String,
+    /// the monitor of a sink: what it plays, not a microphone
+    monitor: bool,
+}
+
+/// The microphone to send among `sources` (0.64.0): `wanted`, by its name
+/// or its description, else the default source, else the first. Never a
+/// monitor (the sound of this computer, sent already) nor the microphone
+/// RustInput makes.
+fn pick_voice<'a>(
+    sources: &'a [SourceInfo],
+    default: Option<&str>,
+    wanted: Option<&str>,
+) -> Result<&'a SourceInfo, String> {
+    let microphones = || {
+        sources
+            .iter()
+            .filter(|s| !s.monitor && s.name != MICROPHONE_SOURCE)
+    };
+    if let Some(wanted) = wanted.map(str::trim).filter(|w| !w.is_empty()) {
+        return microphones()
+            .find(|s| s.name == wanted || s.description == wanted)
+            .ok_or_else(|| format!("no microphone called {wanted}"));
+    }
+    default
+        .and_then(|d| microphones().find(|s| s.name == d))
+        .or_else(|| microphones().next())
+        .ok_or_else(|| "this computer has no microphone".to_owned())
+}
+
+/// The microphone of this computer, recorded to go with its sound (0.64.0).
+pub(crate) struct Voice {
+    recorder: Recorder,
+    name: String,
+}
+
+impl Voice {
+    /// records `device` (a source of the sound server), or the default
+    /// microphone
+    pub(crate) fn open(device: Option<&str>) -> Result<Self, String> {
+        let (source, name) = {
+            let mut pulse = Pulse::connect()?;
+            let sources = pulse.sources()?;
+            let default = pulse.defaults()?.1;
+            let picked = pick_voice(&sources, default.as_deref(), device)?;
+            (picked.name.clone(), picked.description.clone())
+        };
+        let recorder = Recorder::open(&source, "the microphone of this computer for another one")?;
+        Ok(Self { recorder, name })
+    }
+
+    /// the name the sound settings show
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// the next 5 ms, 48 kHz stereo; waits for them
+    pub(crate) fn read(&mut self, into: &mut [u8; PCM_BYTES]) -> Result<(), String> {
+        self.recorder.read(into)
     }
 }
 
@@ -621,6 +716,53 @@ impl Player {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn source(name: &str, description: &str, monitor: bool) -> SourceInfo {
+        SourceInfo {
+            name: name.into(),
+            description: description.into(),
+            monitor,
+        }
+    }
+
+    #[test]
+    fn the_microphone_sent_is_never_a_monitor_nor_ours() {
+        let sources = [
+            source("alsa_output.pci.monitor", "Monitor of Speakers", true),
+            source(MICROPHONE_SOURCE, "RustInput", false),
+            source("alsa_input.usb-headset", "Headset Microphone", false),
+            source("alsa_input.pci.analog", "Built-in Microphone", false),
+        ];
+        let pick = |default, wanted| pick_voice(&sources, default, wanted).map(|s| s.name.as_str());
+        // the default source, when it is a microphone
+        assert_eq!(
+            pick(Some("alsa_input.pci.analog"), None),
+            Ok("alsa_input.pci.analog")
+        );
+        // a default that is a monitor or ours: the first microphone
+        assert_eq!(
+            pick(Some("alsa_output.pci.monitor"), None),
+            Ok("alsa_input.usb-headset")
+        );
+        assert_eq!(
+            pick(Some(MICROPHONE_SOURCE), None),
+            Ok("alsa_input.usb-headset")
+        );
+        assert_eq!(pick(None, None), Ok("alsa_input.usb-headset"));
+        // asked for by name or by description
+        assert_eq!(
+            pick(None, Some("Built-in Microphone")),
+            Ok("alsa_input.pci.analog")
+        );
+        assert_eq!(
+            pick(None, Some(" alsa_input.usb-headset ")),
+            Ok("alsa_input.usb-headset")
+        );
+        // never another one than asked for, nor a monitor asked for
+        assert!(pick(None, Some("Webcam")).is_err());
+        assert!(pick(None, Some("alsa_output.pci.monitor")).is_err());
+        assert!(pick_voice(&sources[..2], None, None).is_err());
+    }
 
     #[test]
     fn the_output_to_put_back() {
