@@ -597,6 +597,11 @@ connection of GDK: from another connection, or from `notify::mapped`, the move r
 window manager and lost. Windows with a parent, maximized or fullscreen ones, Wayland, Windows and macOS are left to
 the system.
 
+At the first map the X window may still be 1x1 (0.65.1): GDK's resize goes through the window manager, which had not
+applied it 2 times in 5 under Muffin, and centering 1x1 left the window toward the bottom right. Then the centering
+waits for the first `layout` of the surface (about 90 ms later, before the first frame) and runs once with the real
+size.
+
 ## status, go and home (0.46.0)
 
 `rustinput status`, `go` and `home` (`rustinput-cli`) connect to the service

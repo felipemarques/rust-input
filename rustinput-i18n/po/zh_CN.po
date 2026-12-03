@@ -1567,200 +1567,205 @@ msgstr "指向一个操作并松开"
 
 #: CHANGELOG.md:12
 msgctxt "changelog"
+msgid "Linux: the first time a window of RustInput opens it is centered too; with 0.65.0 it could open off center, toward the bottom right of the screen."
+msgstr "Linux：RustInput 的窗口第一次打开时也会居中；在 0.65.0 中，它可能偏离中央，出现在屏幕右下方。"
+
+#: CHANGELOG.md:16
+msgctxt "changelog"
 msgid "Linux: the windows of RustInput open centered on the screen with the mouse pointer; with Cinnamon, a window shown again from the system tray no longer opens with its title bar under a panel."
 msgstr "Linux：RustInput 的窗口会在鼠标指针所在的屏幕中央打开；在 Cinnamon 中，从系统托盘再次显示的窗口不会再让标题栏被面板遮住。"
 
-#: CHANGELOG.md:16
+#: CHANGELOG.md:20
 msgctxt "changelog"
 msgid "Shared sound: the computer that sends can send its microphone too (Preferences > Sound > Send my microphone too), mixed with its sound: with the other computer putting the sound into a microphone, an AI, a call or a recording there hears the sound and the voice of this computer. Off by default."
 msgstr "共享声音：发送声音的计算机现在也可以发送自己的麦克风（首选项 > 声音 > 同时发送我的麦克风），与自己的声音混合：当另一台计算机把声音送入麦克风时，那里的 AI、通话或录音就能听到这台计算机的声音和人声。默认关闭。"
 
-#: CHANGELOG.md:20
+#: CHANGELOG.md:24
 msgctxt "changelog"
 msgid "Shared sound: the computer that listens can put the sound of the others into a microphone of its own instead of its speakers (Preferences > Sound > Put their sound into a microphone here), for calls, streams and recordings in other programs, and the computers that send keep playing it. Linux makes the microphone \"RustInput\" by itself; Windows needs the free virtual audio cable VB-CABLE, whose \"CABLE Output\" is then the microphone."
 msgstr "共享声音：收听的计算机可以把其他计算机的声音送入自己的麦克风，而不是扬声器（首选项 > 声音 > 将它们的声音送入这里的麦克风），用于其他程序中的通话、直播和录音，发送声音的计算机仍会继续播放。Linux 会自动创建麦克风“RustInput”；Windows 需要免费的虚拟音频线 VB-CABLE，其“CABLE Output”即为麦克风。"
 
-#: CHANGELOG.md:24
+#: CHANGELOG.md:28
 msgctxt "changelog"
 msgid "The icon in the system tray can be hidden (Preferences > Appearance > Show the icon in the system tray): RustInput keeps running, closing its window only hides it, and opening RustInput again from the applications menu or the Start menu shows the window."
 msgstr "系统托盘中的图标现在可以隐藏（首选项 > 外观 > 在系统托盘中显示图标）：RustInput 会继续运行，关闭窗口只会将其隐藏，从应用程序菜单或开始菜单再次打开 RustInput 即可显示窗口。"
 
-#: CHANGELOG.md:28
+#: CHANGELOG.md:32
 msgctxt "changelog"
 msgid "Windows: \"Update now\" installs only files whose signature the installed RustInput checked, as on Linux; before, it trusted the checksum that GitHub tells, which does not show files replaced in a release."
 msgstr "Windows：“立即更新”只安装已安装的 RustInput 验证过签名的文件，与 Linux 相同；以前它信任 GitHub 给出的校验和，而那无法发现发布中被替换的文件。"
 
-#: CHANGELOG.md:32
+#: CHANGELOG.md:36
 msgctxt "changelog"
 msgid "Windows: with `login_screen = false` in the configuration, RustInput runs for an administrator without administrator rights, like the other programs of the user, so windows of programs run as administrator are out of its reach then (by default, working at the lock screen, they are not)."
 msgstr "Windows：配置中为 `login_screen = false` 时，RustInput 对管理员也以无管理员权限运行，与用户的其他程序一样，因此以管理员身份运行的程序窗口不在其控制范围内（默认情况下在锁屏界面工作时则可以）。"
 
-#: CHANGELOG.md:33
+#: CHANGELOG.md:37
 msgctxt "changelog"
 msgid "Windows: the installer always installs into Program Files, and the folder of RustInput can only be changed by the administrators (the service runs what is in it)."
 msgstr "Windows：安装程序总是安装到 Program Files，且只有管理员能更改 RustInput 的文件夹（服务会运行其中的内容）。"
 
-#: CHANGELOG.md:37
+#: CHANGELOG.md:41
 msgctxt "changelog"
 msgid "Someone on the network without authorization can no longer keep your computers from connecting by starting connections and never finishing them, nor fill the memory of RustInput or the list of computers found on the network."
 msgstr "网络上未经授权的人无法再通过发起却从不完成的连接来阻止你的计算机连接，也无法占满 RustInput 的内存或网络上发现的计算机列表。"
 
-#: CHANGELOG.md:41
+#: CHANGELOG.md:45
 msgctxt "changelog"
 msgid "Files: an offer whose sizes do not add up, or of more than a million items, is refused; before, one could get past the check of the free space and fill the disk, or freeze RustInput for hours."
 msgstr "文件：大小加总不对、或超过一百万项的发送请求会被拒绝；以前它可能绕过剩余空间检查而占满磁盘，或让 RustInput 卡住数小时。"
 
-#: CHANGELOG.md:42
+#: CHANGELOG.md:46
 msgctxt "changelog"
 msgid "Files: inside a folder you send, a link to a file outside that folder is left out (and said so); a link you pick yourself is still sent."
 msgstr "文件：在你发送的文件夹中，指向该文件夹外文件的链接会被略过（并会说明）；你自己选中的链接仍会发送。"
 
-#: CHANGELOG.md:43
+#: CHANGELOG.md:47
 msgctxt "changelog"
 msgid "Files: a transfer kept to go on with, put aside by a new one, shows up as interrupted, so you can remove it."
 msgstr "文件：保留以便继续的传输被新的传输挤开时，会显示为已中断，方便你删除它。"
 
-#: CHANGELOG.md:47
+#: CHANGELOG.md:51
 msgctxt "changelog"
 msgid "A computer switched off in the list can no longer switch itself back on by sending an arrangement, nor look at or take the clipboard of this one, lock its screen or show the numbers of its monitors."
 msgstr "在列表中关闭的计算机不能再通过发送排列来重新开启自己，也不能查看或拿取这台计算机的剪贴板、锁定其屏幕或显示其显示器编号。"
 
-#: CHANGELOG.md:48
+#: CHANGELOG.md:52
 msgctxt "changelog"
 msgid "Removing the authorization of a computer now ends its connections at once: before, the connections it already had went on (mouse, keyboard, clipboard and files) until it disconnected by itself."
 msgstr "取消一台计算机的授权现在会立即断开它的连接：以前它已有的连接（鼠标、键盘、剪贴板和文件）会继续，直到它自己断开。"
 
-#: CHANGELOG.md:52
+#: CHANGELOG.md:56
 msgctxt "changelog"
 msgid "Shared sound: the computer with the headphones hands out a new key every few seconds, so a computer that starts sending again never reuses one. Before, someone capturing the network could decode or forge parts of the sound in that case; a sound recorded on the way can no longer be played again either."
 msgstr "共享声音：连着耳机的计算机每隔几秒就分发一个新密钥，重新开始发送声音的计算机绝不会重复使用旧密钥。以前在这种情况下，截获网络的人可以解密或伪造部分声音；途中录下的声音也无法再被重放。"
 
-#: CHANGELOG.md:56
+#: CHANGELOG.md:60
 msgctxt "changelog"
 msgid "Linux: \"Update now\" installs only the signed files of the version it announces, newer than the running one: the signed files of an older version can no longer be put in their place to bring that version back."
 msgstr "Linux：“立即更新”只安装它所宣布版本的已签名文件，且该版本须比正在运行的更新：无法再用旧版本的已签名文件替换它们来退回到那个版本。"
 
-#: CHANGELOG.md:57
+#: CHANGELOG.md:61
 msgctxt "changelog"
 msgid "Linux: RustInput started from the terminal of another AppImage no longer takes that AppImage for its own (an update could have replaced it)."
 msgstr "Linux：从另一个 AppImage 的终端启动的 RustInput 不再把那个 AppImage 当作自己的（更新可能会替换掉它）。"
 
-#: CHANGELOG.md:61
+#: CHANGELOG.md:65
 msgctxt "changelog"
 msgid "The connection for mouse, keyboard and clipboard now takes only its modern encryption (AES-GCM): an older and weaker kind it still allowed, never used in practice, is refused. Lan Mouse and older versions of RustInput still connect."
 msgstr "鼠标、键盘和剪贴板的连接现在只接受现代加密（AES-GCM）：它以前仍允许的一种更旧、更弱、实际上从未使用的加密方式现在会被拒绝。Lan Mouse 和旧版 RustInput 仍可连接。"
 
-#: CHANGELOG.md:65
+#: CHANGELOG.md:69
 msgctxt "changelog"
 msgid "A computer switched off in the list of connections can no longer control this one either (it could before): switched off, neither controls the other, and it does not fill the clipboard of this one or get its sound. Its window says that this computer switched it off."
 msgstr "在连接列表中关闭的计算机也不能再控制这台计算机（以前可以）：关闭后，彼此都不能控制对方，它不会填充这台计算机的剪贴板，也收不到它的声音。它的窗口会显示这台计算机已将其关闭。"
 
-#: CHANGELOG.md:69
+#: CHANGELOG.md:73
 msgctxt "changelog"
 msgid "The sound of every computer in the headphones of one: switch on \"Hear the other computers here\" in Preferences on the computer with the headphones. The others send it their sound, encrypted, with their speakers silent meanwhile; each one has its volume and mute there."
 msgstr "所有计算机的声音汇集到一台计算机的耳机中：在连接耳机的计算机上，于“首选项”中打开“在这里收听其他计算机”。其他计算机会将声音加密发送给它，同时自身扬声器保持静音；每台计算机在那里都有各自的音量和静音。"
 
-#: CHANGELOG.md:73
+#: CHANGELOG.md:77
 msgctxt "changelog"
 msgid "Linux: \"Update now\" downloads the new version, checks the signature of its release and installs it in place of this one; it runs after \"Restart now\". AI agents can do it too (apply_update)."
 msgstr "Linux：“立即更新”会下载新版本、检查其发布签名并替换当前版本进行安装；点击“立即重启”后运行新版本。AI 代理也可以执行此操作（apply_update）。"
 
-#: CHANGELOG.md:77
+#: CHANGELOG.md:81
 msgctxt "changelog"
 msgid "An AI agent (Claude Code, Claude Desktop or any MCP client) can see where the mouse and keyboard are, move them, send files and look for a new version: `claude mcp add rustinput -- rustinput mcp`. It can never authorize a computer, type or read a clipboard."
 msgstr "AI 代理（Claude Code、Claude Desktop 或任何 MCP 客户端）可以查看鼠标和键盘在哪台计算机上、将它们移到另一台计算机、发送文件并检查新版本：`claude mcp add rustinput -- rustinput mcp`。它永远不能授权计算机、输入内容或读取剪贴板。"
 
-#: CHANGELOG.md:81
+#: CHANGELOG.md:85
 msgctxt "changelog"
 msgid "Português (Portugal): the windows, the menus, what is new and the installer for Windows also speak the Portuguese of Portugal."
 msgstr "Português (Portugal)：窗口、菜单、新功能说明和 Windows 安装程序现在也支持葡萄牙的葡萄牙语。"
 
-#: CHANGELOG.md:85
+#: CHANGELOG.md:89
 msgctxt "changelog"
 msgid "After an update, the window shows what is new, once."
 msgstr "更新后，窗口会显示一次新功能。"
 
-#: CHANGELOG.md:86
+#: CHANGELOG.md:90
 msgctxt "changelog"
 msgid "The list of computers shows the version of RustInput each one runs, and says when one is older than this one."
 msgstr "电脑列表会显示每台电脑运行的 RustInput 版本，并在某台比本机旧时提示。"
 
-#: CHANGELOG.md:90
+#: CHANGELOG.md:94
 msgctxt "changelog"
 msgid "Linux: \"Start RustInput with the session\" in Preferences starts it without its window when you log in."
 msgstr "Linux：开启“首选项”中的“登录时启动 RustInput”后，登录时会在后台启动，不显示窗口。"
 
-#: CHANGELOG.md:94
+#: CHANGELOG.md:98
 msgctxt "changelog"
 msgid "`rustinput status`, `rustinput go <computer>` and `rustinput home` from a terminal, and `rustinput status --waybar` for a module of Waybar."
 msgstr "可在终端中使用 `rustinput status`、`rustinput go <computer>` 和 `rustinput home`，`rustinput status --waybar` 可用作 Waybar 模块。"
 
-#: CHANGELOG.md:99
+#: CHANGELOG.md:103
 msgctxt "changelog"
 msgid "Search the copies: above the cards of the Clipboards tab, it looks into the history of every computer at once."
 msgstr "搜索复制内容：在“剪贴板”标签页的卡片上方，一次搜索所有电脑的历史。"
 
-#: CHANGELOG.md:103
+#: CHANGELOG.md:107
 msgctxt "changelog"
 msgid "The clipboard only when you ask: switch off \"Bring the clipboard along with the pointer\" in Preferences, then AltGr + right Shift + C takes it to the computer the pointer is on, or brings the one of the computer it came from."
 msgstr "按需发送剪贴板：在“首选项”中关闭“剪贴板随指针一起过去”后，按 AltGr + 右 Shift + C 可把剪贴板发到指针所在的电脑，或取回指针来的那台电脑的剪贴板。"
 
-#: CHANGELOG.md:108
+#: CHANGELOG.md:112
 msgctxt "changelog"
 msgid "The tray icon shows where the mouse and keyboard are (a blue sign while they are on another computer), and its menu moves them to any computer."
 msgstr "托盘图标显示鼠标和键盘当前在哪台电脑（在另一台电脑上时显示蓝色标记），其菜单可将它们移到任意电脑。"
 
-#: CHANGELOG.md:113
+#: CHANGELOG.md:117
 msgctxt "changelog"
 msgid "Keyboard shortcuts: AltGr + right Shift + 1 … 9 goes to that computer, + 0 back here; the right Shift held for 3 seconds always brings the pointer back. They are in Preferences."
 msgstr "键盘快捷键：AltGr + 右 Shift + 1 … 9 切到对应电脑，+ 0 回到本机；按住右 Shift 3 秒，指针总会回到本机。可在“首选项”中找到。"
 
-#: CHANGELOG.md:118
+#: CHANGELOG.md:122
 msgctxt "changelog"
 msgid "A computer paired with one of yours is offered to the others, which ask once whether to authorize it too."
 msgstr "与你的某台电脑配对的电脑会推荐给其他电脑，它们会询问一次是否也授权它。"
 
-#: CHANGELOG.md:119
+#: CHANGELOG.md:123
 msgctxt "changelog"
 msgid "Names of other computers can no longer hide characters that turn the text around."
 msgstr "其他电脑的名称不能再隐藏会反转文字方向的字符。"
 
-#: CHANGELOG.md:123
+#: CHANGELOG.md:127
 msgctxt "changelog"
 msgid "On this network: the Computers tab finds the other computers running RustInput nearby and adds them with one click. Off until you switch on \"Show this computer to the others\", on each computer."
 msgstr "“电脑”标签页中的“此网络中”部分会找到附近运行 RustInput 的其他电脑，一键即可添加。默认关闭，需在每台电脑上开启“向其他电脑显示本机”。"
 
-#: CHANGELOG.md:128
+#: CHANGELOG.md:132
 msgctxt "changelog"
 msgid "The transfers window says what did not go or come, and why: links to folders, files that changed or went away while they were sent (the rest goes on), names not allowed on the other system."
 msgstr "传输窗口会说明哪些内容没有发出或没有收到及其原因：指向文件夹的链接、发送期间被修改或被删除的文件（其余继续传输）、对方系统不允许的名称。"
 
-#: CHANGELOG.md:133
+#: CHANGELOG.md:137
 msgctxt "changelog"
 msgid "Large copies that come along with the pointer ask first (over 1 GB, in Preferences)."
 msgstr "随指针一起过来的大量复制内容会先询问（超过 1 GB，可在“首选项”的“接收超过此大小前先询问”中设置）。"
 
-#: CHANGELOG.md:134
+#: CHANGELOG.md:138
 msgctxt "changelog"
 msgid "A transfer that does not fit on the other computer is refused before it starts, with the sizes."
 msgstr "对方电脑放不下的传输会在开始前被拒绝，并显示相关大小。"
 
-#: CHANGELOG.md:138
+#: CHANGELOG.md:142
 msgctxt "changelog"
 msgid "A transfer cut off by the network, a restart or a computer turned off goes on from the byte where it stopped."
 msgstr "因网络、重启或电脑关机而中断的传输，会从中断的那个字节继续。"
 
-#: CHANGELOG.md:142
+#: CHANGELOG.md:146
 msgctxt "changelog"
 msgid "\"Clipboards\" in the radial menu opens the Clipboards tab."
 msgstr "环形菜单中的“剪贴板”会打开“剪贴板”标签页。"
 
-#: CHANGELOG.md:146
+#: CHANGELOG.md:150
 msgctxt "changelog"
 msgid "The history of the clipboard of every computer, in memory only: bring back any copy of any computer."
 msgstr "每台电脑的剪贴板历史，仅保存在内存中：可取回任意电脑的任意一次复制。"
 
-#: CHANGELOG.md:150
+#: CHANGELOG.md:154
 msgctxt "changelog"
 msgid "The Clipboards tab shows what every computer copied, and \"Copy here\" brings it."
 msgstr "“剪贴板”标签页显示每台电脑复制的内容，点击“复制到这里”即可取来。"

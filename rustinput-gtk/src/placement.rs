@@ -1,4 +1,5 @@
-//! Windows that open centered on the screen with the mouse pointer (0.65.0).
+//! Windows that open centered on the screen with the mouse pointer (0.65.0,
+//! the first show 0.65.1).
 //!
 //! GTK4 has no call to position a window, so the window manager places it.
 //! Muffin (Cinnamon) puts a window that is shown again, from the system tray
@@ -64,11 +65,19 @@ fn centered_position(
 
 #[cfg(all(unix, not(target_os = "macos")))]
 mod x11 {
+    use std::{cell::RefCell, rc::Rc};
+
     use super::{Rect, centered_position};
     use gdk4_x11::x11::xlib;
-    use gtk::prelude::*;
+    use gtk::{glib, prelude::*};
 
     pub(super) fn center(window: &gtk::Window) {
+        center_now(window, true);
+    }
+
+    /// Centers `window` now, or, when its X window does not have its size yet
+    /// and `may_wait`, once it has (0.65.1).
+    fn center_now(window: &gtk::Window, may_wait: bool) {
         if window.transient_for().is_some() || window.is_maximized() || window.is_fullscreen() {
             return;
         }
@@ -91,7 +100,8 @@ mod x11 {
         }
         let root = x_display.xrootwindow();
 
-        // the real size: the cached one of the surface is 1x1 at the first map
+        // the size the server has: the cached one of the surface is 1x1 at the
+        // first map
         let (mut root_return, mut x, mut y) = (0, 0, 0);
         let (mut w, mut h, mut border, mut depth) = (0, 0, 0, 0);
         // SAFETY: valid display and window; all out parameters are valid.
@@ -109,6 +119,31 @@ mod x11 {
             )
         };
         if ok == 0 {
+            return;
+        }
+        // At the first map the size GDK asked for may not be applied yet: the
+        // request goes through the window manager, and the X window is still
+        // 1x1 (2 times in 5 under Muffin). Centering that would leave the
+        // window off center, so it is centered when the surface gets its size,
+        // before its first frame.
+        if w <= 1 || h <= 1 {
+            if may_wait {
+                log::debug!("the window has no size yet, centering it once it has");
+                let handler = Rc::new(RefCell::new(None));
+                let id = surface.connect_layout(glib::clone!(
+                    #[weak]
+                    window,
+                    #[strong]
+                    handler,
+                    move |surface, _, _| {
+                        if let Some(id) = handler.borrow_mut().take() {
+                            surface.disconnect(id);
+                        }
+                        center_now(&window, false);
+                    }
+                ));
+                handler.replace(Some(id));
+            }
             return;
         }
 
