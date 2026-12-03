@@ -441,11 +441,11 @@ msgstr "Receber"
 msgid "Receive files?"
 msgstr "Receber arquivos?"
 
-#: rustinput-gtk/src/authorization_window.rs:25
+#: rustinput-gtk/src/authorization_window.rs:26
 msgid "Certificate not authorized"
 msgstr "Certificado não autorizado"
 
-#: rustinput-gtk/src/authorization_window.rs:26
+#: rustinput-gtk/src/authorization_window.rs:27
 msgid "{name} answered with a certificate this computer has not authorized, so the mouse and keyboard do not go to it. Authorize it if this fingerprint is the one RustInput shows on {name}, or pair the two with “Enter code…” next to {name}."
 msgstr "{name} respondeu com um certificado que este computador não autorizou, então o mouse e o teclado não vão para ele. Autorize-o se esta impressão digital for a que o RustInput mostra em {name}, ou autorize os dois com “Inserir código…” ao lado de {name}."
 
@@ -517,35 +517,35 @@ msgstr "Agora não"
 msgid "Authorize a computer?"
 msgstr "Autorizar um computador?"
 
-#: rustinput-gtk/src/lib.rs:274
+#: rustinput-gtk/src/lib.rs:275
 msgid "Quit"
 msgstr "Sair"
 
-#: rustinput-gtk/src/lib.rs:275
+#: rustinput-gtk/src/lib.rs:276
 msgid "_File"
 msgstr "_Arquivo"
 
-#: rustinput-gtk/src/lib.rs:508
+#: rustinput-gtk/src/lib.rs:509
 msgid "{name} and this computer authorized each other"
 msgstr "{name} e este computador se autorizaram"
 
-#: rustinput-gtk/src/lib.rs:513
+#: rustinput-gtk/src/lib.rs:514
 msgid "Not authorized: {error}"
 msgstr "Não autorizado: {error}"
 
-#: rustinput-gtk/src/lib.rs:520
+#: rustinput-gtk/src/lib.rs:521
 msgid "{address} connected"
 msgstr "{address} conectado"
 
-#: rustinput-gtk/src/lib.rs:527
+#: rustinput-gtk/src/lib.rs:528
 msgid "The mouse came from {address}"
 msgstr "O mouse veio de {address}"
 
-#: rustinput-gtk/src/lib.rs:533
+#: rustinput-gtk/src/lib.rs:534
 msgid "{address} disconnected"
 msgstr "{address} desconectado"
 
-#: rustinput-gtk/src/lib.rs:636
+#: rustinput-gtk/src/lib.rs:637
 msgid "Files received from {name}: {count}, ready to paste"
 msgstr "Arquivos recebidos de {name}: {count}, prontos para colar"
 
@@ -755,7 +755,7 @@ msgstr "Remover arquivos não colados"
 msgid "Removes the received files that were not pasted from the temporary folder"
 msgstr "Remove da pasta temporária os arquivos recebidos que não foram colados"
 
-#: rustinput-gtk/src/transfers.rs:517
+#: rustinput-gtk/src/transfers.rs:518
 msgid "Open the temporary folder with the received files"
 msgstr "Abrir a pasta temporária com os arquivos recebidos"
 
@@ -1215,319 +1215,319 @@ msgstr "Ele envia o som; nada está tocando lá agora"
 msgid "It does not send its sound: {why}"
 msgstr "Ele não envia o som: {why}"
 
-#: rustinput-gtk/src/window.rs:110
+#: rustinput-gtk/src/window.rs:111
 msgid "Undo changes"
 msgstr "Desfazer alterações"
 
-#: rustinput-gtk/src/window.rs:111
+#: rustinput-gtk/src/window.rs:112
 msgid "Apply"
 msgstr "Aplicar"
 
-#: rustinput-gtk/src/window.rs:117
+#: rustinput-gtk/src/window.rs:118
 msgid "Identify monitors"
 msgstr "Identificar monitores"
 
-#: rustinput-gtk/src/window.rs:120
+#: rustinput-gtk/src/window.rs:121
 msgid "Shows the number of each monitor on it for a few seconds, on every computer"
 msgstr "Mostra o número de cada monitor no próprio monitor por alguns segundos, em todos os computadores"
 
-#: rustinput-gtk/src/window.rs:140
+#: rustinput-gtk/src/window.rs:141
 msgid "Click a computer to see where the mouse leaves it and to choose whole edges."
 msgstr "Clique em um computador para ver por onde o mouse sai dele e escolher bordas inteiras."
 
-#: rustinput-gtk/src/window.rs:155
+#: rustinput-gtk/src/window.rs:156
 msgid "Connection settings"
 msgstr "Configurações da conexão"
 
-#: rustinput-gtk/src/window.rs:317
+#: rustinput-gtk/src/window.rs:318
 msgid "Arrangement applied"
 msgstr "Disposição aplicada"
 
-#: rustinput-gtk/src/window.rs:322
+#: rustinput-gtk/src/window.rs:323
 msgid "{name} did not show the numbers of its monitors: {error}"
 msgstr "Os números dos monitores não apareceram em {name}: {error}"
 
-#: rustinput-gtk/src/window.rs:330
+#: rustinput-gtk/src/window.rs:331
 msgid "The screen of {name} did not lock: {error}"
 msgstr "A tela de {name} não foi bloqueada: {error}"
 
-#: rustinput-gtk/src/window.rs:339
+#: rustinput-gtk/src/window.rs:340
 msgid "Arrangement sent to {name}"
 msgstr "Disposição enviada para {name}"
 
-#: rustinput-gtk/src/window.rs:340
+#: rustinput-gtk/src/window.rs:341
 msgid "Arrangement not sent to {name}: {error}"
 msgstr "Disposição não enviada para {name}: {error}"
 
-#: rustinput-gtk/src/window.rs:349
+#: rustinput-gtk/src/window.rs:350
 msgid "{name} changed the arrangement"
 msgstr "{name} alterou a disposição"
 
-#: rustinput-gtk/src/window.rs:363
+#: rustinput-gtk/src/window.rs:364
 msgid "{names} does not touch a computer this one reaches: move it next to one"
 msgstr "{names} não toca nenhum computador que este alcança: coloque-o ao lado de um"
 
-#: rustinput-gtk/src/window.rs:368
+#: rustinput-gtk/src/window.rs:369
 msgid "Made from the connections as they are now: arrange and apply"
 msgstr "Feita a partir das conexões atuais: organize e aplique"
 
-#: rustinput-gtk/src/window.rs:370
+#: rustinput-gtk/src/window.rs:371
 msgid "Changes not applied yet"
 msgstr "Alterações ainda não aplicadas"
 
-#: rustinput-gtk/src/window.rs:372
+#: rustinput-gtk/src/window.rs:373
 msgid "{names} did not tell its size: update RustInput there to 0.26.0 or newer"
 msgstr "{names} não informou o tamanho: atualize o RustInput nele para a versão 0.26.0 ou mais recente"
 
-#: rustinput-gtk/src/window.rs:377
+#: rustinput-gtk/src/window.rs:378
 msgid "Applied on the computers of the arrangement"
 msgstr "Aplicada nos computadores da disposição"
 
-#: rustinput-gtk/src/window.rs:397
+#: rustinput-gtk/src/window.rs:398
 msgid "Where the mouse leaves {name}"
 msgstr "Por onde o mouse sai de {name}"
 
-#: rustinput-gtk/src/window.rs:403
+#: rustinput-gtk/src/window.rs:404
 msgid "Nowhere"
 msgstr "Por nenhum lugar"
 
-#: rustinput-gtk/src/window.rs:404
+#: rustinput-gtk/src/window.rs:405
 msgid "It touches no other computer"
 msgstr "Não toca nenhum outro computador"
 
-#: rustinput-gtk/src/window.rs:411
+#: rustinput-gtk/src/window.rs:412
 msgid "Left edge: {name}"
 msgstr "Borda esquerda: {name}"
 
-#: rustinput-gtk/src/window.rs:412
+#: rustinput-gtk/src/window.rs:413
 msgid "Right edge: {name}"
 msgstr "Borda direita: {name}"
 
-#: rustinput-gtk/src/window.rs:413
+#: rustinput-gtk/src/window.rs:414
 msgid "Top edge: {name}"
 msgstr "Borda superior: {name}"
 
-#: rustinput-gtk/src/window.rs:414
+#: rustinput-gtk/src/window.rs:415
 msgid "Bottom edge: {name}"
 msgstr "Borda inferior: {name}"
 
-#: rustinput-gtk/src/window.rs:417
+#: rustinput-gtk/src/window.rs:418
 msgid "The whole edge of both, the place along it in proportion"
 msgstr "A borda inteira dos dois, com a posição ao longo dela proporcional"
 
-#: rustinput-gtk/src/window.rs:419
+#: rustinput-gtk/src/window.rs:420
 msgid "{part}, where they touch; switch on for the whole edge of both, in proportion"
 msgstr "{part}, onde se tocam; ative para usar a borda inteira dos dois, proporcionalmente"
 
-#: rustinput-gtk/src/window.rs:424
+#: rustinput-gtk/src/window.rs:425
 msgid "{part}, where they touch: the edge is shared"
 msgstr "{part}, onde se tocam: a borda é compartilhada"
 
-#: rustinput-gtk/src/window.rs:437
+#: rustinput-gtk/src/window.rs:438
 msgid "Whole edge, in proportion"
 msgstr "Borda inteira, proporcional"
 
-#: rustinput-gtk/src/window.rs:985
+#: rustinput-gtk/src/window.rs:986
 msgid "As the system ({language})"
 msgstr "Igual ao sistema ({language})"
 
-#: rustinput-gtk/src/window.rs:1008
+#: rustinput-gtk/src/window.rs:1009
 msgid "The windows change language when RustInput starts again"
 msgstr "As janelas mudam de idioma quando o RustInput iniciar de novo"
 
-#: rustinput-gtk/src/window.rs:1011
+#: rustinput-gtk/src/window.rs:1012
 msgid "Restart now"
 msgstr "Reiniciar agora"
 
-#: rustinput-gtk/src/window.rs:1071
+#: rustinput-gtk/src/window.rs:1072
 msgid "RustInput {version} is installed: it runs when RustInput starts again"
 msgstr "RustInput {version} instalado: ele roda quando o RustInput iniciar de novo"
 
-#: rustinput-gtk/src/window.rs:1102
+#: rustinput-gtk/src/window.rs:1103
 msgid "Asking GitHub…"
 msgstr "Consultando o GitHub…"
 
-#: rustinput-gtk/src/window.rs:1104
+#: rustinput-gtk/src/window.rs:1105
 msgid "Could not ask GitHub: {error}"
 msgstr "Não foi possível consultar o GitHub: {error}"
 
-#: rustinput-gtk/src/window.rs:1106
+#: rustinput-gtk/src/window.rs:1107
 msgid "RustInput {version} is out; this computer has {current}"
 msgstr "O RustInput {version} foi lançado; este computador tem a {current}"
 
-#: rustinput-gtk/src/window.rs:1111
+#: rustinput-gtk/src/window.rs:1112
 msgid "{version} is the latest version"
 msgstr "A {version} é a versão mais recente"
 
-#: rustinput-gtk/src/window.rs:1128
+#: rustinput-gtk/src/window.rs:1129
 msgid "Should RustInput look for new versions? It asks GitHub for the number of the latest version when it starts and every 12 hours; nothing about you or your computers is sent."
 msgstr "O RustInput deve procurar novas versões? Ele consulta no GitHub o número da versão mais recente ao iniciar e a cada 12 horas; nada sobre você ou seus computadores é enviado."
 
-#: rustinput-gtk/src/window.rs:1134
+#: rustinput-gtk/src/window.rs:1135
 msgid "No"
 msgstr "Não"
 
-#: rustinput-gtk/src/window.rs:1135
+#: rustinput-gtk/src/window.rs:1136
 msgid "Yes, look for them"
 msgstr "Sim, procurar"
 
-#: rustinput-gtk/src/window.rs:1137
+#: rustinput-gtk/src/window.rs:1138
 msgid "Later"
 msgstr "Mais tarde"
 
-#: rustinput-gtk/src/window.rs:1146
+#: rustinput-gtk/src/window.rs:1147
 msgid "RustInput {version} is out; this computer has {current}."
 msgstr "O RustInput {version} foi lançado; este computador tem a {current}."
 
-#: rustinput-gtk/src/window.rs:1213
+#: rustinput-gtk/src/window.rs:1214
 msgid "The update starts: Windows asks for administrator rights"
 msgstr "A atualização vai começar: o Windows pede permissão de administrador"
 
-#: rustinput-gtk/src/window.rs:1238
+#: rustinput-gtk/src/window.rs:1239
 msgid "Files copied in the file manager go along with the pointer. When this is off, only files chosen with “Copy to RustInput” are sent"
 msgstr "Os arquivos copiados no gerenciador de arquivos vão junto com o ponteiro. Quando isto está desativado, só são enviados os arquivos escolhidos com “Copiar para o RustInput”"
 
-#: rustinput-gtk/src/window.rs:1244
+#: rustinput-gtk/src/window.rs:1245
 msgid "“Copy to RustInput” in the file manager"
 msgstr "“Copiar para o RustInput” no gerenciador de arquivos"
 
-#: rustinput-gtk/src/window.rs:1245
+#: rustinput-gtk/src/window.rs:1246
 msgid "In the menu of files and folders: Explorer, Nemo and Nautilus"
 msgstr "No menu de arquivos e pastas: Explorer, Nemo e Nautilus"
 
-#: rustinput-gtk/src/window.rs:1248
+#: rustinput-gtk/src/window.rs:1249
 msgid "Show the transfers window"
 msgstr "Mostrar a janela de transferências"
 
-#: rustinput-gtk/src/window.rs:1249
+#: rustinput-gtk/src/window.rs:1250
 msgid "With the progress, when files are sent or received"
 msgstr "Com o progresso, quando arquivos são enviados ou recebidos"
 
-#: rustinput-gtk/src/window.rs:1252
+#: rustinput-gtk/src/window.rs:1253
 msgid "Ask before receiving more than"
 msgstr "Perguntar antes de receber mais de"
 
-#: rustinput-gtk/src/window.rs:1253
+#: rustinput-gtk/src/window.rs:1254
 msgid "Files copied on another computer that come along with the pointer. 0: never ask"
 msgstr "Arquivos copiados em outro computador que vêm junto com o ponteiro. 0: nunca perguntar"
 
-#: rustinput-gtk/src/window.rs:1277
+#: rustinput-gtk/src/window.rs:1278
 msgid "Progress, history and log"
 msgstr "Progresso, histórico e registro"
 
-#: rustinput-gtk/src/window.rs:1280
+#: rustinput-gtk/src/window.rs:1281
 msgid "Open"
 msgstr "Abrir"
 
-#: rustinput-gtk/src/window.rs:1412
+#: rustinput-gtk/src/window.rs:1413
 msgid "Sharing the mouse and keyboard"
 msgstr "Compartilhando o mouse e o teclado"
 
-#: rustinput-gtk/src/window.rs:1413
+#: rustinput-gtk/src/window.rs:1414
 msgid "Capture and emulation are on"
 msgstr "Captura e emulação ativadas"
 
-#: rustinput-gtk/src/window.rs:1416
+#: rustinput-gtk/src/window.rs:1417
 msgid "Input capture is off"
 msgstr "A captura de entrada está desativada"
 
-#: rustinput-gtk/src/window.rs:1417
+#: rustinput-gtk/src/window.rs:1418
 msgid "Needed for every connection"
 msgstr "Necessária para todas as conexões"
 
-#: rustinput-gtk/src/window.rs:1433
+#: rustinput-gtk/src/window.rs:1434
 msgid "Sending"
 msgstr "Enviando"
 
-#: rustinput-gtk/src/window.rs:1434
+#: rustinput-gtk/src/window.rs:1435
 msgid "Past a screen edge, the mouse and keyboard go to the next computer"
 msgstr "Ao passar de uma borda da tela, o mouse e o teclado vão para o próximo computador"
 
-#: rustinput-gtk/src/window.rs:1447
+#: rustinput-gtk/src/window.rs:1448
 msgid "Receiving"
 msgstr "Recebendo"
 
-#: rustinput-gtk/src/window.rs:1448
+#: rustinput-gtk/src/window.rs:1449
 msgid "The other computers can control this one"
 msgstr "Os outros computadores podem controlar este"
 
-#: rustinput-gtk/src/window.rs:1451
+#: rustinput-gtk/src/window.rs:1452
 msgid "Input emulation is off"
 msgstr "A emulação de entrada está desativada"
 
-#: rustinput-gtk/src/window.rs:1452
+#: rustinput-gtk/src/window.rs:1453
 msgid "Needed for the other computers to control this one"
 msgstr "Necessária para os outros computadores controlarem este"
 
-#: rustinput-gtk/src/window.rs:1469
+#: rustinput-gtk/src/window.rs:1470
 msgid "Paused: no other computer controls this one"
 msgstr "Pausado: nenhum outro computador controla este"
 
-#: rustinput-gtk/src/window.rs:1493
+#: rustinput-gtk/src/window.rs:1494
 msgid "Relaunch required"
 msgstr "É preciso reiniciar"
 
-#: rustinput-gtk/src/window.rs:1494
+#: rustinput-gtk/src/window.rs:1495
 msgid "Accessibility granted: restart to turn on capture and emulation"
 msgstr "Acessibilidade concedida: reinicie para ativar a captura e a emulação"
 
-#: rustinput-gtk/src/window.rs:1497
+#: rustinput-gtk/src/window.rs:1498
 msgid "Relaunch"
 msgstr "Reiniciar"
 
-#: rustinput-gtk/src/window.rs:1501
+#: rustinput-gtk/src/window.rs:1502
 msgid "Grant the Accessibility permission to turn it on"
 msgstr "Conceda a permissão de Acessibilidade para ativá-la"
 
-#: rustinput-gtk/src/window.rs:1502
+#: rustinput-gtk/src/window.rs:1503
 msgid "Grant"
 msgstr "Conceder"
 
-#: rustinput-gtk/src/window.rs:1542
+#: rustinput-gtk/src/window.rs:1543
 msgid "When this computer tries to connect, {name} asks whether to authorize it and shows a code. Enter it here to authorize both computers on each other: for control, clipboard and files."
 msgstr "Quando este computador tenta se conectar, {name} pergunta se deve autorizá-lo e mostra um código. Digite-o aqui para autorizar os dois computadores entre si: para controle, área de transferência e arquivos."
 
-#: rustinput-gtk/src/window.rs:1548
+#: rustinput-gtk/src/window.rs:1549
 msgid "When this computer tries to connect, the other computer asks whether to authorize it and shows a code. Enter it here to authorize both computers on each other: for control, clipboard and files."
 msgstr "Quando este computador tenta se conectar, o outro computador pergunta se deve autorizá-lo e mostra um código. Digite-o aqui para autorizar os dois computadores entre si: para controle, área de transferência e arquivos."
 
-#: rustinput-gtk/src/window.rs:1589
+#: rustinput-gtk/src/window.rs:1590
 msgid "Authorize with {name}"
 msgstr "Autorizar com {name}"
 
-#: rustinput-gtk/src/window.rs:1590
+#: rustinput-gtk/src/window.rs:1591
 msgid "Authorize with the other computer"
 msgstr "Autorizar com o outro computador"
 
-#: rustinput-gtk/src/window.rs:1627
+#: rustinput-gtk/src/window.rs:1628
 msgid "Authorizing…"
 msgstr "Autorizando…"
 
-#: rustinput-gtk/src/window.rs:1752
+#: rustinput-gtk/src/window.rs:1753
 msgid "Update now"
 msgstr "Atualizar agora"
 
-#: rustinput-gtk/src/window.rs:1757
+#: rustinput-gtk/src/window.rs:1758
 msgid "Download"
 msgstr "Baixar"
 
-#: rustinput-gtk/src/window.rs:1766
+#: rustinput-gtk/src/window.rs:1767
 msgid "Downloading RustInput {version}… {percent} %"
 msgstr "Baixando o RustInput {version}… {percent} %"
 
-#: rustinput-gtk/src/window.rs:1772
+#: rustinput-gtk/src/window.rs:1773
 msgid "Downloading RustInput {version}…"
 msgstr "Baixando o RustInput {version}…"
 
-#: rustinput-gtk/src/window.rs:1774
+#: rustinput-gtk/src/window.rs:1775
 msgid "Checking the signature of the new version…"
 msgstr "Conferindo a assinatura da nova versão…"
 
-#: rustinput-gtk/src/window.rs:1776
+#: rustinput-gtk/src/window.rs:1777
 msgid "Installing… the system may ask for the password of an administrator"
 msgstr "Instalando… o sistema pode pedir a senha de um administrador"
 
-#: rustinput-gtk/src/window.rs:1782
+#: rustinput-gtk/src/window.rs:1783
 msgid "The update failed: {error}"
 msgstr "A atualização falhou: {error}"
 
@@ -1577,195 +1577,200 @@ msgstr "Aponte para uma ação e solte"
 
 #: CHANGELOG.md:12
 msgctxt "changelog"
+msgid "Linux: the windows of RustInput open centered on the screen with the mouse pointer; with Cinnamon, a window shown again from the system tray no longer opens with its title bar under a panel."
+msgstr "Linux: as janelas do RustInput abrem centralizadas na tela onde está o ponteiro do mouse; no Cinnamon, uma janela mostrada de novo pela bandeja do sistema não abre mais com a barra de título embaixo de um painel."
+
+#: CHANGELOG.md:16
+msgctxt "changelog"
 msgid "Shared sound: the computer that sends can send its microphone too (Preferences > Sound > Send my microphone too), mixed with its sound: with the other computer putting the sound into a microphone, an AI, a call or a recording there hears the sound and the voice of this computer. Off by default."
 msgstr "Som compartilhado: o computador que envia pode enviar também o seu microfone (Preferências > Som > Enviar também o meu microfone), misturado com o seu som: com o outro computador pondo o som num microfone, uma IA, uma chamada ou uma gravação lá ouve o som e a voz deste computador. Desligado por padrão."
 
-#: CHANGELOG.md:16
+#: CHANGELOG.md:20
 msgctxt "changelog"
 msgid "Shared sound: the computer that listens can put the sound of the others into a microphone of its own instead of its speakers (Preferences > Sound > Put their sound into a microphone here), for calls, streams and recordings in other programs, and the computers that send keep playing it. Linux makes the microphone \"RustInput\" by itself; Windows needs the free virtual audio cable VB-CABLE, whose \"CABLE Output\" is then the microphone."
 msgstr "Som compartilhado: o computador que ouve pode pôr o som dos outros num microfone dele em vez dos alto-falantes (Preferências > Som > Usar o som deles como microfone aqui), para chamadas, transmissões e gravações em outros programas, e os computadores que enviam continuam tocando o som. O Linux cria sozinho o microfone \"RustInput\"; o Windows precisa do cabo de áudio virtual gratuito VB-CABLE, e aí o \"CABLE Output\" é o microfone."
 
-#: CHANGELOG.md:20
+#: CHANGELOG.md:24
 msgctxt "changelog"
 msgid "The icon in the system tray can be hidden (Preferences > Appearance > Show the icon in the system tray): RustInput keeps running, closing its window only hides it, and opening RustInput again from the applications menu or the Start menu shows the window."
 msgstr "O ícone na bandeja do sistema pode ser escondido (Preferências > Aparência > Mostrar o ícone na bandeja do sistema): o RustInput continua rodando, fechar a janela só a esconde, e abrir o RustInput de novo pelo menu de aplicativos ou pelo menu Iniciar mostra a janela."
 
-#: CHANGELOG.md:24
+#: CHANGELOG.md:28
 msgctxt "changelog"
 msgid "Windows: \"Update now\" installs only files whose signature the installed RustInput checked, as on Linux; before, it trusted the checksum that GitHub tells, which does not show files replaced in a release."
 msgstr "Windows: \"Atualizar agora\" só instala arquivos cuja assinatura o RustInput instalado conferiu, como no Linux; antes, ele confiava na soma que o GitHub informa, que não revela arquivos trocados numa release."
 
-#: CHANGELOG.md:28
+#: CHANGELOG.md:32
 msgctxt "changelog"
 msgid "Windows: with `login_screen = false` in the configuration, RustInput runs for an administrator without administrator rights, like the other programs of the user, so windows of programs run as administrator are out of its reach then (by default, working at the lock screen, they are not)."
 msgstr "Windows: com `login_screen = false` na configuração, o RustInput roda para um administrador sem direitos de administrador, como os outros programas do usuário, então as janelas de programas abertos como administrador ficam fora do alcance dele (no padrão, funcionando na tela de bloqueio, não ficam)."
 
-#: CHANGELOG.md:29
+#: CHANGELOG.md:33
 msgctxt "changelog"
 msgid "Windows: the installer always installs into Program Files, and the folder of RustInput can only be changed by the administrators (the service runs what is in it)."
 msgstr "Windows: o instalador sempre instala em Arquivos de Programas, e a pasta do RustInput só pode ser alterada pelos administradores (o serviço roda o que está nela)."
 
-#: CHANGELOG.md:33
+#: CHANGELOG.md:37
 msgctxt "changelog"
 msgid "Someone on the network without authorization can no longer keep your computers from connecting by starting connections and never finishing them, nor fill the memory of RustInput or the list of computers found on the network."
 msgstr "Alguém na rede sem autorização não consegue mais impedir seus computadores de se conectarem abrindo conexões e nunca terminando, nem encher a memória do RustInput ou a lista de computadores encontrados na rede."
 
-#: CHANGELOG.md:37
+#: CHANGELOG.md:41
 msgctxt "changelog"
 msgid "Files: an offer whose sizes do not add up, or of more than a million items, is refused; before, one could get past the check of the free space and fill the disk, or freeze RustInput for hours."
 msgstr "Arquivos: uma oferta cujos tamanhos não fecham a conta, ou com mais de um milhão de itens, é recusada; antes, ela podia passar pela checagem de espaço livre e encher o disco, ou travar o RustInput por horas."
 
-#: CHANGELOG.md:38
+#: CHANGELOG.md:42
 msgctxt "changelog"
 msgid "Files: inside a folder you send, a link to a file outside that folder is left out (and said so); a link you pick yourself is still sent."
 msgstr "Arquivos: dentro de uma pasta que você envia, um link para um arquivo fora dela fica de fora (e isso é avisado); um link que você mesmo escolhe continua sendo enviado."
 
-#: CHANGELOG.md:39
+#: CHANGELOG.md:43
 msgctxt "changelog"
 msgid "Files: a transfer kept to go on with, put aside by a new one, shows up as interrupted, so you can remove it."
 msgstr "Arquivos: uma transferência guardada para continuar, deixada de lado por uma nova, aparece como interrompida, para você poder removê-la."
 
-#: CHANGELOG.md:43
+#: CHANGELOG.md:47
 msgctxt "changelog"
 msgid "A computer switched off in the list can no longer switch itself back on by sending an arrangement, nor look at or take the clipboard of this one, lock its screen or show the numbers of its monitors."
 msgstr "Um computador desativado na lista não consegue mais se reativar mandando um arranjo, nem ver ou pegar o clipboard deste, bloquear a tela dele ou mostrar os números dos monitores dele."
 
-#: CHANGELOG.md:44
+#: CHANGELOG.md:48
 msgctxt "changelog"
 msgid "Removing the authorization of a computer now ends its connections at once: before, the connections it already had went on (mouse, keyboard, clipboard and files) until it disconnected by itself."
 msgstr "Tirar a autorização de um computador agora encerra as conexões dele na hora: antes, as conexões que ele já tinha continuavam (mouse, teclado, clipboard e arquivos) até ele se desconectar sozinho."
 
-#: CHANGELOG.md:48
+#: CHANGELOG.md:52
 msgctxt "changelog"
 msgid "Shared sound: the computer with the headphones hands out a new key every few seconds, so a computer that starts sending again never reuses one. Before, someone capturing the network could decode or forge parts of the sound in that case; a sound recorded on the way can no longer be played again either."
 msgstr "Som compartilhado: o computador com o fone entrega uma chave nova a cada poucos segundos, e um computador que volta a mandar som nunca reaproveita uma. Antes, quem capturasse a rede podia decifrar ou forjar partes do som nesse caso; um som gravado no caminho também não pode mais ser tocado de novo."
 
-#: CHANGELOG.md:52
+#: CHANGELOG.md:56
 msgctxt "changelog"
 msgid "Linux: \"Update now\" installs only the signed files of the version it announces, newer than the running one: the signed files of an older version can no longer be put in their place to bring that version back."
 msgstr "Linux: \"Atualizar agora\" só instala os arquivos assinados da versão que anuncia, mais nova que a em uso: os arquivos assinados de uma versão anterior não podem mais ser colocados no lugar deles para trazer aquela versão de volta."
 
-#: CHANGELOG.md:53
+#: CHANGELOG.md:57
 msgctxt "changelog"
 msgid "Linux: RustInput started from the terminal of another AppImage no longer takes that AppImage for its own (an update could have replaced it)."
 msgstr "Linux: o RustInput aberto pelo terminal de outro AppImage não toma mais aquele AppImage como se fosse o dele (uma atualização poderia substituí-lo)."
 
-#: CHANGELOG.md:57
+#: CHANGELOG.md:61
 msgctxt "changelog"
 msgid "The connection for mouse, keyboard and clipboard now takes only its modern encryption (AES-GCM): an older and weaker kind it still allowed, never used in practice, is refused. Lan Mouse and older versions of RustInput still connect."
 msgstr "A conexão do mouse, do teclado e do clipboard agora aceita só a criptografia moderna (AES-GCM): um tipo mais antigo e mais fraco que ela ainda permitia, nunca usado na prática, passa a ser recusado. O Lan Mouse e as versões anteriores do RustInput continuam conectando."
 
-#: CHANGELOG.md:61
+#: CHANGELOG.md:65
 msgctxt "changelog"
 msgid "A computer switched off in the list of connections can no longer control this one either (it could before): switched off, neither controls the other, and it does not fill the clipboard of this one or get its sound. Its window says that this computer switched it off."
 msgstr "Um computador desativado na lista de conexões também não controla mais este (antes controlava): desativado, nenhum controla o outro, e ele não preenche o clipboard deste nem recebe o som dele. A janela dele avisa que este computador o desativou."
 
-#: CHANGELOG.md:65
+#: CHANGELOG.md:69
 msgctxt "changelog"
 msgid "The sound of every computer in the headphones of one: switch on \"Hear the other computers here\" in Preferences on the computer with the headphones. The others send it their sound, encrypted, with their speakers silent meanwhile; each one has its volume and mute there."
 msgstr "O som de todos os computadores no fone de um: ligue “Ouvir os outros computadores aqui” nas “Preferências” do computador com o fone. Os outros enviam o som para ele, criptografado, com os alto-falantes mudos enquanto isso; cada um tem seu volume e mudo lá."
 
-#: CHANGELOG.md:69
+#: CHANGELOG.md:73
 msgctxt "changelog"
 msgid "Linux: \"Update now\" downloads the new version, checks the signature of its release and installs it in place of this one; it runs after \"Restart now\". AI agents can do it too (apply_update)."
 msgstr "Linux: “Atualizar agora” baixa a nova versão, confere a assinatura da release e a instala no lugar desta; ela roda depois de “Reiniciar agora”. Agentes de IA também podem fazer isso (apply_update)."
 
-#: CHANGELOG.md:73
+#: CHANGELOG.md:77
 msgctxt "changelog"
 msgid "An AI agent (Claude Code, Claude Desktop or any MCP client) can see where the mouse and keyboard are, move them, send files and look for a new version: `claude mcp add rustinput -- rustinput mcp`. It can never authorize a computer, type or read a clipboard."
 msgstr "Um agente de IA (Claude Code, Claude Desktop ou qualquer cliente MCP) pode ver onde estão o mouse e o teclado, levá-los a outro computador, enviar arquivos e procurar uma versão nova: `claude mcp add rustinput -- rustinput mcp`. Ele nunca autoriza um computador, digita ou lê uma área de transferência."
 
-#: CHANGELOG.md:77
+#: CHANGELOG.md:81
 msgctxt "changelog"
 msgid "Português (Portugal): the windows, the menus, what is new and the installer for Windows also speak the Portuguese of Portugal."
 msgstr "Português (Portugal): as janelas, os menus, as novidades e o instalador do Windows também falam o português de Portugal."
 
-#: CHANGELOG.md:81
+#: CHANGELOG.md:85
 msgctxt "changelog"
 msgid "After an update, the window shows what is new, once."
 msgstr "Depois de uma atualização, a janela mostra as novidades uma vez."
 
-#: CHANGELOG.md:82
+#: CHANGELOG.md:86
 msgctxt "changelog"
 msgid "The list of computers shows the version of RustInput each one runs, and says when one is older than this one."
 msgstr "A lista de computadores mostra a versão do RustInput de cada um e avisa quando algum tem uma versão mais antiga que a deste."
 
-#: CHANGELOG.md:86
+#: CHANGELOG.md:90
 msgctxt "changelog"
 msgid "Linux: \"Start RustInput with the session\" in Preferences starts it without its window when you log in."
 msgstr "Linux: “Iniciar o RustInput com a sessão”, nas “Preferências”, abre o programa sem a janela quando você entra na sessão."
 
-#: CHANGELOG.md:90
+#: CHANGELOG.md:94
 msgctxt "changelog"
 msgid "`rustinput status`, `rustinput go <computer>` and `rustinput home` from a terminal, and `rustinput status --waybar` for a module of Waybar."
 msgstr "`rustinput status`, `rustinput go <computer>` e `rustinput home` no terminal, e `rustinput status --waybar` para um módulo do Waybar."
 
-#: CHANGELOG.md:95
+#: CHANGELOG.md:99
 msgctxt "changelog"
 msgid "Search the copies: above the cards of the Clipboards tab, it looks into the history of every computer at once."
 msgstr "Procurar nas cópias: acima dos cartões da aba “Clipboards”, a busca olha o histórico de todos os computadores de uma vez."
 
-#: CHANGELOG.md:99
+#: CHANGELOG.md:103
 msgctxt "changelog"
 msgid "The clipboard only when you ask: switch off \"Bring the clipboard along with the pointer\" in Preferences, then AltGr + right Shift + C takes it to the computer the pointer is on, or brings the one of the computer it came from."
 msgstr "A área de transferência só quando você pedir: desligue “Levar o clipboard junto com o ponteiro” nas “Preferências”; então AltGr + Shift direito + C a leva para o computador onde está o ponteiro, ou traz a do computador de onde ele veio."
 
-#: CHANGELOG.md:104
+#: CHANGELOG.md:108
 msgctxt "changelog"
 msgid "The tray icon shows where the mouse and keyboard are (a blue sign while they are on another computer), and its menu moves them to any computer."
 msgstr "O ícone da bandeja mostra onde estão o mouse e o teclado (um sinal azul enquanto estão em outro computador), e o menu dele os leva para qualquer computador."
 
-#: CHANGELOG.md:109
+#: CHANGELOG.md:113
 msgctxt "changelog"
 msgid "Keyboard shortcuts: AltGr + right Shift + 1 … 9 goes to that computer, + 0 back here; the right Shift held for 3 seconds always brings the pointer back. They are in Preferences."
 msgstr "Atalhos de teclado: AltGr + Shift direito + 1 … 9 vai para aquele computador, + 0 volta para este; o Shift direito segurado por 3 segundos sempre traz o ponteiro de volta. Ficam nas “Preferências”."
 
-#: CHANGELOG.md:114
+#: CHANGELOG.md:118
 msgctxt "changelog"
 msgid "A computer paired with one of yours is offered to the others, which ask once whether to authorize it too."
 msgstr "Um computador pareado com um dos seus é oferecido aos outros, que perguntam uma vez se devem autorizá-lo também."
 
-#: CHANGELOG.md:115
+#: CHANGELOG.md:119
 msgctxt "changelog"
 msgid "Names of other computers can no longer hide characters that turn the text around."
 msgstr "Os nomes de outros computadores não podem mais esconder caracteres que invertem a direção do texto."
 
-#: CHANGELOG.md:119
+#: CHANGELOG.md:123
 msgctxt "changelog"
 msgid "On this network: the Computers tab finds the other computers running RustInput nearby and adds them with one click. Off until you switch on \"Show this computer to the others\", on each computer."
 msgstr "A seção “Nesta rede”, na aba “Computadores”, encontra os outros computadores com o RustInput por perto e os adiciona com um clique. Fica desligada até você ligar “Mostrar este computador aos outros” em cada computador."
 
-#: CHANGELOG.md:124
+#: CHANGELOG.md:128
 msgctxt "changelog"
 msgid "The transfers window says what did not go or come, and why: links to folders, files that changed or went away while they were sent (the rest goes on), names not allowed on the other system."
 msgstr "A janela de transferências mostra o que não foi enviado ou não chegou, e por quê: links para pastas, arquivos que mudaram ou foram apagados durante o envio (o resto continua), nomes não permitidos no outro sistema."
 
-#: CHANGELOG.md:129
+#: CHANGELOG.md:133
 msgctxt "changelog"
 msgid "Large copies that come along with the pointer ask first (over 1 GB, in Preferences)."
 msgstr "Cópias grandes que vêm junto com o ponteiro pedem confirmação antes (acima de 1 GB; ajuste em “Perguntar antes de receber mais de”, nas “Preferências”)."
 
-#: CHANGELOG.md:130
+#: CHANGELOG.md:134
 msgctxt "changelog"
 msgid "A transfer that does not fit on the other computer is refused before it starts, with the sizes."
 msgstr "Uma transferência que não cabe no outro computador é recusada antes de começar, mostrando os tamanhos."
 
-#: CHANGELOG.md:134
+#: CHANGELOG.md:138
 msgctxt "changelog"
 msgid "A transfer cut off by the network, a restart or a computer turned off goes on from the byte where it stopped."
 msgstr "Uma transferência interrompida pela rede, por um reinício ou por um computador desligado continua do byte em que parou."
 
-#: CHANGELOG.md:138
+#: CHANGELOG.md:142
 msgctxt "changelog"
 msgid "\"Clipboards\" in the radial menu opens the Clipboards tab."
 msgstr "“Clipboards” no menu radial abre a aba “Clipboards”."
 
-#: CHANGELOG.md:142
+#: CHANGELOG.md:146
 msgctxt "changelog"
 msgid "The history of the clipboard of every computer, in memory only: bring back any copy of any computer."
 msgstr "O histórico da área de transferência de cada computador, só na memória: traga de volta qualquer cópia de qualquer computador."
 
-#: CHANGELOG.md:146
+#: CHANGELOG.md:150
 msgctxt "changelog"
 msgid "The Clipboards tab shows what every computer copied, and \"Copy here\" brings it."
 msgstr "A aba “Clipboards” mostra o que cada computador copiou, e “Copiar aqui” traz para cá."

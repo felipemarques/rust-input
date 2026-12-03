@@ -381,6 +381,7 @@ impl Transfers {
             .hide_on_close(true)
             .content(&content)
             .build();
+        crate::placement::center_when_shown(&window);
 
         let transfers = Rc::new(Self {
             window,

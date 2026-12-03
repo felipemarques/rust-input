@@ -68,6 +68,7 @@ glib::wrapper! {
 impl Window {
     pub(super) fn new(app: &adw::Application, conn: FrontendRequestWriter) -> Self {
         let window: Self = Object::builder().property("application", app).build();
+        crate::placement::center_when_shown(&window);
         window
             .imp()
             .frontend_request_writer
