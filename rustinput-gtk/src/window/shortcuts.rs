@@ -111,6 +111,7 @@ impl Window {
         row.add_suffix(&switch);
         row.set_activatable_widget(Some(&switch));
         group.add(&row);
+        self.setup_login_screen(&group, &switch);
         let files = self.imp().files_group.get();
         if let Some(parent) = files.parent().and_then(|p| p.downcast::<gtk::Box>().ok()) {
             parent.insert_child_after(&group, files.prev_sibling().as_ref());
@@ -127,6 +128,92 @@ impl Window {
                 } else {
                     log::info!("RustInput starts with the session: {on}");
                 }
+            }
+        ));
+    }
+
+    /// The switch for the login screen, in the group of starting: shown only
+    /// when `login-screen status` says `enabled` or `disabled`. `enable` also
+    /// turns on starting with the session, so that switch is read again.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    fn setup_login_screen(&self, group: &adw::PreferencesGroup, autostart: &gtk::Switch) {
+        use crate::login_screen::{self, Status};
+        use std::rc::Rc;
+
+        let row = adw::ActionRow::builder()
+            .title(tr("Also at the login screen"))
+            .subtitle(tr(
+                "After a restart, the other computers can control this one before \
+                anyone logs in. Asks for the administrator password.",
+            ))
+            .visible(false)
+            .build();
+        let switch = gtk::Switch::builder().valign(gtk::Align::Center).build();
+        row.add_suffix(&switch);
+        row.set_activatable_widget(Some(&switch));
+        group.add(&row);
+        let updating = Rc::new(Cell::new(false));
+
+        // reads the state: shows the row, or hides it
+        let refresh = Rc::new(clone!(
+            #[weak]
+            row,
+            #[weak]
+            switch,
+            #[weak]
+            autostart,
+            #[strong]
+            updating,
+            move || {
+                glib::spawn_future_local(clone!(
+                    #[weak]
+                    row,
+                    #[weak]
+                    switch,
+                    #[weak]
+                    autostart,
+                    #[strong]
+                    updating,
+                    async move {
+                        let status = login_screen::status().await;
+                        updating.set(true);
+                        switch.set_active(status == Some(Status::Enabled));
+                        updating.set(false);
+                        row.set_visible(matches!(status, Some(Status::Enabled | Status::Disabled)));
+                        autostart.set_active(crate::autostart::is_on());
+                    }
+                ));
+            }
+        ));
+        refresh();
+
+        switch.connect_active_notify(clone!(
+            #[weak(rename_to = window)]
+            self,
+            #[strong]
+            updating,
+            #[strong]
+            refresh,
+            move |switch| {
+                if updating.get() {
+                    return;
+                }
+                let on = switch.is_active();
+                switch.set_sensitive(false);
+                glib::spawn_future_local(clone!(
+                    #[weak]
+                    switch,
+                    #[strong]
+                    refresh,
+                    async move {
+                        if let Err(e) = login_screen::set(on).await {
+                            log::warn!("login screen: {e}");
+                            window.show_toast(&e);
+                        }
+                        switch.set_sensitive(true);
+                        refresh();
+                    }
+                ));
             }
         ));
     }

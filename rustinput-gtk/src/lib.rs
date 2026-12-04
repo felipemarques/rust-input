@@ -11,6 +11,8 @@ mod introduction;
 mod key_object;
 mod key_row;
 mod link_stats;
+#[cfg(all(unix, not(target_os = "macos")))]
+mod login_screen;
 #[cfg(target_os = "macos")]
 mod macos_privacy;
 #[cfg(target_os = "macos")]
