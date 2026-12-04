@@ -37,7 +37,7 @@ use std::{
     collections::{HashMap, VecDeque},
     net::{Ipv6Addr, SocketAddr, UdpSocket},
     sync::{
-        Arc, Mutex,
+        Arc, Condvar, Mutex,
         atomic::{AtomicBool, AtomicU32, Ordering},
     },
     thread::JoinHandle,
@@ -345,8 +345,40 @@ pub(crate) struct Listener {
     /// where the thread that plays puts the sound
     output: Arc<Mutex<Output>>,
     microphone: Arc<Mutex<MicrophoneState>>,
+    /// notified when a datagram is accepted: the thread that plays waits
+    /// on it while nothing plays
+    wake: Arc<Condvar>,
+    /// when the sound last played on the output
+    played: Arc<Mutex<Option<Instant>>>,
     stop: Arc<AtomicBool>,
     threads: Vec<JoinHandle<()>>,
+}
+
+/// teardowns of senders and listeners under way, off the thread that asked
+static TEARDOWNS: Mutex<Vec<JoinHandle<()>>> = Mutex::new(Vec::new());
+
+/// Runs `job` (joining threads, putting the speakers back) on a short-lived
+/// thread, so that the thread of the service does not wait for it.
+fn teardown(job: impl FnOnce() + Send + 'static) {
+    match std::thread::Builder::new()
+        .name("sound-teardown".into())
+        .spawn(job)
+    {
+        Ok(handle) => TEARDOWNS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(handle),
+        Err(e) => log::warn!("sound: no thread to stop on: {e}"),
+    }
+}
+
+/// Waits for the teardowns under way: what starts next (a sender, a
+/// listener) finds the speakers back and the port free.
+pub(crate) fn await_teardowns() {
+    let handles: Vec<_> = std::mem::take(&mut *TEARDOWNS.lock().unwrap_or_else(|e| e.into_inner()));
+    for handle in handles {
+        let _ = handle.join();
+    }
 }
 
 /// a UDP socket for both IPv4 and IPv6 on `port`
@@ -372,6 +404,7 @@ impl Listener {
         output: Output,
         failed: impl Fn(String) + Send + 'static,
     ) -> Result<Self, String> {
+        await_teardowns();
         let socket = bind(port)?;
         let port = socket.local_addr().map(|a| a.port()).unwrap_or(port);
         socket
@@ -381,23 +414,27 @@ impl Listener {
         let output = Arc::new(Mutex::new(output));
         let microphone: Arc<Mutex<MicrophoneState>> = Default::default();
         let stop = Arc::new(AtomicBool::new(false));
+        let wake = Arc::new(Condvar::new());
+        let played: Arc<Mutex<Option<Instant>>> = Default::default();
         let receive = {
-            let (sources, stop) = (sources.clone(), stop.clone());
+            let (sources, stop, wake) = (sources.clone(), stop.clone(), wake.clone());
             std::thread::Builder::new()
                 .name("sound-receive".into())
-                .spawn(move || receive(socket, sources, stop))
+                .spawn(move || receive(socket, sources, wake, stop))
                 .map_err(|e| e.to_string())?
         };
         let play = {
-            let (sources, output, microphone, stop) = (
+            let (sources, output, microphone, wake, played, stop) = (
                 sources.clone(),
                 output.clone(),
                 microphone.clone(),
+                wake.clone(),
+                played.clone(),
                 stop.clone(),
             );
             std::thread::Builder::new()
                 .name("sound-play".into())
-                .spawn(move || play(sources, output, microphone, stop, failed))
+                .spawn(move || play(sources, output, microphone, wake, played, stop, failed))
                 .map_err(|e| e.to_string())?
         };
         log::info!("sound: listening on UDP port {port}");
@@ -406,6 +443,8 @@ impl Listener {
             sources,
             output,
             microphone,
+            wake,
+            played,
             stop,
             threads: vec![receive, play],
         })
@@ -419,6 +458,11 @@ impl Listener {
     /// the microphone, while the sound goes into one
     pub(crate) fn microphone(&self) -> MicrophoneState {
         self.microphone.lock().expect("lock").clone()
+    }
+
+    /// whether the sound played on the output after `at`
+    pub(crate) fn played_after(&self, at: Instant) -> bool {
+        self.played.lock().expect("lock").is_some_and(|p| p > at)
     }
 
     /// the UDP port it listens on
@@ -473,14 +517,25 @@ impl Listener {
 impl Drop for Listener {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
-        for thread in self.threads.drain(..) {
-            let _ = thread.join();
-        }
-        log::info!("sound: no longer listening");
+        self.wake.notify_all();
+        let threads: Vec<_> = std::mem::take(&mut self.threads);
+        // the threads end, and the output and the microphone with them,
+        // away from the thread that dropped it
+        teardown(move || {
+            for thread in threads {
+                let _ = thread.join();
+            }
+            log::info!("sound: no longer listening");
+        });
     }
 }
 
-fn receive(socket: UdpSocket, sources: Arc<Mutex<HashMap<u64, Source>>>, stop: Arc<AtomicBool>) {
+fn receive(
+    socket: UdpSocket,
+    sources: Arc<Mutex<HashMap<u64, Source>>>,
+    wake: Arc<Condvar>,
+    stop: Arc<AtomicBool>,
+) {
     let mut buf = [0u8; 2048];
     while !stop.load(Ordering::Relaxed) {
         let Ok((n, _)) = socket.recv_from(&mut buf) else {
@@ -493,19 +548,85 @@ fn receive(socket: UdpSocket, sources: Arc<Mutex<HashMap<u64, Source>>>, stop: A
         let mut sources = sources.lock().expect("lock");
         for source in sources.values_mut() {
             if source.take(stream, datagram) {
+                wake.notify_one();
                 break;
             }
         }
     }
 }
 
+/// how long the thread that plays waits for sound while it has none
+const IDLE_WAIT: Duration = Duration::from_millis(100);
+/// the pace of the turns, and of a thread that has nothing to do yet
+const TURN: Duration = Duration::from_millis(5);
+/// how long without sound before the output is let go
+const IDLE_RELEASE: Duration = Duration::from_secs(2);
+/// how long the output (or the microphone) is not asked for again after it
+/// failed; the same for repeating a failure
+const RETRY_AFTER: Duration = Duration::from_secs(10);
+
+/// when the output may be asked for again
+struct Retry {
+    at: Instant,
+}
+
+impl Retry {
+    fn new(now: Instant) -> Self {
+        Self { at: now }
+    }
+
+    fn due(&self, now: Instant) -> bool {
+        now >= self.at
+    }
+
+    /// the output failed: not again before [`RETRY_AFTER`]
+    fn failed(&mut self, now: Instant) {
+        self.at = now + RETRY_AFTER;
+    }
+
+    fn reset(&mut self, now: Instant) {
+        self.at = now;
+    }
+}
+
+/// Tells a failure once: again only when the text differs or
+/// [`RETRY_AFTER`] has passed.
+#[derive(Default)]
+struct Report {
+    last: Option<(String, Instant)>,
+}
+
+impl Report {
+    fn should(&mut self, now: Instant, text: &str) -> bool {
+        if let Some((last, at)) = &self.last {
+            if last == text && now.duration_since(*at) < RETRY_AFTER {
+                return false;
+            }
+        }
+        self.last = Some((text.to_owned(), now));
+        true
+    }
+}
+
+/// The next 5 ms of each source that has some, with its volume, into
+/// `turn` (emptied first).
+fn collect_turn(sources: &mut HashMap<u64, Source>, turn: &mut Vec<([i16; wire::SAMPLES], f32)>) {
+    turn.clear();
+    turn.extend(sources.values_mut().filter_map(|s| {
+        let volume = if s.muted { 0.0 } else { s.volume };
+        s.jitter.pop().map(|samples| (samples, volume))
+    }));
+}
+
 /// how long the microphone is not asked for again after it failed
-const MICROPHONE_RETRY: Duration = Duration::from_secs(10);
+const MICROPHONE_RETRY: Duration = RETRY_AFTER;
 
 fn play(
     sources: Arc<Mutex<HashMap<u64, Source>>>,
     output: Arc<Mutex<Output>>,
     microphone: Arc<Mutex<MicrophoneState>>,
+    wake: Arc<Condvar>,
+    played: Arc<Mutex<Option<Instant>>>,
     stop: Arc<AtomicBool>,
     failed: impl Fn(String),
 ) {
@@ -518,8 +639,10 @@ fn play(
         // the output the player and the microphone are for
         let mut applied: Option<Output> = None;
         let mut mic_at = Instant::now();
-        let mut idle = 0u32;
-        let mut retry_at = Instant::now();
+        let mut idle_since: Option<Instant> = None;
+        let mut retry = Retry::new(Instant::now());
+        let mut report = Report::default();
+        let mut turn = Vec::new();
         while !stop.load(Ordering::Relaxed) {
             let wanted = output.lock().expect("lock").clone();
             if applied.as_ref() != Some(&wanted) {
@@ -527,7 +650,8 @@ fn play(
                 mic = None;
                 *microphone.lock().expect("lock") = MicrophoneState::default();
                 applied = Some(wanted.clone());
-                (mic_at, retry_at) = (Instant::now(), Instant::now());
+                mic_at = Instant::now();
+                retry.reset(mic_at);
             }
             // The microphone stays while the sound goes into it, also in
             // silence: a program that chose it would lose it otherwise.
@@ -557,41 +681,38 @@ fn play(
                     }
                 }
             }
-            let turn: Vec<_> = {
-                let mut sources = sources.lock().expect("lock");
-                sources
-                    .values_mut()
-                    .filter_map(|s| {
-                        let volume = if s.muted { 0.0 } else { s.volume };
-                        s.jitter.pop().map(|samples| (samples, volume))
-                    })
-                    .collect()
-            };
+            let mut guard = sources.lock().expect("lock");
+            collect_turn(&mut guard, &mut turn);
             if turn.is_empty() {
                 // nothing to play: the output is let go after a while
-                idle += 1;
-                if idle > 400 {
+                if idle_since.get_or_insert_with(Instant::now).elapsed() > IDLE_RELEASE {
                     player = None;
                 }
-                std::thread::sleep(Duration::from_millis(5));
+                // asleep until a datagram comes (or a moment passes, for
+                // what else the loop watches), not every 5 ms
+                drop(wake.wait_timeout(guard, IDLE_WAIT).expect("lock"));
                 continue;
             }
-            idle = 0;
+            drop(guard);
+            idle_since = None;
             // what is meant for the microphone never plays on the speakers
             let to = match &wanted {
                 Output::Speakers => Some(None),
                 Output::Microphone { .. } => mic.as_ref().map(|m| Some(m.output())),
             };
             let Some(to) = to else {
-                std::thread::sleep(Duration::from_millis(5));
+                std::thread::sleep(TURN);
                 continue;
             };
-            if player.is_none() && Instant::now() >= retry_at {
+            let now = Instant::now();
+            if player.is_none() && retry.due(now) {
                 match backend::Player::new(to) {
                     Ok(p) => player = Some(p),
                     Err(e) => {
-                        failed(e);
-                        retry_at = Instant::now() + Duration::from_secs(10);
+                        if report.should(now, &e) {
+                            failed(e);
+                        }
+                        retry.failed(now);
                     }
                 }
             }
@@ -599,12 +720,22 @@ fn play(
             match player.as_mut() {
                 // waits while the output holds enough: the pace of the turns
                 Some(p) => {
-                    if let Err(e) = p.write(&pcm) {
-                        failed(e);
-                        player = None;
+                    match p.write(&pcm) {
+                        Ok(()) => *played.lock().expect("lock") = Some(Instant::now()),
+                        Err(e) => {
+                            // not again at once: a server that keeps
+                            // breaking the stream is not asked 200 times
+                            // a second
+                            let now = Instant::now();
+                            if report.should(now, &e) {
+                                failed(e);
+                            }
+                            retry.failed(now);
+                            player = None;
+                        }
                     }
                 }
-                None => std::thread::sleep(Duration::from_millis(5)),
+                None => std::thread::sleep(TURN),
             }
         }
         drop(player);
@@ -612,7 +743,7 @@ fn play(
     }
     #[cfg(not(any(target_os = "linux", windows)))]
     {
-        let _ = (sources, output, microphone, failed);
+        let _ = (sources, output, microphone, wake, played, failed);
         while !stop.load(Ordering::Relaxed) {
             std::thread::sleep(Duration::from_millis(100));
         }
@@ -652,6 +783,8 @@ impl Sender {
         keep_speakers: bool,
         failed: impl Fn(String) + Send + 'static,
     ) -> Self {
+        // the speakers of the sender before are back first
+        await_teardowns();
         let target = Arc::new(Mutex::new(Target {
             to,
             stream,
@@ -660,7 +793,10 @@ impl Sender {
         let stop = Arc::new(AtomicBool::new(false));
         let next = Arc::new(AtomicU32::new(first));
         let feed: Arc<Mutex<Feed>> = Default::default();
-        let thread = {
+        // (tests have no sound to record)
+        let thread = if cfg!(test) {
+            None
+        } else {
             let (target, stop, next, feed) =
                 (target.clone(), stop.clone(), next.clone(), feed.clone());
             std::thread::Builder::new()
@@ -729,19 +865,23 @@ impl Sender {
     /// Stops; the stream it sent last and the number it got to, so that a
     /// sending started again under that key goes on from there (a listening
     /// computer older than 0.56.0 hands out the same stream again).
-    pub(crate) fn finish(mut self) -> (StreamId, u32) {
-        self.stop.store(true, Ordering::Relaxed);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
+    ///
+    /// The thread ends away from the caller ([`await_teardowns`]); a datagram
+    /// in flight at that moment may have used the number `next` holds, so
+    /// the one after it is given: a number skipped is harmless, one repeated
+    /// is not.
+    pub(crate) fn finish(self) -> (StreamId, u32) {
         let stream = self.target.lock().expect("lock").stream;
-        (stream, self.next.load(Ordering::Relaxed))
+        let next = self.next.load(Ordering::Relaxed).saturating_add(1);
+        drop(self);
+        (stream, next)
     }
 
     /// the listening computer handed out its stream again (perhaps a new
     /// one, or from another address)
     pub(crate) fn retarget(&self, to: SocketAddr, stream: StreamId, key: &[u8; 32]) {
         let mut target = self.target.lock().expect("lock");
+        // `send` notices a new address, and a new family
         target.to = to;
         if target.stream != stream {
             target.stream = stream;
@@ -753,11 +893,28 @@ impl Sender {
 impl Drop for Sender {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
-        log::info!("sound: no longer sending");
+        // the thread ends, and the speakers play again, away from the
+        // thread that dropped it; the voice recording goes with it
+        let thread = self.thread.take();
+        let voice = self.voice.take();
+        teardown(move || {
+            drop(voice);
+            if let Some(thread) = thread {
+                let _ = thread.join();
+            }
+            log::info!("sound: no longer sending");
+        });
     }
+}
+
+/// a UDP socket of the family of `to`
+fn socket_for(to: &SocketAddr) -> std::io::Result<UdpSocket> {
+    UdpSocket::bind(if to.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" })
+}
+
+/// whether the socket (`v4`: it is an IPv4 one) cannot send to `to`
+fn needs_new_socket(v4: bool, to: &SocketAddr) -> bool {
+    v4 != to.is_ipv4()
 }
 
 fn send(
@@ -770,19 +927,26 @@ fn send(
     #[cfg(any(target_os = "linux", windows))]
     {
         let mut capture = backend::Capture::new(keep_speakers)?;
-        let to = target.lock().expect("lock").to;
-        let socket = UdpSocket::bind(if to.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" })
-            .map_err(|e| e.to_string())?;
+        let mut to = target.lock().expect("lock").to;
+        let mut socket = socket_for(&to).map_err(|e| e.to_string())?;
         let mut pcm = [0u8; PCM_BYTES];
         let mut number = next.load(Ordering::Relaxed);
         let mut warned = false;
         while !stop.load(Ordering::Relaxed) {
             capture.read(&mut pcm)?;
             feed.lock().expect("lock").mix_into(&mut pcm);
-            let (to, datagram) = {
+            let (now_to, datagram) = {
                 let target = target.lock().expect("lock");
                 (target.to, target.seal.seal(number, &pcm))
             };
+            if now_to != to {
+                // retargeted: a new address may be of the other family
+                if needs_new_socket(socket.local_addr().is_ok_and(|a| a.is_ipv4()), &now_to) {
+                    socket = socket_for(&now_to).map_err(|e| e.to_string())?;
+                }
+                to = now_to;
+                warned = false;
+            }
             if let Err(e) = socket.send_to(&datagram, to) {
                 if !warned {
                     log::warn!("sound: sending to {to}: {e}");
@@ -845,6 +1009,60 @@ mod tests {
         }
         assert!(heard);
         assert!(!listener.heard(2));
+    }
+
+    #[test]
+    fn a_failed_output_is_not_asked_for_again_at_once() {
+        let t0 = Instant::now();
+        let mut retry = Retry::new(t0);
+        assert!(retry.due(t0));
+        retry.failed(t0);
+        assert!(!retry.due(t0));
+        assert!(!retry.due(t0 + RETRY_AFTER - Duration::from_millis(1)));
+        assert!(retry.due(t0 + RETRY_AFTER));
+        retry.failed(t0 + RETRY_AFTER);
+        retry.reset(t0 + RETRY_AFTER);
+        assert!(retry.due(t0 + RETRY_AFTER));
+    }
+
+    #[test]
+    fn a_failure_is_told_once_per_text_and_period() {
+        let t0 = Instant::now();
+        let mut report = Report::default();
+        assert!(report.should(t0, "playing: broken"));
+        assert!(!report.should(t0 + Duration::from_secs(1), "playing: broken"));
+        assert!(report.should(t0 + Duration::from_secs(2), "another"));
+        assert!(!report.should(t0 + Duration::from_secs(3), "another"));
+        assert!(report.should(t0 + Duration::from_secs(2) + RETRY_AFTER, "another"));
+    }
+
+    #[test]
+    fn a_turn_takes_what_is_ready_and_reuses_its_room() {
+        let mut sources = HashMap::new();
+        let (s1, k1) = new_stream();
+        let mut source = Source::new(50, false);
+        source.add(s1, &k1);
+        let pcm = [0; PCM_BYTES];
+        source.take(s1, &Seal::new(s1, &k1).seal(0, &pcm));
+        source.take(s1, &Seal::new(s1, &k1).seal(1, &pcm));
+        sources.insert(1u64, source);
+        let mut turn = vec![([1; wire::SAMPLES], 1.0)];
+        collect_turn(&mut sources, &mut turn);
+        assert_eq!(turn.len(), 1);
+        assert_eq!(turn[0].1, 0.5);
+        sources.clear();
+        collect_turn(&mut sources, &mut turn);
+        assert!(turn.is_empty());
+    }
+
+    #[test]
+    fn the_socket_follows_the_family_of_the_address() {
+        let v4: SocketAddr = "127.0.0.1:1".parse().unwrap();
+        let v6: SocketAddr = "[::1]:1".parse().unwrap();
+        assert!(!needs_new_socket(true, &v4));
+        assert!(needs_new_socket(true, &v6));
+        assert!(needs_new_socket(false, &v4));
+        assert!(!needs_new_socket(false, &v6));
     }
 
     fn feed(v: i16, frames: usize) -> Vec<i16> {
