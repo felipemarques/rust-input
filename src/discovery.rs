@@ -46,6 +46,13 @@ const MAX_MESSAGE: usize = 1024;
 /// with a new fingerprint each, and each one was kept for three minutes and
 /// sorted and sent to the window with all the others.
 const MAX_SEEN: usize = 64;
+/// entries kept from one source address, at most (0.72.0)
+const MAX_PER_ADDRESS: usize = 4;
+/// a full list makes room for a newcomer by dropping the entry heard of
+/// longest ago, if that one was not heard of for this long
+const EVICT_AFTER: Duration = Duration::from_secs(10);
+/// the list goes to the window at most twice a second
+const REPORT_EVERY: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -189,6 +196,9 @@ struct Discovery {
     seen: HashMap<String, Seen>,
     found: UnboundedSender<Vec<Discovered>>,
     last: Option<Vec<Discovered>>,
+    /// when the list was last sent, and whether it changed since
+    last_report: Option<Instant>,
+    dirty: bool,
 }
 
 impl Discovery {
@@ -210,7 +220,7 @@ impl Discovery {
         self.shared = None;
         self.own = None;
         self.seen.clear();
-        self.report();
+        self.report_now();
     }
 
     fn broadcast(&self) -> SocketAddr {
@@ -240,18 +250,25 @@ impl Discovery {
         match message.kind {
             Kind::Query => self.send(Kind::Answer, from).await,
             Kind::Bye => {
-                if self.seen.remove(&message.fingerprint).is_some() {
+                // only from the address it was heard at: anyone may send one
+                // in the name of another computer
+                let from_there = self
+                    .seen
+                    .get(&message.fingerprint)
+                    .is_some_and(|s| s.address == from.ip());
+                if from_there {
+                    self.seen.remove(&message.fingerprint);
                     self.report();
                 }
                 return;
             }
             Kind::Announce | Kind::Answer => {}
         }
-        let fingerprint = message.fingerprint.clone();
-        if !self.seen.contains_key(&fingerprint) && self.seen.len() >= MAX_SEEN {
-            log::debug!("discovery: {from} not listed, {MAX_SEEN} computers are");
+        if !self.admit(&message.fingerprint, from.ip(), Instant::now()) {
+            log::debug!("discovery: {from} not listed");
             return;
         }
+        let fingerprint = message.fingerprint.clone();
         self.seen.insert(
             fingerprint,
             Seen {
@@ -263,6 +280,37 @@ impl Discovery {
         self.report();
     }
 
+    /// Whether the computer `fingerprint` heard of at `ip` may be listed (or
+    /// updated), making room if need be.
+    fn admit(&mut self, fingerprint: &str, ip: IpAddr, now: Instant) -> bool {
+        match self.seen.get(fingerprint) {
+            // listed from another address: that one stays until it is gone
+            Some(s) if s.address != ip => {
+                return now.duration_since(s.at) >= FORGET_AFTER;
+            }
+            Some(_) => return true,
+            None => {}
+        }
+        let from_ip = self.seen.values().filter(|s| s.address == ip).count();
+        if from_ip >= MAX_PER_ADDRESS {
+            return false;
+        }
+        if self.seen.len() >= MAX_SEEN {
+            let oldest = self
+                .seen
+                .iter()
+                .min_by_key(|(_, s)| s.at)
+                .map(|(fp, s)| (fp.clone(), now.duration_since(s.at)));
+            match oldest {
+                Some((fp, age)) if age >= EVICT_AFTER => {
+                    self.seen.remove(&fp);
+                }
+                _ => return false,
+            }
+        }
+        true
+    }
+
     /// forgets the computers not heard of for long
     fn forget(&mut self) {
         let before = self.seen.len();
@@ -272,8 +320,29 @@ impl Discovery {
         }
     }
 
-    /// sends the computers found if that changed
+    /// sends the computers found if that changed, at most twice a second:
+    /// what changes in between goes with the next (see [`Discovery::flush`])
     fn report(&mut self) {
+        if self
+            .last_report
+            .is_some_and(|at| at.elapsed() < REPORT_EVERY)
+        {
+            self.dirty = true;
+            return;
+        }
+        self.report_now();
+    }
+
+    /// sends what was held back by [`Discovery::report`]
+    fn flush(&mut self) {
+        if self.dirty {
+            self.report();
+        }
+    }
+
+    fn report_now(&mut self) {
+        self.dirty = false;
+        self.last_report = Some(Instant::now());
         let mut found: Vec<Discovered> = self
             .seen
             .values()
@@ -332,6 +401,8 @@ async fn run(
         seen: HashMap::new(),
         found,
         last: None,
+        last_report: None,
+        dirty: false,
     };
     if d.enabled {
         d.open();
@@ -341,6 +412,8 @@ async fn run(
     announce.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut query = tokio::time::interval(QUERY_EVERY);
     query.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut flush = tokio::time::interval(REPORT_EVERY);
+    flush.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     // receive errors in a row
     let mut errors = 0u32;
     let (mut shared_buffer, mut own_buffer) = ([0; MAX_MESSAGE], [0; MAX_MESSAGE]);
@@ -396,6 +469,7 @@ async fn run(
                     tokio::time::sleep(ERROR_WAIT).await;
                 }
             },
+            _ = flush.tick(), if d.dirty => d.flush(),
             _ = announce.tick(), if d.enabled => {
                 if rebind_after_errors(errors) {
                     log::info!("discovery: reading keeps failing, the sockets are opened again");
@@ -434,6 +508,85 @@ mod tests {
             fingerprint: fingerprint.into(),
             port: 4242,
         }
+    }
+
+    fn discovery() -> Discovery {
+        let (found, _rx) = unbounded_channel();
+        Discovery {
+            me: me("me", "aa"),
+            port: 0,
+            enabled: false,
+            looking: false,
+            shared: None,
+            own: None,
+            seen: HashMap::new(),
+            found,
+            last: None,
+            last_report: None,
+            dirty: false,
+        }
+    }
+
+    fn seen(fingerprint: &str, ip: IpAddr, at: Instant) -> Seen {
+        Seen {
+            message: me("x", fingerprint).message(Kind::Announce),
+            address: ip,
+            at,
+        }
+    }
+
+    #[test]
+    fn a_computer_listed_is_not_taken_over_from_another_address() {
+        let mut d = discovery();
+        let (a, b): (IpAddr, IpAddr) = ("10.0.0.1".parse().unwrap(), "10.0.0.2".parse().unwrap());
+        let now = Instant::now();
+        d.seen.insert("fp".into(), seen("fp", a, now));
+        assert!(d.admit("fp", a, now));
+        assert!(!d.admit("fp", b, now));
+        // until the entry is gone
+        assert!(d.admit("fp", b, now + FORGET_AFTER));
+    }
+
+    #[test]
+    fn one_address_lists_only_a_few_and_a_full_list_makes_room() {
+        let mut d = discovery();
+        let spoofer: IpAddr = "10.0.0.9".parse().unwrap();
+        let now = Instant::now();
+        for n in 0..MAX_PER_ADDRESS {
+            let fp = format!("s{n}");
+            assert!(d.admit(&fp, spoofer, now));
+            d.seen.insert(fp.clone(), seen(&fp, spoofer, now));
+        }
+        assert!(!d.admit("s-more", spoofer, now));
+        // a full list: newcomers wait unless the oldest was quiet for long
+        let mut d = discovery();
+        for n in 0..MAX_SEEN {
+            let ip = IpAddr::from([10, 1, (n / 200) as u8, (n % 200) as u8]);
+            d.seen
+                .insert(format!("f{n}"), seen(&format!("f{n}"), ip, now));
+        }
+        let newcomer: IpAddr = "10.0.0.5".parse().unwrap();
+        assert!(!d.admit("new", newcomer, now));
+        assert!(d.admit("new", newcomer, now + EVICT_AFTER));
+        assert_eq!(d.seen.len(), MAX_SEEN - 1);
+    }
+
+    #[test]
+    fn the_list_goes_out_at_most_twice_a_second() {
+        let mut d = discovery();
+        let (found, mut rx) = unbounded_channel();
+        d.found = found;
+        let ip: IpAddr = "10.0.0.1".parse().unwrap();
+        d.seen.insert("a".into(), seen("a", ip, Instant::now()));
+        d.report();
+        d.seen.insert("b".into(), seen("b", ip, Instant::now()));
+        d.report();
+        assert_eq!(rx.try_recv().unwrap().len(), 1);
+        assert!(rx.try_recv().is_err());
+        assert!(d.dirty);
+        d.last_report = Some(Instant::now() - REPORT_EVERY);
+        d.flush();
+        assert_eq!(rx.try_recv().unwrap().len(), 2);
     }
 
     #[test]
