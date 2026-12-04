@@ -169,7 +169,13 @@ impl Service {
                     addrs.push(addr);
                 }
             }
-            let expected = is_fingerprint(&machine.id).then(|| machine.id.clone());
+            let expected = (is_fingerprint(&machine.id)
+                && self
+                    .authorized_keys
+                    .read()
+                    .expect("lock")
+                    .contains_key(&machine.id))
+            .then(|| machine.id.clone());
             let (cert, results) = (self.cert.clone(), self.arrange_results_tx.clone());
             let (layout, you, name) = (layout.clone(), machine.id.clone(), machine.name.clone());
             tokio::task::spawn_local(async move {

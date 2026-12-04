@@ -580,6 +580,7 @@ pub(crate) async fn arrange(
     layout: Layout,
     you: String,
 ) -> Result<(), ArrangeError> {
+    let expected = Some(pinned(expected)?);
     match ask(cert, addrs, expected, Message::Arrange { layout, you }).await? {
         (_, Message::Arranged) => Ok(()),
         (_, Message::Refused { reason }) => Err(refused(reason)),
@@ -593,6 +594,7 @@ pub(crate) async fn identify(
     addrs: Vec<SocketAddr>,
     expected: Option<String>,
 ) -> Result<(), ArrangeError> {
+    let expected = Some(pinned(expected)?);
     match ask(cert, addrs, expected, Message::Identify).await {
         Ok((_, Message::Identified)) => Ok(()),
         Ok((_, Message::Refused { reason })) => Err(refused(reason)),
@@ -610,6 +612,7 @@ pub(crate) async fn introduce(
     name: String,
     fingerprint: String,
 ) -> Result<(), ArrangeError> {
+    let expected = Some(pinned(expected)?);
     match ask(
         cert,
         addrs,
@@ -673,6 +676,7 @@ pub(crate) async fn lock(
     addrs: Vec<SocketAddr>,
     expected: Option<String>,
 ) -> Result<(), ArrangeError> {
+    let expected = Some(pinned(expected)?);
     match ask(cert, addrs, expected, Message::Lock).await {
         Ok((_, Message::Locked { error: None })) => Ok(()),
         Ok((_, Message::Locked { error: Some(e) })) => Err(ArrangeError::Failed(e)),
@@ -743,6 +747,16 @@ pub(crate) async fn fetch(
         Ok(_) => Err(ArrangeError::Refused("unexpected answer".into())),
         Err(e) => Err(older(e)),
     }
+}
+
+/// The certificate a request that gives something away or makes the other
+/// computer do something (the arrangement, the names of the authorized
+/// computers, locking, the monitors) goes to: without one known, it is not
+/// sent, as whoever answers at the address would take it (0.72.0).
+fn pinned(expected: Option<String>) -> Result<String, ArrangeError> {
+    expected.ok_or_else(|| {
+        ArrangeError::Refused("this computer does not know yet which computer that is".into())
+    })
 }
 
 /// An older RustInput closes the connection on a message it does not know:
@@ -972,6 +986,12 @@ mod tests {
         };
         assert!(shown.chars().count() <= 201, "{}", shown.len());
         assert!(!shown.contains('\u{202e}') && !shown.contains('\n'));
+    }
+
+    #[test]
+    fn requests_go_only_to_a_known_certificate() {
+        assert!(matches!(pinned(None), Err(ArrangeError::Refused(_))));
+        assert_eq!(pinned(Some("ab".into())).unwrap(), "ab");
     }
 
     #[test]
