@@ -32,6 +32,9 @@ use crate::netstats::NetStats;
 
 /// the connection attempts of strangers kept for the window, the latest
 const MAX_ATTEMPTS_KEPT: usize = 16;
+/// a connection that sent nothing for this long is closed: a connected
+/// device pings twice a second (0.66.1)
+const SILENT: std::time::Duration = std::time::Duration::from_secs(10);
 
 #[derive(Error, Debug)]
 pub enum ListenerCreationError {
@@ -403,7 +406,22 @@ async fn read_loop(
         .unwrap_or_default();
     let mut b = [0u8; MAX_DATAGRAM_SIZE];
 
-    while let Ok(len) = conn.recv(&mut b).await {
+    loop {
+        // a connected device pings twice a second: one that sends nothing
+        // for a while is asleep, off or gone, and its connection is closed
+        // here, so it is let go of now (0.66.1)
+        let len = match tokio::time::timeout(SILENT, conn.recv(&mut b)).await {
+            Ok(Ok(len)) => len,
+            Ok(Err(_)) => break,
+            Err(_) => {
+                log::info!(
+                    "{addr}: nothing for {} s, its connection is closed",
+                    SILENT.as_secs()
+                );
+                let _ = conn.close().await;
+                break;
+            }
+        };
         if !authorized.read().expect("lock").contains_key(&fingerprint) {
             log::info!("{addr} is no longer authorized here: its connection is closed");
             let _ = conn.close().await;
@@ -469,14 +487,17 @@ async fn read_loop(
         }
     }
     log::info!("dtls client disconnected {addr:?}");
-    peer_capabilities.borrow_mut().remove(&addr);
-    clipboard.notify(ClipboardMsg::Disconnected { peer });
-    let mut conns = conns.lock().await;
-    let index = conns
-        .iter()
-        .position(|(a, _)| *a == addr)
-        .expect("connection not found");
-    conns.remove(index);
+    // this connection only: a newer one from the same address may be there
+    let mut list = conns.lock().await;
+    if let Some(index) = list.iter().position(|(_, c)| Arc::ptr_eq(c, &conn)) {
+        list.remove(index);
+    }
+    let newer = list.iter().any(|(a, _)| *a == addr);
+    drop(list);
+    if !newer {
+        peer_capabilities.borrow_mut().remove(&addr);
+        clipboard.notify(ClipboardMsg::Disconnected { peer });
+    }
     Ok(())
 }
 
