@@ -661,8 +661,10 @@ impl Config {
             if !(event.paths.contains(&self.config_path)
                 && matches!(
                     event.kind,
+                    // an editor that saves a new file and renames it over
+                    // the old one (as the daemon now does) gives a rename
                     EventKind::Create(_)
-                        | EventKind::Modify(ModifyKind::Data(_))
+                        | EventKind::Modify(ModifyKind::Data(_) | ModifyKind::Name(_))
                         | EventKind::Remove(_)
                 ))
             {
