@@ -21,6 +21,8 @@ use super::{
 const REFUSE_AFTER_FAILURE: Duration = Duration::from_secs(60);
 /// the streams this computer sent under, with the number it got to
 const KEPT_NUMBERS: usize = 32;
+/// how often listening is tried again after it failed to start
+const LISTEN_RETRY: Duration = Duration::from_secs(10);
 
 /// the streams handed out to one computer of the list
 struct Offer {
@@ -96,6 +98,11 @@ pub(crate) struct SoundControl {
     /// 0 again under its key would repeat nonces
     numbers: VecDeque<(StreamId, u32)>,
     error: Option<String>,
+    /// when `error` was a failure of playing, so that it goes once sound
+    /// plays again
+    play_error_at: Option<Instant>,
+    /// listening failed to start (the port was busy): when to try again
+    listen_retry: Option<Instant>,
     refuse: Option<(Instant, String)>,
     failures_tx: UnboundedSender<String>,
     /// why recording or playing stopped by itself, from their threads
@@ -130,6 +137,8 @@ impl SoundControl {
             sending: None,
             numbers: VecDeque::new(),
             error: None,
+            play_error_at: None,
+            listen_retry: None,
             refuse: None,
             failures_tx,
             failures,
@@ -140,7 +149,7 @@ impl SoundControl {
 
     /// whether the service has something to do every second
     pub(crate) fn active(&self) -> bool {
-        self.listener.is_some() || self.sending.is_some()
+        self.listener.is_some() || self.sending.is_some() || self.listen_retry.is_some()
     }
 
     /// starts or stops listening; when it stops, the computers to tell
@@ -153,24 +162,12 @@ impl SoundControl {
         if on && self.listener.is_none() {
             // a computer that listens does not send its own sound
             self.stop_sending();
-            let failures = self.failures_tx.clone();
-            match Listener::start(self.port, self.output(), move |e| {
-                let _ = failures.send(e);
-            }) {
-                Ok(listener) => {
-                    self.listener = Some(listener);
-                    self.error = None;
-                    self.next_offers = Instant::now();
-                }
-                Err(e) => {
-                    log::warn!("sound: {e}");
-                    self.error = Some(e);
-                }
-            }
+            self.try_listen();
             return Vec::new();
         }
         if !on {
             self.listener = None;
+            self.listen_retry = None;
             let told = self
                 .offers
                 .drain()
@@ -182,6 +179,33 @@ impl SoundControl {
             return told;
         }
         Vec::new()
+    }
+
+    /// starts listening; when it fails, tries again at the next tick after
+    /// [`LISTEN_RETRY`]. Whether the state changed.
+    fn try_listen(&mut self) -> bool {
+        let failures = self.failures_tx.clone();
+        match Listener::start(self.port, self.output(), move |e| {
+            let _ = failures.send(e);
+        }) {
+            Ok(listener) => {
+                self.listener = Some(listener);
+                self.error = None;
+                self.play_error_at = None;
+                self.listen_retry = None;
+                self.next_offers = Instant::now();
+                true
+            }
+            Err(e) => {
+                let changed = self.error.as_ref() != Some(&e);
+                if changed {
+                    log::warn!("sound: {e}");
+                }
+                self.error = Some(e);
+                self.listen_retry = Some(Instant::now() + LISTEN_RETRY);
+                changed
+            }
+        }
     }
 
     /// stops sending, keeping the number reached; whether it was sending
@@ -433,6 +457,7 @@ impl SoundControl {
             keep_speakers,
         });
         self.error = None;
+        self.play_error_at = None;
         Ok(())
     }
 
@@ -451,15 +476,35 @@ impl SoundControl {
 
     /// recording or playing stopped by itself
     pub(crate) fn failed(&mut self, why: String) {
-        if self.stop_sending() {
-            self.refuse = Some((Instant::now() + REFUSE_AFTER_FAILURE, why.clone()));
-        }
+        let now = Instant::now();
+        // what stopped the sending is refused for a while; a failure of
+        // playing goes once sound plays again
+        self.play_error_at = if self.stop_sending() {
+            self.refuse = Some((now + REFUSE_AFTER_FAILURE, why.clone()));
+            None
+        } else {
+            Some(now)
+        };
         self.error = Some(why);
     }
 
     /// every second: stops sending when the listening computer went quiet;
     /// whether something changed
     pub(crate) fn tick(&mut self) -> bool {
+        let mut changed = false;
+        if self.listen
+            && self.listener.is_none()
+            && self.listen_retry.is_some_and(|at| Instant::now() >= at)
+        {
+            changed |= self.try_listen();
+        }
+        if let (Some(at), Some(listener)) = (self.play_error_at, &self.listener) {
+            if listener.played_after(at) {
+                self.error = None;
+                self.play_error_at = None;
+                changed = true;
+            }
+        }
         if self
             .sending
             .as_ref()
@@ -469,7 +514,7 @@ impl SoundControl {
             self.stop_sending();
             return true;
         }
-        false
+        changed
     }
 
     /// what the window shows; `volume` gives the volume of a fingerprint
@@ -526,6 +571,15 @@ impl SoundControl {
     }
 }
 
+impl Drop for SoundControl {
+    fn drop(&mut self) {
+        // the speakers are back and the port free before the process ends
+        self.sending = None;
+        self.listener = None;
+        super::await_teardowns();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -564,5 +618,154 @@ mod tests {
         control.numbers.push_back(([1; 8], 500));
         assert_eq!(control.first_number(&[1; 8]), 500);
         assert_eq!(control.first_number(&[2; 8]), 0);
+    }
+
+    const KEY: &str = "0000000000000000000000000000000000000000000000000000000000000001";
+    const STREAM: &str = "0000000000000001";
+
+    fn sender_control(keep_speakers: bool) -> SoundControl {
+        SoundControl::new(SoundSettings {
+            send: true,
+            keep_speakers,
+            ..Default::default()
+        })
+    }
+
+    fn addr() -> SocketAddr {
+        "192.168.1.5:9".parse().unwrap()
+    }
+
+    fn incoming(
+        c: &mut SoundControl,
+        from: &str,
+        stream: &str,
+        microphone: bool,
+    ) -> Result<(), String> {
+        c.incoming(from, from, addr(), 4243, stream, KEY, microphone)
+    }
+
+    #[test]
+    fn the_same_listener_is_retargeted_not_restarted() {
+        let mut c = sender_control(false);
+        incoming(&mut c, "a", STREAM, false).unwrap();
+        incoming(&mut c, "a", "0000000000000002", false).unwrap();
+        // still the same sender: no stream was let go
+        assert!(c.numbers.is_empty());
+        let sending = c.sending.as_ref().unwrap();
+        assert_eq!(sending.sender.target.lock().unwrap().stream[7], 2);
+    }
+
+    #[test]
+    fn another_listener_waits_for_the_first_to_go_quiet() {
+        let mut c = sender_control(false);
+        incoming(&mut c, "a", STREAM, false).unwrap();
+        let e = incoming(&mut c, "b", "0000000000000002", false).unwrap_err();
+        assert!(e.contains("it sends its sound to"));
+        // its time ran out: the other one takes over, the first stream stays
+        c.sending.as_mut().unwrap().until = Instant::now();
+        incoming(&mut c, "b", "0000000000000002", false).unwrap();
+        assert_eq!(c.sending.as_ref().unwrap().listener, "b");
+        assert_eq!(c.numbers.len(), 1);
+    }
+
+    #[test]
+    fn a_computer_that_listens_or_sends_nothing_refuses() {
+        let mut c = sender_control(false);
+        c.send = false;
+        assert!(incoming(&mut c, "a", STREAM, false).is_err());
+        c.send = true;
+        c.listen = true;
+        assert!(incoming(&mut c, "a", STREAM, false).is_err());
+        c.listen = false;
+        assert!(incoming(&mut c, "a", "zz", false).is_err());
+        assert!(c.sending.is_none());
+    }
+
+    #[test]
+    fn after_a_failure_offers_are_refused_for_a_while() {
+        let mut c = sender_control(false);
+        incoming(&mut c, "a", STREAM, false).unwrap();
+        c.failed("recording: broken".into());
+        assert!(c.sending.is_none());
+        assert_eq!(
+            incoming(&mut c, "a", STREAM, false),
+            Err("recording: broken".into())
+        );
+        assert_eq!(c.error.as_deref(), Some("recording: broken"));
+        // the failure of a sender is not one of playing
+        assert!(c.play_error_at.is_none());
+        // the time passed
+        c.refuse = Some((Instant::now(), "x".into()));
+        assert!(incoming(&mut c, "a", STREAM, false).is_ok());
+        assert!(c.error.is_none());
+    }
+
+    #[test]
+    fn a_change_of_speakers_restarts_the_sending() {
+        let mut c = sender_control(false);
+        incoming(&mut c, "a", STREAM, false).unwrap();
+        // the listener now puts the sound into a microphone: the speakers
+        // keep playing, so the sender starts again
+        incoming(&mut c, "a", STREAM, true).unwrap();
+        assert_eq!(c.numbers.len(), 1);
+        assert!(c.sending.as_ref().unwrap().keep_speakers);
+        // the setting changes: stopped, to start again at the next offer
+        let mut c = sender_control(false);
+        incoming(&mut c, "a", STREAM, false).unwrap();
+        c.set_keep_speakers(true);
+        assert!(c.sending.is_none());
+        incoming(&mut c, "a", STREAM, false).unwrap();
+        assert!(c.sending.as_ref().unwrap().keep_speakers);
+        // unchanged: not stopped
+        c.set_keep_speakers(true);
+        assert!(c.sending.is_some());
+    }
+
+    #[test]
+    fn a_failure_of_playing_goes_once_sound_plays_again() {
+        let mut c = SoundControl::new(SoundSettings {
+            listen: true,
+            ..Default::default()
+        });
+        if c.listener.is_none() {
+            return;
+        }
+        c.failed("playing: broken".into());
+        assert!(c.play_error_at.is_some());
+        assert!(!c.tick(), "nothing played since");
+        assert_eq!(c.error.as_deref(), Some("playing: broken"));
+        *c.listener.as_ref().unwrap().played.lock().unwrap() =
+            Some(Instant::now() + Duration::from_millis(1));
+        assert!(c.tick());
+        assert!(c.error.is_none() && c.play_error_at.is_none());
+    }
+
+    #[test]
+    fn listening_that_failed_to_start_is_tried_again() {
+        // the port is busy
+        let busy = std::net::UdpSocket::bind("[::]:0")
+            .or_else(|_| std::net::UdpSocket::bind("0.0.0.0:0"))
+            .unwrap();
+        let port = busy.local_addr().unwrap().port();
+        let mut c = SoundControl::new(SoundSettings {
+            listen: true,
+            port,
+            ..Default::default()
+        });
+        if !super::super::SUPPORTED {
+            return;
+        }
+        assert!(c.listener.is_none() && c.error.is_some());
+        assert!(c.active(), "the service keeps ticking");
+        assert!(!c.tick(), "not yet");
+        // the port is free and the time came
+        drop(busy);
+        c.listen_retry = Some(Instant::now());
+        assert!(c.tick());
+        assert!(c.listener.is_some() && c.error.is_none());
+        assert!(c.listen_retry.is_none());
+        // listening off: no more retries
+        c.set_listen(false);
+        assert!(!c.active());
     }
 }
