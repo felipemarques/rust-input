@@ -7,6 +7,14 @@ Writing an entry: a `- ` line per change people will notice, in plain words, und
 between backticks. Each change is translated like the texts of the program: `cargo run -p rustinput-i18n --example
 update-po` puts it in `po/` (context `changelog`), and the window shows it in the language of the windows.
 
+## 0.67.0
+
+- Sound: when the speakers or the microphone of the computer that listens stop working, RustInput tries them again every 10 seconds instead of hundreds of times a second, and the message about it goes away once the sound plays again.
+- Sound: when another program holds the port for listening, RustInput tries again every 10 seconds; before, it gave up until it was restarted.
+- Sound: the sending goes on when the address of the computer that listens changes between IPv4 and IPv6.
+- Sound: listening uses less processor while nothing plays.
+- "Identify monitors" works again after a failure while showing the numbers; before, it did nothing until RustInput was restarted.
+
 ## 0.66.1
 
 - When the other computer goes to sleep or is switched off, RustInput no longer keeps a processor core busy until it comes back; the connection is closed after 10 seconds.
