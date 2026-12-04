@@ -450,7 +450,9 @@ pub(super) async fn read_loop(r: Reader, mut reader: ReadHalf<Stream>) {
                             "file channel: {} does not come ({why})",
                             rustinput_ipc::visible_name(&path)
                         );
-                        c.left_out.push(LeftOut::new(path, &why, detail));
+                        if c.left_out.len() < super::wire::MAX_LEFT_OUT {
+                            c.left_out.push(LeftOut::new(path, &why, detail));
+                        }
                     }
                     Err(e) => {
                         let c = current.take().expect("current transfer");
