@@ -612,7 +612,10 @@ impl Service {
                 self.update_link(handle, link);
                 self.save_config();
             }
-            FrontendRequest::Arrangement => self.show_arrangement(true),
+            FrontendRequest::Arrangement => {
+                arrangement::forget_monitors();
+                self.show_arrangement(true)
+            }
             FrontendRequest::Arrange(layout) => self.arrange(layout),
             FrontendRequest::IdentifyMonitors => self.identify_monitors(),
             FrontendRequest::ResolveDns(handle) => self.resolve(handle),
@@ -1386,12 +1389,11 @@ impl Service {
     /// stops sending to a computer that went quiet, tells the window
     fn sound_turn(&mut self) {
         let clients = self.sound_clients();
-        let keys = self.authorized_keys.read().expect("lock").clone();
         for offer in self.sound.offers_due(&clients) {
             let (cert, addrs, keys) = (
                 self.cert.clone(),
                 self.client_addrs(offer.handle),
-                keys.clone(),
+                self.authorized_keys.clone(),
             );
             let results = self.sound_results_tx.clone();
             tokio::task::spawn_local(async move {
@@ -1407,7 +1409,7 @@ impl Service {
                         }
                     },
                 };
-                if !keys.contains_key(&expected) {
+                if !keys.read().expect("lock").contains_key(&expected) {
                     let why = "it is not authorized here".to_owned();
                     let _ = results.send((handle, Some(expected), stream, Err(why)));
                     return;
