@@ -4,10 +4,10 @@ use rustinput_proto::{Datagram, HANDSHAKE_PROBE, MAX_DATAGRAM_SIZE, MAX_EVENT_SI
 use rustls::pki_types::CertificateDer;
 use std::{
     cell::RefCell,
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{HashMap, HashSet},
     net::{IpAddr, SocketAddr},
     rc::Rc,
-    sync::{Arc, Mutex, RwLock},
+    sync::{Arc, RwLock},
 };
 use thiserror::Error;
 use tokio::{
@@ -25,8 +25,6 @@ use crate::crypto;
 use crate::dtls_listen::DtlsListener;
 use crate::netstats::NetStats;
 
-/// the connection attempts of strangers kept for the window, the latest
-const MAX_ATTEMPTS_KEPT: usize = 16;
 /// a connection that sent nothing for this long is closed: a connected
 /// device pings twice a second (0.66.1)
 const SILENT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -160,12 +158,10 @@ impl RustInputListener {
         let (listen_tx, listen_rx) = channel();
         let (request_port_change, mut request_port_change_rx) = channel();
         let (port_changed_tx, port_changed) = channel();
-        let connection_attempts: Arc<Mutex<VecDeque<String>>> = Default::default();
 
         let authorized = authorized_keys.clone();
         let still_authorized = authorized_keys.clone();
         let verify_peer_certificate: Option<VerifyPeerCertificateFn> = {
-            let connection_attempts = connection_attempts.clone();
             Some(Arc::new(
                 move |certs: &[Vec<u8>], _chains: &[CertificateDer<'static>]| {
                     // exactly one certificate: anything else is refused (it
@@ -178,12 +174,6 @@ impl RustInputListener {
                     if authorized.read().expect("lock").contains_key(&fingerprint) {
                         Ok(())
                     } else {
-                        let mut attempts = connection_attempts.lock().expect("lock");
-                        // the latest ones; strangers can try without end
-                        if attempts.len() >= MAX_ATTEMPTS_KEPT {
-                            attempts.pop_front();
-                        }
-                        attempts.push_back(fingerprint);
                         Err(webrtc_dtls::Error::ErrVerifyDataMismatch)
                     }
                 },
@@ -208,7 +198,6 @@ impl RustInputListener {
         let conns_clone = conns.clone();
         let listen_task: JoinHandle<()> = {
             let listen_tx = listen_tx.clone();
-            let connection_attempts = connection_attempts.clone();
             spawn_local(async move {
                 loop {
                     tokio::select! {
@@ -247,12 +236,18 @@ impl RustInputListener {
                                 listen_tx.send(ListenEvent::Accept { addr, fingerprint }).expect("channel closed");
                                 spawn_local(read_loop(conns_clone.clone(), addr, conn, listen_tx.clone(), clipboard.clone(), capabilities.clone(), Admission { switched_off: off.clone(), authorized: still_authorized.clone(), fingerprints: known_fingerprints.clone() }));
                             },
-                            Err(webrtc_dtls::Error::ErrVerifyDataMismatch) => {
-                                if let Some(fingerprint) = connection_attempts.lock().expect("lock").pop_front() {
+                            Err(failed) => match (failed.error, failed.fingerprint) {
+                                // the certificate refused is the one of this
+                                // handshake, not the next one in a queue
+                                (webrtc_dtls::Error::ErrVerifyDataMismatch, Some(fingerprint)) => {
                                     listen_tx.send(ListenEvent::Rejected { fingerprint }).expect("channel closed");
                                 }
-                            }
-                            Err(e) => log::warn!("accept: {e}"),
+                                (webrtc_dtls::Error::ErrVerifyDataMismatch, None) => {}
+                                (e, _) => crate::ratelog::stranger(
+                                    failed.addr.ip(),
+                                    format_args!("accept: {e}"),
+                                ),
+                            },
                         },
                         port = request_port_change_rx.recv() => {
                             let port = port.expect("channel closed");

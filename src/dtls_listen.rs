@@ -26,7 +26,7 @@
 use std::{
     collections::HashMap,
     io,
-    net::SocketAddr,
+    net::{IpAddr, SocketAddr},
     sync::{Arc, Mutex, Weak},
     time::{Duration, Instant},
 };
@@ -58,7 +58,88 @@ const MAX_DATAGRAM: usize = 64 * 1024;
 const HANDSHAKE: u8 = 22;
 const RECORD_HEADER: usize = 13;
 
-pub(crate) type Accepted = Result<(Arc<dyn Conn + Send + Sync>, SocketAddr), webrtc_dtls::Error>;
+/// handshakes started per second in all, and from one address (with the
+/// same number as a burst): the source can be forged, but the limit is on
+/// the start, before anything is copied, spawned or generated
+const START_RATE: f64 = 50.0;
+const START_RATE_FROM: f64 = 5.0;
+/// addresses the limit remembers, at most
+const MAX_LIMITED: usize = 1024;
+
+/// a token bucket
+struct Bucket {
+    tokens: f64,
+    at: Instant,
+}
+
+impl Bucket {
+    fn new(burst: f64, now: Instant) -> Self {
+        Self {
+            tokens: burst,
+            at: now,
+        }
+    }
+
+    /// takes a token, refilled at `rate` per second up to `rate`
+    fn take(&mut self, rate: f64, now: Instant) -> bool {
+        let passed = now.saturating_duration_since(self.at).as_secs_f64();
+        self.tokens = (self.tokens + passed * rate).min(rate);
+        self.at = now;
+        if self.tokens >= 1.0 {
+            self.tokens -= 1.0;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// how fast new handshakes may start, overall and per source address
+struct StartLimit {
+    all: Bucket,
+    from: HashMap<IpAddr, Bucket>,
+}
+
+impl StartLimit {
+    fn new(now: Instant) -> Self {
+        Self {
+            all: Bucket::new(START_RATE, now),
+            from: HashMap::new(),
+        }
+    }
+
+    /// whether a handshake from `ip` may start now
+    fn allow(&mut self, ip: IpAddr, now: Instant) -> bool {
+        if self.from.len() >= MAX_LIMITED && !self.from.contains_key(&ip) {
+            // forget those that would be full again by now
+            self.from
+                .retain(|_, b| now.saturating_duration_since(b.at).as_secs_f64() < 1.0);
+            if self.from.len() >= MAX_LIMITED {
+                return false;
+            }
+        }
+        let bucket = self
+            .from
+            .entry(ip)
+            .or_insert_with(|| Bucket::new(START_RATE_FROM, now));
+        if !bucket.take(START_RATE_FROM, now) {
+            return false;
+        }
+        self.all.take(START_RATE, now)
+    }
+}
+
+/// a handshake that failed, with the address it came from and, when the
+/// certificate of the other side was refused, its fingerprint (0.72.0: it
+/// travels with the failure, not in a queue that goes by order)
+#[derive(Debug)]
+pub(crate) struct Failed {
+    pub(crate) error: webrtc_dtls::Error,
+    pub(crate) addr: SocketAddr,
+    pub(crate) fingerprint: Option<String>,
+}
+
+pub(crate) type Accepted = Result<(Arc<dyn Conn + Send + Sync>, SocketAddr), Failed>;
 
 /// the connection of one remote address
 struct Slot {
@@ -256,6 +337,9 @@ async fn demux(
 ) {
     let mut buf = vec![0u8; MAX_DATAGRAM];
     let mut next_id = 0u64;
+    let mut limit = StartLimit::new(Instant::now());
+    let mut limited = 0u64;
+    let mut last_report = Instant::now();
     loop {
         let (n, from) = match socket.recv_from(&mut buf).await {
             Ok(received) => received,
@@ -266,7 +350,6 @@ async fn demux(
                 continue;
             }
         };
-        let datagram = buf[..n].to_vec();
         let known = table
             .slots
             .lock()
@@ -275,13 +358,25 @@ async fn demux(
             .map(|s| s.datagrams.clone());
         if let Some(datagrams) = known {
             // full: dropped, as the network could have
-            let _ = datagrams.try_send(datagram);
+            let _ = datagrams.try_send(buf[..n].to_vec());
             continue;
         }
         // only a handshake opens a connection
-        if n < RECORD_HEADER || datagram[0] != HANDSHAKE {
+        if n < RECORD_HEADER || buf[0] != HANDSHAKE {
             continue;
         }
+        // not too fast, and before anything is copied or spawned
+        let now = Instant::now();
+        if !limit.allow(from.ip(), now) {
+            limited += 1;
+            if now.duration_since(last_report) >= Duration::from_secs(60) {
+                log::info!("dtls: {limited} handshakes dropped for starting too fast");
+                limited = 0;
+                last_report = now;
+            }
+            continue;
+        }
+        let datagram = buf[..n].to_vec();
         next_id += 1;
         let id = next_id;
         let (tx, rx) = mpsc::channel(QUEUE);
@@ -309,7 +404,21 @@ async fn demux(
             datagrams: AsyncMutex::new(rx),
             table: Arc::downgrade(&table),
         });
-        let (config, accepted, table) = (config.clone(), accepted.clone(), table.clone());
+        // the fingerprint of the certificate this handshake refuses
+        let refused: Arc<Mutex<Option<String>>> = Arc::default();
+        let mut config = config.clone();
+        if let Some(inner) = config.verify_peer_certificate.take() {
+            let refused = refused.clone();
+            config.verify_peer_certificate = Some(Arc::new(move |certs, chains| {
+                let result = inner(certs, chains);
+                if let ([cert], Err(_)) = (certs, &result) {
+                    *refused.lock().expect("lock") =
+                        Some(crate::crypto::generate_fingerprint(cert));
+                }
+                result
+            }));
+        }
+        let (accepted, table) = (accepted.clone(), table.clone());
         tokio::spawn(async move {
             match timeout(HANDSHAKE_TIMEOUT, DTLSConn::new(peer, config, false, None)).await {
                 Ok(Ok(conn)) => {
@@ -317,9 +426,15 @@ async fn demux(
                     let conn: Arc<dyn Conn + Send + Sync> = Arc::new(conn);
                     let _ = accepted.send(Ok((conn, from))).await;
                 }
-                Ok(Err(e)) => {
+                Ok(Err(error)) => {
                     table.remove(from, id);
-                    let _ = accepted.send(Err(e)).await;
+                    let fingerprint = refused.lock().expect("lock").take();
+                    let failed = Failed {
+                        error,
+                        addr: from,
+                        fingerprint,
+                    };
+                    let _ = accepted.send(Err(failed)).await;
                 }
                 Err(_) => {
                     table.remove(from, id);
@@ -376,6 +491,28 @@ mod tests {
             "not forgotten"
         );
         drop(tx);
+    }
+
+    #[test]
+    fn handshakes_start_at_a_limited_rate() {
+        let start = Instant::now();
+        let mut limit = StartLimit::new(start);
+        let one: IpAddr = "192.168.1.7".parse().unwrap();
+        let other: IpAddr = "192.168.1.8".parse().unwrap();
+        let passed = (0..20).filter(|_| limit.allow(one, start)).count();
+        assert_eq!(passed, START_RATE_FROM as usize);
+        // another address is not held back by it
+        assert!(limit.allow(other, start));
+        // a second later it has its tokens again
+        let later = start + Duration::from_secs(1);
+        assert!(limit.allow(one, later));
+        // all together: no more than the overall rate
+        let mut limit = StartLimit::new(start);
+        let passed = (0..=255u8)
+            .flat_map(|a| (0..4u8).map(move |b| IpAddr::from([10, 0, b, a])))
+            .filter(|ip| limit.allow(*ip, start))
+            .count();
+        assert_eq!(passed, START_RATE as usize);
     }
 
     fn slot(id: u64, pending: Option<Instant>) -> Slot {
