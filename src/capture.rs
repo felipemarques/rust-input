@@ -163,7 +163,7 @@ impl Capture {
         capture_type: CaptureType,
         link: EdgeLink,
     ) {
-        let pos = to_capture_pos(pos);
+        let pos = crate::convert::to_capture_pos(pos);
         self.request_tx
             .send(CaptureRequest::Create(handle, pos, capture_type, link))
             .expect("channel closed");
@@ -318,20 +318,20 @@ impl CaptureTask {
             .any(|&(_, p, t, _)| p == pos && t == CaptureType::Default)
     }
 
-    fn get_pos(&self, handle: CaptureHandle) -> Position {
+    /// `None` for a handle already destroyed: the events of the backend
+    /// can still come for it
+    fn get_pos(&self, handle: CaptureHandle) -> Option<Position> {
         self.captures
             .iter()
             .find(|(h, ..)| *h == handle)
-            .expect("no such capture")
-            .1
+            .map(|c| c.1)
     }
 
-    fn get_type(&self, handle: CaptureHandle) -> CaptureType {
+    fn get_type(&self, handle: CaptureHandle) -> Option<CaptureType> {
         self.captures
             .iter()
             .find(|(h, ..)| *h == handle)
-            .expect("no such capture")
-            .2
+            .map(|c| c.2)
     }
 
     async fn run(mut self) {
@@ -374,7 +374,7 @@ impl CaptureTask {
             _ = self.cancellation_token.cancelled() => return Ok(()),
         };
 
-        let _capture_guard = DropGuard::new(
+        let _capture_guard = crate::convert::DropGuard::new(
             self.event_tx.clone(),
             ICaptureEvent::CaptureEnabled,
             ICaptureEvent::CaptureDisabled,
@@ -568,6 +568,17 @@ impl CaptureTask {
             return capture.release().await;
         }
 
+        // a late event of a capture already destroyed: ignored, but the
+        // input it holds is given back
+        let (Some(pos), Some(kind)) = (self.get_pos(handle), self.get_type(handle)) else {
+            log::debug!("({handle}): event for a capture that is gone, ignored");
+            if event == CaptureEvent::Begin {
+                self.entering = false;
+                return capture.release().await;
+            }
+            return Ok(());
+        };
+
         // the keyboard shortcuts while the pointer is on another device:
         // the keys still go there too
         if self.active_client.is_some() && self.hotkeys_on {
@@ -604,7 +615,7 @@ impl CaptureTask {
         // not go to another one from there. Giving the pointer back to the
         // computer controlling this one (`EnterOnly`) still goes through.
         if event == CaptureEvent::Begin
-            && self.get_type(handle) == CaptureType::Default
+            && kind == CaptureType::Default
             && crate::lock::secure_desktop()
         {
             self.entering = false;
@@ -624,7 +635,7 @@ impl CaptureTask {
         // pointer going there and coming back at once
         if event == CaptureEvent::Begin
             && self.active_client != Some(handle)
-            && self.get_type(handle) == CaptureType::Default
+            && kind == CaptureType::Default
             && self.conn.refuses(handle)
         {
             self.entering = false;
@@ -647,10 +658,10 @@ impl CaptureTask {
         }
 
         // enter only capture (for incoming connections)
-        if self.get_type(handle) == CaptureType::EnterOnly {
+        if kind == CaptureType::EnterOnly {
             // if there is no active outgoing connection at the current capture,
             // we release the capture
-            if !self.is_default_capture_at(self.get_pos(handle)) {
+            if !self.is_default_capture_at(pos) {
                 log::info!("releasing capture: no active client at this position");
                 capture.release().await?;
             }
@@ -667,7 +678,7 @@ impl CaptureTask {
                 .expect("channel closed");
         }
 
-        let opposite_pos = to_proto_pos(self.get_pos(handle).opposite());
+        let opposite_pos = crate::convert::to_proto_pos(pos.opposite());
         // tell clients that can place their pointer where it left this
         // device, the same place along their part of the edge, and which
         // part of their edge leads back here
@@ -727,7 +738,7 @@ impl CaptureTask {
         fraction: f64,
     ) -> Result<(), CaptureError> {
         match self.active_client {
-            Some(handle) if Edge::from(self.get_pos(handle)) == edge => {
+            Some(handle) if self.get_pos(handle).map(Edge::from) == Some(edge) => {
                 self.release_capture_to(capture, Some(fraction)).await?
             }
             Some(_) => self.release_capture(capture).await?,
@@ -821,43 +832,4 @@ enum State {
     #[default]
     WaitingForAck,
     Sending,
-}
-
-fn to_capture_pos(pos: rustinput_ipc::Position) -> input_capture::Position {
-    match pos {
-        rustinput_ipc::Position::Left => input_capture::Position::Left,
-        rustinput_ipc::Position::Right => input_capture::Position::Right,
-        rustinput_ipc::Position::Top => input_capture::Position::Top,
-        rustinput_ipc::Position::Bottom => input_capture::Position::Bottom,
-    }
-}
-
-fn to_proto_pos(pos: input_capture::Position) -> rustinput_proto::Position {
-    match pos {
-        input_capture::Position::Left => rustinput_proto::Position::Left,
-        input_capture::Position::Right => rustinput_proto::Position::Right,
-        input_capture::Position::Top => rustinput_proto::Position::Top,
-        input_capture::Position::Bottom => rustinput_proto::Position::Bottom,
-    }
-}
-
-struct DropGuard<T> {
-    tx: Sender<T>,
-    on_drop: Option<T>,
-}
-
-impl<T> DropGuard<T> {
-    fn new(tx: Sender<T>, on_new: T, on_drop: T) -> Self {
-        tx.send(on_new).expect("channel closed");
-        let on_drop = Some(on_drop);
-        Self { tx, on_drop }
-    }
-}
-
-impl<T> Drop for DropGuard<T> {
-    fn drop(&mut self) {
-        self.tx
-            .send(self.on_drop.take().expect("item"))
-            .expect("channel closed");
-    }
 }

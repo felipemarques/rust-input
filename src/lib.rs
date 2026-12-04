@@ -5,6 +5,7 @@ pub mod client;
 mod clipboard;
 pub mod config;
 mod connect;
+mod convert;
 mod crypto;
 pub(crate) mod discovery;
 mod dns;

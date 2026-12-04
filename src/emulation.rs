@@ -7,7 +7,7 @@ use input_event::{
     edge::{Edge, Span},
 };
 use local_channel::mpsc::{Receiver, Sender, channel};
-use rustinput_proto::{CAP_CURSOR_POSITION, CAP_PAUSE, CAP_SWITCHED_OFF, Position, ProtoEvent};
+use rustinput_proto::{CAP_CURSOR_POSITION, CAP_PAUSE, CAP_SWITCHED_OFF, ProtoEvent};
 use std::{
     cell::Cell,
     collections::{HashMap, HashSet},
@@ -178,6 +178,30 @@ impl Emulation {
     }
 }
 
+/// A peer that sent nothing for this long is taken as gone and its keys are
+/// let go. Peers ping every 500 ms: a second was too short for a stall of
+/// the network or of this device.
+const RESPONSE_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// forgets the peers that sent nothing since `limit` before `now`, and
+/// returns them
+fn silent_peers(
+    last_response: &mut HashMap<SocketAddr, Instant>,
+    now: Instant,
+    limit: Duration,
+) -> Vec<SocketAddr> {
+    let mut gone = Vec::new();
+    last_response.retain(|&addr, at| {
+        if now.saturating_duration_since(*at) > limit {
+            gone.push(addr);
+            false
+        } else {
+            true
+        }
+    });
+    gone
+}
+
 struct ListenTask {
     listener: RustInputListener,
     emulation_proxy: EmulationProxy,
@@ -187,7 +211,7 @@ struct ListenTask {
 
 impl ListenTask {
     async fn run(mut self) {
-        let mut interval = tokio::time::interval(Duration::from_secs(5));
+        let mut interval = tokio::time::interval(Duration::from_secs(1));
         let mut last_response = HashMap::new();
         let mut rejected_connections = HashMap::new();
         // devices currently controlling this one, the pointer is only placed
@@ -224,7 +248,7 @@ impl ListenTask {
                                 let at = match event {
                                     ProtoEvent::EnterAt(_, fraction) | ProtoEvent::EnterSpan { at: fraction, .. } if first => {
                                         log::debug!("{addr} entered at {fraction:.3} along the {pos} edge");
-                                        Some((to_edge(pos), fraction))
+                                        Some((crate::convert::to_edge(pos), fraction))
                                     }
                                     _ => None,
                                 };
@@ -237,7 +261,7 @@ impl ListenTask {
                                     log::info!("releasing capture: {addr} entered this device");
                                     self.event_tx.send(EmulationEvent::ReleaseNotify { at }).expect("channel closed");
                                     self.listener.reply(addr, ProtoEvent::Ack(0)).await;
-                                    self.event_tx.send(EmulationEvent::Entered{addr, pos: to_ipc_pos(pos), fingerprint, span}).expect("channel closed");
+                                    self.event_tx.send(EmulationEvent::Entered{addr, pos: crate::convert::to_ipc_pos(pos), fingerprint, span}).expect("channel closed");
                                 }
                             }
                             ProtoEvent::Leave(_) => {
@@ -367,17 +391,12 @@ impl ListenTask {
                     EmulationRequest::Terminate => break,
                 },
                 _ = interval.tick() => {
-                    last_response.retain(|&addr,instant| {
-                        if instant.elapsed() > Duration::from_secs(1) {
-                            log::warn!("releasing keys: {addr} not responding!");
-                            entered.remove(&addr);
-                            self.emulation_proxy.remove(addr);
-                            self.event_tx.send(EmulationEvent::Disconnected { addr }).expect("channel closed");
-                            false
-                        } else {
-                            true
-                        }
-                    });
+                    for addr in silent_peers(&mut last_response, Instant::now(), RESPONSE_TIMEOUT) {
+                        log::warn!("releasing keys: {addr} not responding!");
+                        entered.remove(&addr);
+                        self.emulation_proxy.remove(addr);
+                        self.event_tx.send(EmulationEvent::Disconnected { addr }).expect("channel closed");
+                    }
                 }
             }
         }
@@ -518,7 +537,7 @@ impl EmulationTask {
         };
 
         // used to send enabled and disabled events
-        let _emulation_guard = DropGuard::new(
+        let _emulation_guard = crate::convert::DropGuard::new(
             self.event_tx.clone(),
             EmulationEvent::EmulationEnabled,
             EmulationEvent::EmulationDisabled,
@@ -583,24 +602,6 @@ impl EmulationTask {
     }
 }
 
-fn to_edge(pos: Position) -> Edge {
-    match pos {
-        Position::Left => Edge::Left,
-        Position::Right => Edge::Right,
-        Position::Top => Edge::Top,
-        Position::Bottom => Edge::Bottom,
-    }
-}
-
-fn to_ipc_pos(pos: Position) -> rustinput_ipc::Position {
-    match pos {
-        Position::Left => rustinput_ipc::Position::Left,
-        Position::Right => rustinput_ipc::Position::Right,
-        Position::Top => rustinput_ipc::Position::Top,
-        Position::Bottom => rustinput_ipc::Position::Bottom,
-    }
-}
-
 async fn wait_for_termination(rx: &mut Receiver<ProxyRequest>) {
     loop {
         match rx.recv().await.expect("channel closed") {
@@ -612,23 +613,22 @@ async fn wait_for_termination(rx: &mut Receiver<ProxyRequest>) {
     }
 }
 
-struct DropGuard<T> {
-    tx: Sender<T>,
-    on_drop: Option<T>,
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-impl<T> DropGuard<T> {
-    fn new(tx: Sender<T>, on_new: T, on_drop: T) -> Self {
-        tx.send(on_new).expect("channel closed");
-        let on_drop = Some(on_drop);
-        Self { tx, on_drop }
-    }
-}
-
-impl<T> Drop for DropGuard<T> {
-    fn drop(&mut self) {
-        self.tx
-            .send(self.on_drop.take().expect("item"))
-            .expect("channel closed");
+    #[test]
+    fn a_peer_is_gone_only_after_the_timeout() {
+        let a: SocketAddr = "192.168.1.5:1".parse().unwrap();
+        let b: SocketAddr = "192.168.1.6:1".parse().unwrap();
+        let now = Instant::now();
+        let mut last = HashMap::new();
+        // pinged 1.5 s ago (a stall): kept; 4 s ago: gone
+        last.insert(a, now - Duration::from_millis(1500));
+        last.insert(b, now - Duration::from_secs(4));
+        let gone = silent_peers(&mut last, now, RESPONSE_TIMEOUT);
+        assert_eq!(gone, vec![b]);
+        assert!(last.contains_key(&a) && !last.contains_key(&b));
+        assert!(silent_peers(&mut last, now, RESPONSE_TIMEOUT).is_empty());
     }
 }

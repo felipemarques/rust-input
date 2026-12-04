@@ -1,9 +1,6 @@
 use futures::{Stream, StreamExt};
 use local_channel::mpsc::{Receiver, Sender, channel};
-use rustinput_proto::{
-    CAP_CURSOR_POSITION, CAP_EDGE_SPAN, CAP_PAUSE, CAP_SWITCHED_OFF, Datagram, HANDSHAKE_PROBE,
-    MAX_DATAGRAM_SIZE, MAX_EVENT_SIZE, ProtoEvent,
-};
+use rustinput_proto::{Datagram, HANDSHAKE_PROBE, MAX_DATAGRAM_SIZE, MAX_EVENT_SIZE, ProtoEvent};
 use rustls::pki_types::CertificateDer;
 use std::{
     cell::RefCell,
@@ -19,13 +16,11 @@ use tokio::{
 };
 use webrtc_dtls::{
     config::{ClientAuthType::RequireAnyClientCert, Config, ExtendedMasterSecretType},
-    conn::DTLSConn,
     crypto::Certificate,
 };
 use webrtc_util::{Conn, Error};
 
 use crate::clipboard::{ClipboardHandle, ClipboardMsg, Peer};
-use crate::config::local_commit;
 use crate::crypto;
 use crate::dtls_listen::DtlsListener;
 use crate::netstats::NetStats;
@@ -50,6 +45,11 @@ type ArcConn = Arc<dyn Conn + Send + Sync>;
 
 /// optional features announced by the connected devices
 type PeerCapabilities = Rc<RefCell<HashMap<SocketAddr, u32>>>;
+
+/// the certificate (fingerprint) of each connected device, kept while the
+/// connection lasts: asking the DTLS state for it at every ping took a lock
+/// and a hash of the certificate (0.66.2)
+type PeerFingerprints = Rc<RefCell<HashMap<SocketAddr, String>>>;
 
 /// The computers switched off in the list of this one (0.53.0): like in
 /// the list, they neither control this one nor send it their clipboard.
@@ -123,6 +123,7 @@ pub(crate) struct RustInputListener {
     request_port_change: Sender<u16>,
     port_changed: Receiver<Result<u16, ListenerCreationError>>,
     peer_capabilities: PeerCapabilities,
+    fingerprints: PeerFingerprints,
     switched_off: Rc<RefCell<SwitchedOff>>,
     clipboard: ClipboardHandle,
 }
@@ -198,6 +199,8 @@ impl RustInputListener {
             Rc::new(AsyncMutex::new(Vec::new()));
         let peer_capabilities = PeerCapabilities::default();
         let capabilities = peer_capabilities.clone();
+        let fingerprints = PeerFingerprints::default();
+        let known_fingerprints = fingerprints.clone();
         let switched_off: Rc<RefCell<SwitchedOff>> = Rc::default();
         let off = switched_off.clone();
         let clipboard_kept = clipboard.clone();
@@ -234,12 +237,15 @@ impl RustInputListener {
                                 }
                                 conns.push((addr, conn.clone()));
                                 drop(conns);
+                                // known before the service hears of the
+                                // connection
+                                known_fingerprints.borrow_mut().insert(addr, fingerprint.clone());
                                 for (a, c) in older {
                                     log::info!("{a}: closed, {addr} is the same device connected again");
                                     let _ = c.close().await;
                                 }
                                 listen_tx.send(ListenEvent::Accept { addr, fingerprint }).expect("channel closed");
-                                spawn_local(read_loop(conns_clone.clone(), addr, conn, listen_tx.clone(), clipboard.clone(), capabilities.clone(), Admission { switched_off: off.clone(), authorized: still_authorized.clone() }));
+                                spawn_local(read_loop(conns_clone.clone(), addr, conn, listen_tx.clone(), clipboard.clone(), capabilities.clone(), Admission { switched_off: off.clone(), authorized: still_authorized.clone(), fingerprints: known_fingerprints.clone() }));
                             },
                             Err(webrtc_dtls::Error::ErrVerifyDataMismatch) => {
                                 if let Some(fingerprint) = connection_attempts.lock().expect("lock").pop_front() {
@@ -275,6 +281,7 @@ impl RustInputListener {
             port_changed,
             request_port_change,
             peer_capabilities,
+            fingerprints,
             switched_off,
             clipboard: clipboard_kept,
         })
@@ -347,22 +354,7 @@ impl RustInputListener {
     }
 
     pub(crate) async fn get_certificate_fingerprint(&self, addr: SocketAddr) -> Option<String> {
-        if let Some(conn) = self
-            .conns
-            .lock()
-            .await
-            .iter()
-            .find(|(a, _)| *a == addr)
-            .map(|(_, c)| c.clone())
-        {
-            let conn: &DTLSConn = conn.as_any().downcast_ref().expect("dtls conn");
-            let certs = conn.connection_state().await.peer_certificates;
-            let cert = certs.first()?;
-            let fingerprint = crypto::generate_fingerprint(cert);
-            Some(fingerprint)
-        } else {
-            None
-        }
+        self.fingerprints.borrow().get(&addr).cloned()
     }
 }
 
@@ -381,6 +373,7 @@ impl Stream for RustInputListener {
 struct Admission {
     switched_off: Rc<RefCell<SwitchedOff>>,
     authorized: crate::files::tls::AuthorizedKeys,
+    fingerprints: PeerFingerprints,
 }
 
 async fn read_loop(
@@ -395,6 +388,7 @@ async fn read_loop(
     let Admission {
         switched_off,
         authorized,
+        fingerprints,
     } = admission;
     // every connection reaching this point presented an authorized
     // certificate; one the user no longer authorizes is closed at its next
@@ -432,18 +426,12 @@ async fn read_loop(
                 // The connect side asks whether we know the newer
                 // events: answer with our build and features. It will
                 // then send its own (see `connect::receive_loop`).
-                let hello = ProtoEvent::Hello {
-                    commit: local_commit(),
-                };
-                let flags = CAP_CURSOR_POSITION
-                    | CAP_EDGE_SPAN
-                    | CAP_PAUSE
-                    | CAP_SWITCHED_OFF
-                    | clipboard.capabilities();
-                for event in [hello, ProtoEvent::Capabilities(flags)] {
-                    let (buf, len): ([u8; MAX_EVENT_SIZE], usize) = event.into();
-                    let _ = conn.send(&buf[..len]).await;
-                }
+                crate::connect::introduce(
+                    &conn,
+                    addr,
+                    crate::connect::capability_flags(clipboard.capabilities()),
+                )
+                .await;
             }
             Ok(Datagram::Event(ProtoEvent::Capabilities(flags))) => {
                 peer_capabilities.borrow_mut().insert(addr, flags);
@@ -496,6 +484,7 @@ async fn read_loop(
     drop(list);
     if !newer {
         peer_capabilities.borrow_mut().remove(&addr);
+        fingerprints.borrow_mut().remove(&addr);
         clipboard.notify(ClipboardMsg::Disconnected { peer });
     }
     Ok(())
@@ -506,6 +495,7 @@ mod tests {
     use super::*;
     use std::time::Duration;
     use webrtc_dtls::cipher_suite::CipherSuiteId;
+    use webrtc_dtls::conn::DTLSConn;
 
     #[test]
     fn a_computer_switched_off_is_refused() {
