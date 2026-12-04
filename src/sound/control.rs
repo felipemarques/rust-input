@@ -646,6 +646,10 @@ mod tests {
 
     #[test]
     fn the_same_listener_is_retargeted_not_restarted() {
+        // (macOS has no sound to share)
+        if !super::super::SUPPORTED {
+            return;
+        }
         let mut c = sender_control(false);
         incoming(&mut c, "a", STREAM, false).unwrap();
         incoming(&mut c, "a", "0000000000000002", false).unwrap();
@@ -657,6 +661,10 @@ mod tests {
 
     #[test]
     fn another_listener_waits_for_the_first_to_go_quiet() {
+        // (macOS has no sound to share)
+        if !super::super::SUPPORTED {
+            return;
+        }
         let mut c = sender_control(false);
         incoming(&mut c, "a", STREAM, false).unwrap();
         let e = incoming(&mut c, "b", "0000000000000002", false).unwrap_err();
@@ -683,6 +691,10 @@ mod tests {
 
     #[test]
     fn after_a_failure_offers_are_refused_for_a_while() {
+        // (macOS has no sound to share)
+        if !super::super::SUPPORTED {
+            return;
+        }
         let mut c = sender_control(false);
         incoming(&mut c, "a", STREAM, false).unwrap();
         c.failed("recording: broken".into());
@@ -702,6 +714,10 @@ mod tests {
 
     #[test]
     fn a_change_of_speakers_restarts_the_sending() {
+        // (macOS has no sound to share)
+        if !super::super::SUPPORTED {
+            return;
+        }
         let mut c = sender_control(false);
         incoming(&mut c, "a", STREAM, false).unwrap();
         // the listener now puts the sound into a microphone: the speakers
@@ -742,10 +758,9 @@ mod tests {
 
     #[test]
     fn listening_that_failed_to_start_is_tried_again() {
-        // the port is busy
-        let busy = std::net::UdpSocket::bind("[::]:0")
-            .or_else(|_| std::net::UdpSocket::bind("0.0.0.0:0"))
-            .unwrap();
+        // the port is busy, for IPv6 and IPv4 (a socket only for IPv6, the
+        // default on Windows, leaves IPv4 to take)
+        let busy = super::super::bind(0).unwrap();
         let port = busy.local_addr().unwrap().port();
         let mut c = SoundControl::new(SoundSettings {
             listen: true,
