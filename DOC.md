@@ -1823,6 +1823,45 @@ What stays as it is, on purpose:
 - The actions of GitHub itself (`actions/*`) are pinned by version; the
   others (rust-cache, rs-clippy-check, action-gh-release, SignPath) by commit.
 
+## The screen to log on, on Linux (1.1.0)
+
+On Windows the service runs the daemon as SYSTEM, so the lock screen and the screen to log on work (see above). On Linux the daemon is a program of the user and starts with the session, so after a reboot the other computers could not reach this one at the greeter. `rustinput login-screen enable` fixes that for **LightDM on X11** (Linux Mint, Ubuntu with LightDM, and so on). GDM and SDDM, and Wayland, are for later.
+
+### What runs
+
+LightDM runs two scripts as root, set in the drop-in `/etc/lightdm/lightdm.conf.d/80-rustinput.conf`:
+
+```
+[Seat:*]
+greeter-setup-script=/usr/local/libexec/rustinput/login-greeter
+session-setup-script=/usr/local/libexec/rustinput/login-session
+```
+
+* `login-greeter` runs when LightDM starts a greeter, with `DISPLAY` and `XAUTHORITY` of the greeter. It reads `/etc/rustinput/login-screen.conf` (root's, written by the installer: `USER=`, `EXE=` and the `PREVIOUS_*` lines below). It gives that user access to the display (`xhost +SI:localuser:<user>`), makes `/run/rustinput-login` (0700, the user's) as the `XDG_RUNTIME_DIR` of the daemon, and starts `rustinput daemon --login-screen` as the user, with a clean environment (`DISPLAY`, `HOME`, `USER`, `LOGNAME`, `PATH`, `XDG_RUNTIME_DIR`, `LANG`). The pid goes to `/run/rustinput-login.pid` and the log to `/var/log/rustinput-login.log`.
+* `login-session` runs before the session starts. It stops that daemon (`TERM`, then `KILL` after 2 s; it checks that the process is a `rustinput` of that user), takes the access to the display back (`xhost -SI:localuser:<user>`) and removes the runtime folder and the pid file. The daemon of the session itself is started by the autostart entry, which `enable` also writes (the same entry the window writes for "start with the session").
+
+Both scripts are POSIX `sh`, embedded in the program (`rustinput login-screen print-script greeter|session` prints them), and installed as root-owned 0755 files in a root-owned folder. They are separate files, not one with arguments, as LightDM's handling of arguments in these settings is not something to rely on.
+
+**They never fail.** LightDM does not start the greeter when its setup script fails or hangs, and that would lock the user out of the computer. So the scripts have no `set -e`, guard every command, put `timeout` on what can block (`xhost`, `pgrep`, the tests of the files of the user) and exit 0. The scripts do nothing, still exiting 0, when the configuration, the user, the program or the `~/.config/rustinput/config.toml` of the user is not there (an encrypted home that is not unlocked yet), and when a daemon of that user runs already (switching user, a second greeter).
+
+**Scripts of others.** If a `greeter-setup-script` or `session-setup-script` was already set in `[Seat:*]` (or `[SeatDefaults]`) of the files of LightDM when `enable` ran, it is written to `login-screen.conf` as `PREVIOUS_GREETER=` and `PREVIOUS_SESSION=`. Our script runs it first, as `sh -c`, and exits with its exit code, so the other script behaves as before. The files are read, not `lightdm --show-config`, which would be one more command to wait for; a file read after `80-rustinput.conf` that sets the same key still wins, and then ours does not run.
+
+**Install and remove order.** `enable` (run through `/usr/bin/pkexec <program> login-screen install --user <name> --exe <program>`, so an administrator is asked for the password) writes the scripts and the configuration first and the drop-in last; `disable` (`... login-screen uninstall`) removes the drop-in first and then the scripts, so LightDM never points at a script that is not there. Every file is written to a temporary file and renamed. `install` and `uninstall` refuse to run unless the uid is 0, and `install` checks the user, that `--exe` is absolute, a file and named `rustinput*` (an AppImage, `RustInput-*.AppImage`, also does), and that LightDM is the display manager (`/etc/X11/default-display-manager` and `/usr/sbin/lightdm`). For an AppImage `enable` records the AppImage file, not the temporary mount that is gone after a reboot. `rustinput login-screen status` prints `enabled`, `disabled` or `unsupported`.
+
+### The daemon of the login screen
+
+`rustinput daemon --login-screen` is the daemon with the same configuration, certificate and authorized keys as the normal one (so the other computers see the same fingerprint), but with only the mouse and the keyboard: no clipboard, no file channel, no shared sound, no enter and leave commands, no radial menu, no update check, no change of the file manager menu. The announcement on the network follows the configuration. Its IPC socket is in the runtime folder of the login screen, not in that of the user. It ends when the X connection goes away, and `SIGTERM` ends it like Ctrl+C.
+
+### Security
+
+* The user's processes can reach the greeter's display while it is up (`xhost +SI:localuser`). Anything running as that user, also from an SSH session, can read the keyboard there, which includes what other users type at the greeter. On a computer with several users only an administrator should enable it; `pkexec` already asks for an administrator.
+* The daemon runs as the user, not as root, and the scripts run `rustinput` only as that user. What root runs is the two scripts, which a user cannot change (root-owned folder and files), and which read a root-owned configuration.
+* The computers that may control this one are the ones in the user's `authorized_fingerprints`, as always: the other computers can type at the password prompt.
+
+### Limits
+
+LightDM only, X11 only. With an encrypted home (ecryptfs, an unlocked-at-login folder) the configuration of the user is not readable before login, and it does nothing. `disable` does not remove the autostart entry. The e2e test is `e2e-tests/login-screen.sh`, which runs the embedded script without root on a Xephyr display with its test variables.
+
 ## The Windows installer
 
 `rustinput-windows-x86_64-setup.exe`, built with Inno Setup 6 from
