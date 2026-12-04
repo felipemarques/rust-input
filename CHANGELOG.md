@@ -7,6 +7,14 @@ Writing an entry: a `- ` line per change people will notice, in plain words, und
 between backticks. Each change is translated like the texts of the program: `cargo run -p rustinput-i18n --example
 update-po` puts it in `po/` (context `changelog`), and the window shows it in the language of the windows.
 
+## 0.70.0
+
+- When sending to another computer fails and a new connection to it is made right away, the end of the old connection no longer closes the new one, which made the mouse come back and the connection start over.
+- A short stall of the network, up to 3 seconds, no longer lets go of the keys held and drops the other computer; before, 1 second was enough.
+- Finding the computers on the network no longer keeps a processor core busy after an error of the network.
+- An event that arrives late for a computer just removed from the list no longer stops the RustInput service.
+- The monitors of this computer are read at most every 5 seconds, and when the window shows the arrangement, instead of at every question of another computer.
+
 ## 0.69.0
 
 - When the RustInput service does not start, the window gives up after 10 seconds; before, an invisible RustInput could stay waiting forever, and opening RustInput again showed nothing.

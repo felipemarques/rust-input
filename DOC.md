@@ -1622,6 +1622,18 @@ the daemon, from the security audit:
   (`Arc::ptr_eq`), not a newer connection from the same address.
   `e2e-tests/peer-silent.sh` freezes the controlling instance with SIGSTOP:
   100% before, 0% after.
+
+  The other side too (0.70.0): the connections this computer opens
+  (`connect.rs`) are kept by address, and the end of an old one took the
+  newer one to the same address with it (`disconnect` removed whatever was
+  kept there and reset the client), while a failed `send` left the old
+  connection, its ping and its receive loop running. Now a failed `send`
+  closes its connection and returns the error (the capture lets go, as for
+  any error of sending), and `disconnect` acts only when the connection
+  kept there is the one that ended (`forget`, `Arc::ptr_eq`). The
+  emulation lets a device go after 3 s without a datagram, not 1 s
+  (`silent_peers`), and discovery sleeps 100 ms after an error of its
+  socket and opens its sockets again after 20 in a row.
 - **One connection per device.** A new DTLS connection with a certificate
   closes the older one of the same certificate: it is dead, or a way to hold
   one clipboard transfer (64 MiB) per connection.
