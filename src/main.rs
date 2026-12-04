@@ -89,6 +89,11 @@ fn main() {
 }
 
 fn run() -> Result<(), RustInputError> {
+    // as root (pkexec) and as the tests ask: before the configuration, which
+    // would make the files of a configuration in the home of root
+    if let Some(Command::LoginScreen { action }) = config::command_only() {
+        process::exit(rustinput::login_screen::run(action));
+    }
     let config = config::Config::new()?;
     match config.command() {
         Some(command) => match command {
@@ -100,6 +105,7 @@ fn run() -> Result<(), RustInputError> {
             Command::Go { computer } => run_async(rustinput_cli::go(Some(computer)))?,
             Command::Home => run_async(rustinput_cli::go(None))?,
             Command::Mcp => run_async(rustinput_cli::mcp::serve(env!("CARGO_PKG_VERSION")))?,
+            Command::LoginScreen { action } => process::exit(rustinput::login_screen::run(action)),
             Command::VerifyRelease {
                 sums,
                 signature,
@@ -121,7 +127,13 @@ fn run() -> Result<(), RustInputError> {
             },
             #[cfg(windows)]
             Command::WindowsService => windows_supervisor::run().map_err(io::Error::other)?,
-            Command::Daemon => {
+            Command::Daemon { login_screen } => {
+                #[cfg(target_os = "linux")]
+                if login_screen {
+                    rustinput::login_screen::watch_display();
+                }
+                #[cfg(not(target_os = "linux"))]
+                let _ = login_screen;
                 // if daemon is specified we run the service
                 match run_async(run_service(config)) {
                     Err(RustInputError::Service(ServiceError::IpcListen(

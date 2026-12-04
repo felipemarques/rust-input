@@ -279,7 +279,20 @@ pub enum Command {
     /// agent on this computer: `claude mcp add rustinput -- rustinput mcp`
     Mcp,
     /// run in daemon mode
-    Daemon,
+    Daemon {
+        /// the daemon at the screen to log on (LightDM, 1.1.0): only the
+        /// mouse and the keyboard, on the display it is given, without the
+        /// clipboard, files, sound, hooks and updates. The root script of
+        /// `rustinput login-screen enable` starts it.
+        #[arg(long)]
+        login_screen: bool,
+    },
+    /// the screen to log on, on Linux with LightDM (1.1.0): the mouse and
+    /// keyboard of the other computers work there already
+    LoginScreen {
+        #[command(subcommand)]
+        action: crate::login_screen::Action,
+    },
     /// Checks a file downloaded from a release (0.61.0): `sums` (its
     /// SHA256SUMS) signed by the release key as `signature`, and the line of
     /// `name` in it the SHA-256 of `file`. update-rustinput.ps1 asks the
@@ -421,6 +434,12 @@ impl Display for EmulationBackend {
             EmulationBackend::Dummy => write!(f, "dummy"),
         }
     }
+}
+
+/// the subcommand of the command line, without reading or making any
+/// configuration
+pub fn command_only() -> Option<Command> {
+    Args::parse().command
 }
 
 #[derive(Debug)]
@@ -688,6 +707,16 @@ impl Config {
         }
     }
 
+    /// whether this is the daemon at the screen to log on
+    /// (`daemon --login-screen`): the features that are not the mouse and
+    /// the keyboard are off, whatever the configuration says
+    pub fn login_screen(&self) -> bool {
+        matches!(
+            self.args.command,
+            Some(Command::Daemon { login_screen: true })
+        )
+    }
+
     /// the command to run
     pub fn command(&self) -> Option<Command> {
         self.args.command.clone()
@@ -734,6 +763,7 @@ impl Config {
 
     /// list of configured clients
     pub fn clients(&self) -> Vec<ConfigClient> {
+        let login_screen = self.login_screen();
         self.config_toml
             .as_ref()
             .map(|c| c.clients.clone())
@@ -741,11 +771,22 @@ impl Config {
             .into_iter()
             .flatten()
             .map(From::<TomlClient>::from)
+            .map(|mut client: ConfigClient| {
+                // no command of the user runs at the screen to log on
+                if login_screen {
+                    client.enter_hook = None;
+                    client.leave_hook = None;
+                }
+                client
+            })
             .collect()
     }
 
     /// whether the clipboard is synchronized with the connected devices
     pub fn clipboard(&self) -> bool {
+        if self.login_screen() {
+            return false;
+        }
         self.config_toml
             .as_ref()
             .and_then(|c| c.clipboard)
@@ -754,6 +795,9 @@ impl Config {
 
     /// whether copied files are sent along with the clipboard
     pub fn clipboard_files(&self) -> bool {
+        if self.login_screen() {
+            return false;
+        }
         self.config_toml
             .as_ref()
             .and_then(|c| c.clipboard_files)
@@ -778,6 +822,9 @@ impl Config {
 
     /// whether holding Ctrl+Alt shows the radial menu (on by default)
     pub fn radial_menu(&self) -> bool {
+        if self.login_screen() {
+            return false;
+        }
         self.config_toml
             .as_ref()
             .and_then(|c| c.radial_menu)
@@ -809,6 +856,9 @@ impl Config {
 
     /// whether the sound of the other computers plays here (`sound_listen`)
     pub fn sound_listen(&self) -> bool {
+        if self.login_screen() {
+            return false;
+        }
         self.config_toml
             .as_ref()
             .and_then(|c| c.sound_listen)
@@ -818,6 +868,9 @@ impl Config {
     /// whether the sound of this computer goes to the one that listens
     /// (`sound_send`, on by default)
     pub fn sound_send(&self) -> bool {
+        if self.login_screen() {
+            return false;
+        }
         self.config_toml
             .as_ref()
             .and_then(|c| c.sound_send)
@@ -836,6 +889,9 @@ impl Config {
     /// whether the sound received goes into a microphone of this computer
     /// (`sound_microphone`)
     pub fn sound_microphone(&self) -> bool {
+        if self.login_screen() {
+            return false;
+        }
         self.config_toml
             .as_ref()
             .and_then(|c| c.sound_microphone)
@@ -854,6 +910,9 @@ impl Config {
     /// whether the microphone of this computer goes with its sound
     /// (`sound_send_microphone`, off by default)
     pub fn sound_send_microphone(&self) -> bool {
+        if self.login_screen() {
+            return false;
+        }
         self.config_toml
             .as_ref()
             .and_then(|c| c.sound_send_microphone)
@@ -968,6 +1027,9 @@ impl Config {
     /// whether RustInput asks GitHub for its latest version
     /// (`check_updates`), `None` when the user was not asked yet
     pub fn check_updates(&self) -> Option<bool> {
+        if self.login_screen() {
+            return Some(false);
+        }
         self.config_toml.as_ref().and_then(|c| c.check_updates)
     }
 

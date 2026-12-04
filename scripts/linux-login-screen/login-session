@@ -1,0 +1,171 @@
+#!/bin/sh
+# RustInput at the screen to log on (LightDM, X11). Installed by
+# `rustinput login-screen enable` as the session-setup-script of LightDM.
+#
+# LightDM runs this as root before the session of the user starts. It stops
+# the daemon that login-greeter started, takes the access to the display
+# back from the user and removes the runtime folder of the daemon. The daemon
+# of the session itself is started by the autostart entry of the user.
+#
+# Like login-greeter it never fails and is quick: a failure here would
+# stop the user from logging in. It always exits 0, or with the exit code of
+# the script that was set before it (PREVIOUS_SESSION).
+#
+# Not as root (tests), the configuration and the runtime folder come from
+# RUSTINPUT_LOGIN_CONF and RUSTINPUT_LOGIN_RUN, and xhost is not used.
+
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+unset ENV BASH_ENV CDPATH 2>/dev/null
+
+if [ "$(id -u 2>/dev/null)" = 0 ]; then
+    ROOT=1
+    CONF=/etc/rustinput/login-screen.conf
+    RUN=/run/rustinput-login
+    LOG=/var/log/rustinput-login.log
+else
+    ROOT=0
+    CONF=${RUSTINPUT_LOGIN_CONF:-}
+    RUN=${RUSTINPUT_LOGIN_RUN:-}
+    LOG=${RUN:+$RUN.log}
+fi
+PIDFILE=${RUN:+$RUN.pid}
+[ -n "$LOG" ] || LOG=/dev/null
+TIMEOUT=$(command -v timeout 2>/dev/null)
+
+log() {
+    printf '%s login-session: %s\n' "$(date '+%F %T' 2>/dev/null)" "$*" >>"$LOG" 2>/dev/null
+}
+
+tmo() {
+    [ -n "$TIMEOUT" ] || return 127
+    "$TIMEOUT" "$@"
+}
+
+alive() {
+    [ -d "/proc/$1" ] || return 1
+    grep -q '^State:[[:space:]]*Z' "/proc/$1/status" 2>/dev/null && return 1
+    return 0
+}
+
+# whether the process $1 is a rustinput of the user whose uid is $2
+is_rustinput_of() {
+    alive "$1" || return 1
+    [ "$(stat -c %u "/proc/$1" 2>/dev/null)" = "$2" ] || return 1
+    exe=$(readlink "/proc/$1/exe" 2>/dev/null) || return 1
+    exe=${exe% (deleted)}
+    case ${exe##*/} in
+    [Rr][Uu][Ss][Tt][Ii][Nn][Pp][Uu][Tt]*) return 0 ;;
+    esac
+    return 1
+}
+
+# the pids of the daemons of the login screen (rustinput ... daemon
+# --login-screen) of the uid $1: the one in the pidfile, then any other
+login_daemons() {
+    candidates=
+    if [ -n "$PIDFILE" ] && [ -r "$PIDFILE" ]; then
+        read -r pidfile_pid <"$PIDFILE" 2>/dev/null
+        case $pidfile_pid in
+        '' | *[!0-9]*) ;;
+        *) candidates=$pidfile_pid ;;
+        esac
+    fi
+    if command -v pgrep >/dev/null 2>&1; then
+        candidates="$candidates $(tmo 3 pgrep -u "$1" -f 'rustinput.* daemon --login-screen' 2>/dev/null)"
+    fi
+    for pid in $candidates; do
+        is_rustinput_of "$pid" "$1" || continue
+        args=" $(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null)"
+        case $args in
+        *" daemon --login-screen "*) ;;
+        *) continue ;;
+        esac
+        # tests: only the daemons that were started with these arguments
+        if [ "$ROOT" = 0 ] && [ -n "$RUSTINPUT_LOGIN_ARGS" ]; then
+            case $args in
+            *" $RUSTINPUT_LOGIN_ARGS "*) ;;
+            *) continue ;;
+            esac
+        fi
+        echo "$pid"
+    done
+}
+
+stop() {
+    [ -n "$CONF" ] && [ -r "$CONF" ] || return
+    RI_USER=
+    while IFS= read -r line || [ -n "$line" ]; do
+        case $line in
+        USER=*) RI_USER=${line#USER=} ;;
+        esac
+    done <"$CONF"
+    case $RI_USER in
+    '' | [!A-Za-z_]* | *[!A-Za-z0-9_.-]*) return ;;
+    esac
+    uid=$(id -u "$RI_USER" 2>/dev/null)
+    case $uid in
+    '' | *[!0-9]*) return ;;
+    esac
+
+    pids=$(login_daemons "$uid" | sort -u)
+    for pid in $pids; do
+        log "stopping the daemon of $RI_USER (pid $pid)"
+        kill -TERM "$pid" 2>/dev/null
+    done
+    i=0
+    while [ -n "$pids" ] && [ "$i" -lt 20 ]; do
+        any=
+        for pid in $pids; do
+            alive "$pid" && any=1
+        done
+        [ -n "$any" ] || break
+        sleep 0.1 2>/dev/null
+        i=$((i + 1))
+    done
+    for pid in $pids; do
+        if alive "$pid"; then
+            log "pid $pid did not stop, killing it"
+            kill -KILL "$pid" 2>/dev/null
+        fi
+    done
+
+    if [ "$ROOT" = 1 ]; then
+        # the access of the user to the display: with the authority of this
+        # script, or with the one of the greeter
+        if [ -n "$DISPLAY" ]; then
+            tmo 5 xhost "-SI:localuser:$RI_USER" >/dev/null 2>&1 && done_xhost=1
+            if [ -z "$done_xhost" ]; then
+                for xa in "/var/run/lightdm/root/$DISPLAY" "/run/lightdm/root/$DISPLAY"; do
+                    [ -r "$xa" ] || continue
+                    if tmo 5 env XAUTHORITY="$xa" xhost "-SI:localuser:$RI_USER" >/dev/null 2>&1; then
+                        done_xhost=1
+                        break
+                    fi
+                done
+            fi
+            [ -n "$done_xhost" ] || log "xhost could not take the access of $RI_USER back"
+        fi
+    fi
+    if [ -n "$RUN" ]; then
+        rm -rf -- "$RUN" 2>/dev/null
+        rm -f -- "$PIDFILE" 2>/dev/null
+    fi
+}
+
+RC=0
+PREVIOUS=
+if [ -n "$CONF" ] && [ -r "$CONF" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+        case $line in
+        PREVIOUS_SESSION=*) PREVIOUS=${line#PREVIOUS_SESSION=} ;;
+        esac
+    done <"$CONF"
+fi
+if [ -n "$PREVIOUS" ]; then
+    sh -c "$PREVIOUS" </dev/null
+    RC=$?
+fi
+
+stop </dev/null
+exit "$RC"
