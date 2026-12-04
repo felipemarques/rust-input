@@ -4,7 +4,16 @@
 //! answer, images have to be converted), so everything happens on a dedicated
 //! thread and the async side only exchanges messages with it.
 
-use std::{borrow::Cow, io::Cursor, path::PathBuf, sync::mpsc};
+use std::{
+    borrow::Cow,
+    io::Cursor,
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
+};
 
 use rustinput_ipc::{
     CLIPBOARD_HISTORY_TEXT, CLIPBOARD_HISTORY_THUMBNAIL, CLIPBOARD_PEEK_FILES, CLIPBOARD_PEEK_TEXT,
@@ -18,7 +27,7 @@ use sha2::{Digest, Sha256};
 use thiserror::Error;
 use tokio::sync::oneshot;
 
-use super::{Content, secret::Marks};
+use super::{Content, history::MAX_ENTRY, secret::Marks};
 use crate::files::files_key;
 
 /// decoded images larger than this are refused (8192 x 8192 RGBA)
@@ -45,7 +54,7 @@ enum ClipboardError {
 }
 
 /// what the clipboard of this machine holds
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) enum LocalContent {
     /// text or an image
     Data(Content),
@@ -84,18 +93,53 @@ enum Request {
 #[derive(Clone)]
 pub(crate) struct LocalClipboard {
     requests: mpsc::Sender<Request>,
+    /// Raised by every copy ([`LocalClipboard::changed`]) and by what the
+    /// thread writes. The thread keeps its reading of the clipboard until it
+    /// changes, when the copies are watched.
+    generation: Arc<AtomicU64>,
 }
 
 impl LocalClipboard {
-    pub(crate) fn new() -> Self {
+    /// `watched`: something tells when a copy happens, see [`Self::changed`]
+    pub(crate) fn new(watched: bool) -> Self {
         let (requests, rx) = mpsc::channel();
+        let generation = Arc::new(AtomicU64::new(0));
+        let shared = generation.clone();
         let spawned = std::thread::Builder::new()
             .name("clipboard".into())
-            .spawn(move || worker(rx));
+            .spawn(move || worker(rx, shared, watched));
         if let Err(e) = spawned {
             log::warn!("could not start the clipboard thread: {e}");
         }
-        Self { requests }
+        Self {
+            requests,
+            generation,
+        }
+    }
+
+    /// A handle to nothing, for tests: the real clipboard is not touched.
+    /// The function gives what was asked to write since it was last called.
+    #[cfg(test)]
+    pub(crate) fn detached() -> (Self, impl Fn() -> Vec<Content>) {
+        let (requests, rx) = mpsc::channel();
+        let local = Self {
+            requests,
+            generation: Arc::new(AtomicU64::new(0)),
+        };
+        let written = move || {
+            rx.try_iter()
+                .filter_map(|request| match request {
+                    Request::Write(content) => Some(content),
+                    _ => None,
+                })
+                .collect()
+        };
+        (local, written)
+    }
+
+    /// something was copied: the next reading is a new one
+    pub(crate) fn changed(&self) {
+        self.generation.fetch_add(1, Ordering::Release);
     }
 
     /// the current content of the clipboard: files, text or an image
@@ -133,9 +177,10 @@ impl LocalClipboard {
     }
 }
 
-fn worker(requests: mpsc::Receiver<Request>) {
+fn worker(requests: mpsc::Receiver<Request>, generation: Arc<AtomicU64>, watched: bool) {
     let mut clipboard: Option<arboard::Clipboard> = None;
     let mut marks = Marks::default();
+    let mut cache: Option<(u64, Snapped)> = None;
     let mut warned = false;
     for request in requests {
         if clipboard.is_none() {
@@ -148,20 +193,31 @@ fn worker(requests: mpsc::Receiver<Request>) {
                 Err(_) => {}
             }
         }
+        // taken before the clipboard is read: a copy meanwhile makes it stale
+        let now = generation.load(Ordering::Acquire);
         match request {
             Request::Read(reply) => {
-                let _ = reply.send(clipboard.as_mut().and_then(read));
+                let content = clipboard
+                    .as_mut()
+                    .and_then(|c| current(&mut cache, now, watched, || snapshot(c)).read());
+                let _ = reply.send(content);
             }
             Request::Peek(known, reply) => {
                 if let Some(clipboard) = clipboard.as_mut() {
-                    let _ = reply.send(peek(clipboard, &mut marks, known));
+                    let snapped = current(&mut cache, now, watched, || snapshot(clipboard));
+                    let _ = reply.send(snapped.peek(known, &mut || marks.secret()));
                 }
             }
             Request::Record(reply) => {
-                let recorded = clipboard.as_mut().and_then(|c| record(c, &mut marks));
+                let recorded = clipboard.as_mut().and_then(|c| {
+                    current(&mut cache, now, watched, || snapshot(c)).record(&mut || marks.secret())
+                });
                 let _ = reply.send(recorded);
             }
-            Request::WriteFiles(paths) => write_files(clipboard.as_mut(), paths),
+            Request::WriteFiles(paths) => {
+                write_files(clipboard.as_mut(), paths);
+                generation.fetch_add(1, Ordering::Release);
+            }
             Request::Write(content) => {
                 let Some(clipboard) = clipboard.as_mut() else {
                     continue;
@@ -171,6 +227,7 @@ fn worker(requests: mpsc::Receiver<Request>) {
                     Ok(()) => log::debug!("clipboard set to {kind:?} ({size} bytes)"),
                     Err(e) => log::warn!("could not set the clipboard: {e}"),
                 }
+                generation.fetch_add(1, Ordering::Release);
             }
         }
     }
@@ -207,144 +264,262 @@ fn write_files(clipboard: Option<&mut arboard::Clipboard>, paths: Vec<PathBuf>) 
     }
 }
 
-/// Files win over text: file managers offer the paths of copied files as text
-/// too. Text wins over an image: applications offering both (spreadsheets,
-/// word processors) mean the text, the image is only a rendering of it.
-fn read(clipboard: &mut arboard::Clipboard) -> Option<LocalContent> {
+/// what the clipboard holds, by the order of priority of the formats
+#[derive(Debug)]
+enum Snapshot {
+    Files {
+        paths: Vec<PathBuf>,
+    },
+    /// the `text` is the plain version the application offers, or the one
+    /// taken out of the HTML
+    Html {
+        html: String,
+        text: String,
+    },
+    Text(String),
+    /// 8 bit RGBA, `width * height * 4` bytes, none of them 0
+    Image {
+        width: usize,
+        height: usize,
+        rgba: Vec<u8>,
+    },
+    Empty,
+}
+
+/// Reads the clipboard once, the one place where the order of the formats is
+/// decided. Files win over text: file managers offer the paths of copied
+/// files as text too. Formatted text (browsers, word processors,
+/// spreadsheets) wins over the same text without formatting and over the
+/// image some of them add; an HTML without any text is not meant though:
+/// browsers offer the image they copy as an <img> as well. Text wins over an
+/// image: applications offering both (spreadsheets, word processors) mean
+/// the text, the image is only a rendering of it.
+fn snapshot(clipboard: &mut arboard::Clipboard) -> Snapshot {
     match clipboard.get().file_list() {
-        Ok(paths) if !paths.is_empty() => {
-            let key = files_key(&paths);
-            return Some(LocalContent::Files { paths, key });
-        }
+        Ok(paths) if !paths.is_empty() => return Snapshot::Files { paths },
         Ok(_) | Err(arboard::Error::ContentNotAvailable) => {}
         Err(e) => log::debug!("could not read files from the clipboard: {e}"),
     }
-    // Formatted text (browsers, word processors, spreadsheets) wins over the
-    // same text without formatting and over the image some of them add. An
-    // HTML without any text is not meant though: browsers offer the image they
-    // copy as an <img> as well.
     match clipboard.get().html() {
-        Ok(html) if !html_to_text(&html).trim().is_empty() => {
-            let text = clipboard
-                .get_text()
-                .ok()
-                .filter(|t| !t.is_empty())
-                .unwrap_or_else(|| html_to_text(&html));
-            return Some(LocalContent::Data(Content::html(&html, &text)));
+        Ok(html) => {
+            let plain = html_to_text(&html);
+            if !plain.trim().is_empty() {
+                let text = clipboard
+                    .get_text()
+                    .ok()
+                    .filter(|t| !t.is_empty())
+                    .unwrap_or(plain);
+                return Snapshot::Html { html, text };
+            }
         }
-        Ok(_) | Err(arboard::Error::ContentNotAvailable) => {}
+        Err(arboard::Error::ContentNotAvailable) => {}
         Err(e) => log::debug!("could not read formatted text from the clipboard: {e}"),
     }
     match clipboard.get_text() {
-        Ok(text) if !text.is_empty() => return Some(LocalContent::Data(Content::text(text))),
+        Ok(text) if !text.is_empty() => return Snapshot::Text(text),
         Ok(_) | Err(arboard::Error::ContentNotAvailable) => {}
         Err(e) => log::debug!("could not read text from the clipboard: {e}"),
     }
     match clipboard.get_image() {
-        Ok(image) => match Content::image(image.width, image.height, &image.bytes) {
-            Ok(content) => Some(LocalContent::Data(content)),
-            Err(e) => {
-                log::warn!("could not read the image from the clipboard: {e}");
-                None
+        Ok(image)
+            if image.width > 0
+                && image.height > 0
+                && image.bytes.len() == image.width * image.height * 4 =>
+        {
+            Snapshot::Image {
+                width: image.width,
+                height: image.height,
+                rgba: image.bytes.into_owned(),
             }
-        },
-        Err(arboard::Error::ContentNotAvailable) => None,
+        }
+        Ok(_) => {
+            log::warn!(
+                "could not read the image from the clipboard: {}",
+                ClipboardError::ImageFormat
+            );
+            Snapshot::Empty
+        }
+        Err(arboard::Error::ContentNotAvailable) => Snapshot::Empty,
         Err(e) => {
             log::debug!("could not read an image from the clipboard: {e}");
-            None
+            Snapshot::Empty
         }
     }
 }
 
-/// What [`read`] would take, shortened: the start of a text, a thumbnail of
-/// an image, the names of files. Nothing of a secret (see [`Marks`]).
-fn peek(clipboard: &mut arboard::Clipboard, marks: &mut Marks, known: Option<u64>) -> Peeked {
-    let holds = |hash: u64, peek: ClipboardPeek| match known {
-        Some(known) if known == hash => Peeked::Unchanged,
-        _ => Peeked::Holds { hash, peek },
-    };
-    if let Ok(paths) = clipboard.get().file_list() {
-        if !paths.is_empty() {
-            return holds(files_key(&paths), files_peek(&paths));
+/// A [`Snapshot`] and what is worked out from it, each only once: `read`,
+/// `peek` and `record` are three views of the same reading, so they can not
+/// disagree on what the clipboard holds or on its hash.
+struct Snapped {
+    snapshot: Snapshot,
+    /// whether it is marked as a secret, once asked
+    secret: Option<bool>,
+    hash: Option<u64>,
+    peek: Option<ClipboardPeek>,
+    read: Option<Option<LocalContent>>,
+}
+
+impl Snapped {
+    fn new(snapshot: Snapshot) -> Self {
+        Self {
+            snapshot,
+            secret: None,
+            hash: None,
+            peek: None,
+            read: None,
         }
     }
-    let secret = marks.secret();
-    let text = clipboard.get_text().ok().filter(|t| !t.is_empty());
-    if let Ok(html) = clipboard.get().html() {
-        if !html_to_text(&html).trim().is_empty() {
-            let text = text.unwrap_or_else(|| html_to_text(&html));
-            let hash = html_hash(&html, &text);
-            return holds(hash, text_peek(&text, true, secret, CLIPBOARD_PEEK_TEXT));
+
+    /// Files are looked at again every time (their sizes and times are part
+    /// of the key); everything else is worked out once.
+    fn hash(&mut self) -> u64 {
+        match &self.snapshot {
+            Snapshot::Files { paths } => files_key(paths),
+            Snapshot::Empty => 0,
+            _ => *self.hash.get_or_insert_with(|| match &self.snapshot {
+                Snapshot::Html { html, text } => html_hash(html, text),
+                Snapshot::Text(text) => text_hash(text.as_bytes()),
+                Snapshot::Image {
+                    width,
+                    height,
+                    rgba,
+                } => image_hash(*width, *height, rgba),
+                Snapshot::Files { .. } | Snapshot::Empty => unreachable!("handled above"),
+            }),
         }
     }
-    if let Some(text) = text {
-        let peek = text_peek(&text, false, secret, CLIPBOARD_PEEK_TEXT);
-        return holds(text_hash(text.as_bytes()), peek);
+
+    fn secret(&mut self, ask: &mut dyn FnMut() -> bool) -> bool {
+        *self.secret.get_or_insert_with(ask)
     }
-    match clipboard.get_image() {
-        Ok(image) if image.bytes.len() == image.width * image.height * 4 => {
-            let hash = image_hash(image.width, image.height, &image.bytes);
-            if known == Some(hash) {
-                return Peeked::Unchanged;
-            }
-            let peek = image_peek(image.width, image.height, &image.bytes).unwrap_or_else(|e| {
-                log::debug!("no thumbnail of the image on the clipboard: {e}");
-                ClipboardPeek::Image {
-                    width: image.width as u32,
-                    height: image.height as u32,
-                    thumbnail: Vec::new(),
+
+    /// what [`LocalClipboard::read`] answers
+    fn read(&mut self) -> Option<LocalContent> {
+        if let Snapshot::Files { paths } = &self.snapshot {
+            let key = files_key(paths);
+            return Some(LocalContent::Files {
+                paths: paths.clone(),
+                key,
+            });
+        }
+        let snapshot = &self.snapshot;
+        self.read
+            .get_or_insert_with(|| match snapshot {
+                Snapshot::Html { html, text } => {
+                    Some(LocalContent::Data(Content::html(html, text)))
                 }
-            });
-            holds(hash, peek)
+                Snapshot::Text(text) => Some(LocalContent::Data(Content::text(text.clone()))),
+                Snapshot::Image {
+                    width,
+                    height,
+                    rgba,
+                } => match Content::image(*width, *height, rgba) {
+                    Ok(content) => Some(LocalContent::Data(content)),
+                    Err(e) => {
+                        log::warn!("could not read the image from the clipboard: {e}");
+                        None
+                    }
+                },
+                Snapshot::Files { .. } | Snapshot::Empty => None,
+            })
+            .clone()
+    }
+
+    /// What [`Snapped::read`] would take, shortened: the start of a text, a
+    /// thumbnail of an image, the names of files. Nothing of a secret (see
+    /// [`Marks`]). The hash comes first: nothing else is built for a clipboard
+    /// that is still what `known` stands for.
+    fn peek(&mut self, known: Option<u64>, ask: &mut dyn FnMut() -> bool) -> Peeked {
+        let hash = self.hash();
+        if known == Some(hash) {
+            return Peeked::Unchanged;
         }
-        _ => holds(0, ClipboardPeek::Empty),
+        if self.peek.is_none() {
+            let secret = match self.snapshot {
+                Snapshot::Html { .. } | Snapshot::Text(_) => self.secret(ask),
+                _ => false,
+            };
+            let peek = match &self.snapshot {
+                Snapshot::Files { paths } => files_peek(paths),
+                Snapshot::Html { text, .. } => text_peek(text, true, secret, CLIPBOARD_PEEK_TEXT),
+                Snapshot::Text(text) => text_peek(text, false, secret, CLIPBOARD_PEEK_TEXT),
+                Snapshot::Image {
+                    width,
+                    height,
+                    rgba,
+                } => image_peek(*width, *height, rgba).unwrap_or_else(|e| {
+                    log::debug!("no thumbnail of the image on the clipboard: {e}");
+                    ClipboardPeek::Image {
+                        width: *width as u32,
+                        height: *height as u32,
+                        thumbnail: Vec::new(),
+                    }
+                }),
+                Snapshot::Empty => ClipboardPeek::Empty,
+            };
+            // copied files change under their key: not kept
+            if matches!(self.snapshot, Snapshot::Files { .. }) {
+                return Peeked::Holds { hash, peek };
+            }
+            self.peek = Some(peek);
+        }
+        let peek = self.peek.clone().expect("just set");
+        Peeked::Holds { hash, peek }
+    }
+
+    /// What [`Snapped::read`] takes, and the same shortened for the history.
+    /// Not a secret, nor a copy too large for the history.
+    fn record(&mut self, ask: &mut dyn FnMut() -> bool) -> Option<Recorded> {
+        let max = CLIPBOARD_HISTORY_THUMBNAIL as usize;
+        if matches!(self.snapshot, Snapshot::Empty) {
+            return None;
+        }
+        if !matches!(self.snapshot, Snapshot::Files { .. }) && self.secret(ask) {
+            return None;
+        }
+        let peek = match &self.snapshot {
+            Snapshot::Files { paths } => files_peek(paths),
+            Snapshot::Empty => return None,
+            Snapshot::Html { text, .. } => text_peek(text, true, false, CLIPBOARD_HISTORY_TEXT),
+            Snapshot::Text(text) => text_peek(text, false, false, CLIPBOARD_HISTORY_TEXT),
+            Snapshot::Image {
+                width,
+                height,
+                rgba,
+            } => {
+                // the history would throw it away: not even encoded
+                if width.saturating_mul(*height).saturating_mul(4) > MAX_ENTRY {
+                    log::info!("an image of {width}x{height} is too large for the history");
+                    return None;
+                }
+                let (w, h, small) = thumbnail(*width, *height, rgba, max);
+                ClipboardPeek::Image {
+                    width: *width as u32,
+                    height: *height as u32,
+                    thumbnail: encode_png(w, h, &small).unwrap_or_default(),
+                }
+            }
+        };
+        Some(Recorded {
+            content: self.read()?,
+            peek,
+        })
     }
 }
 
-/// What [`read`] would take, and the same shortened for the history, in one
-/// reading. A secret is not even read.
-fn record(clipboard: &mut arboard::Clipboard, marks: &mut Marks) -> Option<Recorded> {
-    if let Ok(paths) = clipboard.get().file_list() {
-        if !paths.is_empty() {
-            let peek = files_peek(&paths);
-            let key = files_key(&paths);
-            return Some(Recorded {
-                content: LocalContent::Files { paths, key },
-                peek,
-            });
-        }
+/// The reading of the clipboard that is current: the one of `cache` while
+/// nothing was copied since (`generation` is the same, and the changes are
+/// watched), a new one by `capture` otherwise.
+fn current(
+    cache: &mut Option<(u64, Snapped)>,
+    generation: u64,
+    watched: bool,
+    capture: impl FnOnce() -> Snapshot,
+) -> &mut Snapped {
+    if !watched || cache.as_ref().is_none_or(|(g, _)| *g != generation) {
+        *cache = Some((generation, Snapped::new(capture())));
     }
-    if marks.secret() {
-        return None;
-    }
-    let text = clipboard.get_text().ok().filter(|t| !t.is_empty());
-    if let Ok(html) = clipboard.get().html() {
-        if !html_to_text(&html).trim().is_empty() {
-            let text = text.unwrap_or_else(|| html_to_text(&html));
-            return Some(Recorded {
-                peek: text_peek(&text, true, false, CLIPBOARD_HISTORY_TEXT),
-                content: LocalContent::Data(Content::html(&html, &text)),
-            });
-        }
-    }
-    if let Some(text) = text {
-        return Some(Recorded {
-            peek: text_peek(&text, false, false, CLIPBOARD_HISTORY_TEXT),
-            content: LocalContent::Data(Content::text(text)),
-        });
-    }
-    let image = clipboard.get_image().ok()?;
-    let content = Content::image(image.width, image.height, &image.bytes).ok()?;
-    let max = CLIPBOARD_HISTORY_THUMBNAIL as usize;
-    let (w, h, small) = thumbnail(image.width, image.height, &image.bytes, max);
-    Some(Recorded {
-        content: LocalContent::Data(content),
-        peek: ClipboardPeek::Image {
-            width: image.width as u32,
-            height: image.height as u32,
-            thumbnail: encode_png(w, h, &small).unwrap_or_default(),
-        },
-    })
+    &mut cache.as_mut().expect("just set").1
 }
 
 /// the first names of copied files and folders, and how many there are
@@ -401,9 +576,14 @@ fn image_peek(width: usize, height: usize, rgba: &[u8]) -> Result<ClipboardPeek,
 
 /// The image shrunk to fit in `max` pixels each way, keeping its shape, each
 /// pixel the average of those it covers. Small images stay as they are.
-fn thumbnail(width: usize, height: usize, rgba: &[u8], max: usize) -> (usize, usize, Vec<u8>) {
+fn thumbnail(
+    width: usize,
+    height: usize,
+    rgba: &[u8],
+    max: usize,
+) -> (usize, usize, Cow<'_, [u8]>) {
     if width <= max && height <= max {
-        return (width, height, rgba.to_vec());
+        return (width, height, Cow::Borrowed(rgba));
     }
     let (w, h) = if width >= height {
         (max, (height * max / width).max(1))
@@ -431,7 +611,7 @@ fn thumbnail(width: usize, height: usize, rgba: &[u8], max: usize) -> (usize, us
             small.extend(sum.iter().map(|s| (s / count) as u8));
         }
     }
-    (w, h, small)
+    (w, h, Cow::Owned(small))
 }
 
 fn write(clipboard: &mut arboard::Clipboard, content: Content) -> Result<(), ClipboardError> {
@@ -711,7 +891,9 @@ mod tests {
     fn thumbnails_keep_the_shape_and_the_colors() {
         // small images stay as they are
         let rgba = gradient(30, 20);
-        assert_eq!(thumbnail(30, 20, &rgba, 320), (30, 20, rgba.clone()));
+        let (w, h, same) = thumbnail(30, 20, &rgba, 320);
+        assert_eq!((w, h), (30, 20));
+        assert!(matches!(same, Cow::Borrowed(_)) && same == rgba);
         // wide and tall ones fit in the square
         let wide = vec![200; 1000 * 500 * 4];
         let (w, h, small) = thumbnail(1000, 500, &wide, 320);
@@ -755,5 +937,133 @@ mod tests {
         let bytes = [1, 2, 3, 4];
         assert_ne!(text_hash(&bytes), image_hash(1, 1, &bytes));
         assert_eq!(Content::text("abc".into()).hash, text_hash(b"abc"));
+    }
+
+    fn never() -> bool {
+        panic!("the marks are not looked at")
+    }
+
+    fn holds(peeked: Peeked) -> (u64, ClipboardPeek) {
+        match peeked {
+            Peeked::Holds { hash, peek } => (hash, peek),
+            Peeked::Unchanged => panic!("unchanged"),
+        }
+    }
+
+    #[test]
+    fn read_peek_and_record_agree_on_the_hash() {
+        let snapshots = || {
+            vec![
+                Snapshot::Text("olá".into()),
+                Snapshot::Html {
+                    html: "<b>olá</b>".into(),
+                    text: "olá".into(),
+                },
+                Snapshot::Image {
+                    width: 3,
+                    height: 2,
+                    rgba: gradient(3, 2),
+                },
+            ]
+        };
+        for snapshot in snapshots() {
+            let mut snapped = Snapped::new(snapshot);
+            let Some(LocalContent::Data(content)) = snapped.read() else {
+                panic!("data expected");
+            };
+            let (hash, _) = holds(snapped.peek(None, &mut || false));
+            assert_eq!(hash, content.hash);
+            assert_eq!(snapped.hash(), content.hash);
+            let recorded = snapped.record(&mut || false).expect("recorded");
+            let LocalContent::Data(kept) = recorded.content else {
+                panic!("data expected");
+            };
+            assert_eq!(kept, content);
+        }
+        let mut empty = Snapped::new(Snapshot::Empty);
+        assert!(empty.read().is_none() && empty.record(&mut never).is_none());
+        assert_eq!(
+            holds(empty.peek(None, &mut never)),
+            (0, ClipboardPeek::Empty)
+        );
+        assert_eq!(empty.peek(Some(0), &mut never), Peeked::Unchanged);
+    }
+
+    #[test]
+    fn nothing_is_built_for_what_the_asker_knows() {
+        let mut snapped = Snapped::new(Snapshot::Image {
+            width: 4,
+            height: 4,
+            rgba: gradient(4, 4),
+        });
+        let (hash, _) = holds(snapped.peek(None, &mut || false));
+        let mut again = Snapped::new(Snapshot::Image {
+            width: 4,
+            height: 4,
+            rgba: gradient(4, 4),
+        });
+        assert_eq!(again.peek(Some(hash), &mut never), Peeked::Unchanged);
+        assert!(again.peek.is_none(), "no thumbnail was made");
+        // once worked out it is kept
+        assert!(snapped.peek.is_some() && snapped.hash.is_some());
+    }
+
+    #[test]
+    fn a_secret_shows_nothing_and_is_not_kept() {
+        let mut text = Snapped::new(Snapshot::Text("senha".into()));
+        let (_, peek) = holds(text.peek(None, &mut || true));
+        assert_eq!(peek, ClipboardPeek::Secret);
+        assert!(text.record(&mut || true).is_none());
+        // reading for a push does not ask: that is the user's doing
+        assert!(text.read().is_some());
+        // files are not secrets
+        let files = Snapshot::Files {
+            paths: vec![PathBuf::from("/nonexistent/a.txt")],
+        };
+        let mut files = Snapped::new(files);
+        assert!(files.record(&mut never).is_some());
+    }
+
+    #[test]
+    fn an_image_too_large_for_the_history_is_not_encoded() {
+        // 5000 x 2000 x 4 bytes = 40 MB, over the 32 MiB of an entry
+        let (width, height) = (5000, 2000);
+        let mut big = Snapped::new(Snapshot::Image {
+            width,
+            height,
+            rgba: vec![7; width * height * 4],
+        });
+        assert!(big.record(&mut || false).is_none());
+        assert!(big.read.is_none(), "not even encoded");
+        // the push still can
+        assert!(big.read().is_some());
+    }
+
+    #[test]
+    fn the_reading_is_kept_until_something_is_copied() {
+        let mut cache = None;
+        let reads = std::cell::Cell::new(0);
+        let capture = |text: &str| {
+            reads.set(reads.get() + 1);
+            Snapshot::Text(text.into())
+        };
+        let first = current(&mut cache, 1, true, || capture("a")).hash();
+        // the same generation: no new reading, even if the clipboard moved
+        assert_eq!(current(&mut cache, 1, true, || capture("b")).hash(), first);
+        assert_eq!(reads.get(), 1);
+        // a copy: read again
+        assert_ne!(current(&mut cache, 2, true, || capture("b")).hash(), first);
+        assert_eq!(reads.get(), 2);
+        // without a watcher nothing can be trusted to be current
+        current(&mut cache, 2, false, || capture("b"));
+        current(&mut cache, 2, false, || capture("b"));
+        assert_eq!(reads.get(), 4);
+    }
+
+    #[test]
+    fn small_images_are_not_copied_for_the_thumbnail() {
+        let rgba = gradient(8, 8);
+        let (_, _, same) = thumbnail(8, 8, &rgba, 320);
+        assert!(matches!(same, Cow::Borrowed(p) if std::ptr::eq(p, rgba.as_slice())));
     }
 }
