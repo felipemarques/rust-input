@@ -63,6 +63,15 @@ const WARP_RETRY_EVENTS: u32 = 64;
 /// pointer does not bounce straight back to the client it just returned from
 const REARM_DELAY: Duration = Duration::from_millis(200);
 
+/// time during which no new grab is attempted after one failed because
+/// another client holds the pointer or the keyboard
+const GRAB_BACKOFF: Duration = Duration::from_millis(100);
+
+/// keycodes of keys that change the modifier or group state even when the
+/// modifier mapping does not list them (Caps, Num and Scroll Lock, Level3
+/// shift, the Super keys, Menu)
+const EXTRA_MODIFIER_KEYS: [u8; 7] = [66, 77, 78, 92, 133, 134, 135];
+
 /// buttons 1 to 5 of the core pointer state
 const ANY_BUTTON_MASK: u16 = 0x1f00;
 
@@ -129,6 +138,52 @@ fn pushes_outward(pos: Position, dx: f64, dy: f64) -> bool {
         Position::Top => dy < 0.0,
         Position::Bottom => dy > 0.0,
     }
+}
+
+/// The edge a capture starts at, if any: the first of `touching` (the edges
+/// the pointer sits on now) that it just arrived at or that it is being pushed
+/// against by `motion`. Sliding along an edge does not count.
+fn edge_hit(touching: [bool; 4], previous: [bool; 4], motion: (f64, f64)) -> Option<Position> {
+    POSITIONS.into_iter().find(|&pos| {
+        let i = index(pos);
+        touching[i] && (!previous[i] || pushes_outward(pos, motion.0, motion.1))
+    })
+}
+
+/// why a capture that would otherwise start must wait, if it must
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Hold {
+    /// the capture was released a moment ago
+    Rearm,
+    /// a button is down: a drag is in progress and its owner holds the pointer
+    Drag,
+    /// a grab failed a moment ago
+    Backoff,
+}
+
+fn hold(
+    since_release: Option<Duration>,
+    button_state: u16,
+    since_failed_grab: Option<Duration>,
+) -> Option<Hold> {
+    if since_release.is_some_and(|t| t < REARM_DELAY) {
+        Some(Hold::Rearm)
+    } else if button_state & ANY_BUTTON_MASK != 0 {
+        Some(Hold::Drag)
+    } else if since_failed_grab.is_some_and(|t| t < GRAB_BACKOFF) {
+        Some(Hold::Backoff)
+    } else {
+        None
+    }
+}
+
+/// whether the point at `fraction` along an edge leads to a client: all of the
+/// edge does when no `spans` are given, an unknown position is let through
+fn span_allows(spans: Option<&[Span]>, fraction: Option<f64>) -> bool {
+    let Some(spans) = spans.filter(|s| !s.is_empty()) else {
+        return true;
+    };
+    fraction.is_none_or(|f| spans.iter().any(|s| s.contains(f)))
 }
 
 fn fp3232(value: &xinput::Fp3232) -> f64 {
@@ -276,6 +331,12 @@ pub struct X11InputCapture {
     pressed: HashSet<u8>,
     /// modifier state last forwarded
     modifiers: Option<(u32, u32, u32, u32)>,
+    /// keycodes of the modifier keys, after them the XKB state is queried
+    modifier_keys: HashSet<u8>,
+    /// whether raw motion is selected on the root window
+    raw_selected: bool,
+    /// when the last attempt to grab the pointer or keyboard failed
+    grab_failed_at: Option<Instant>,
     pending: VecDeque<(Position, CaptureEvent)>,
     needs_flush: bool,
     waker: Option<Waker>,
@@ -301,15 +362,6 @@ impl X11InputCapture {
         if version.major_version < 2 {
             return Err(X11InputCaptureCreationError::MissingExtension("XInput 2"));
         }
-        conn.xinput_xi_select_events(
-            root,
-            &[xinput::EventMask {
-                deviceid: XI_ALL_MASTER_DEVICES,
-                mask: vec![xinput::XIEventMask::RAW_MOTION],
-            }],
-        )?
-        .check()?;
-
         // with detectable auto-repeat a held key repeats as press events only,
         // instead of release / press pairs that look like real key strokes
         let mut has_xkb = false;
@@ -370,11 +422,15 @@ impl X11InputCapture {
             released_at: None,
             pressed: HashSet::new(),
             modifiers: None,
+            modifier_keys: HashSet::new(),
+            raw_selected: false,
+            grab_failed_at: None,
             pending: VecDeque::new(),
             needs_flush: false,
             waker: None,
         };
         capture.monitors = capture.query_monitors()?;
+        capture.load_modifier_keys();
         log::debug!("x11: monitors: {:?}", capture.monitors);
         Ok(capture)
     }
@@ -408,6 +464,58 @@ impl X11InputCapture {
         }])
     }
 
+    /// Selects XInput2 raw motion while it is of use, that is while a zone
+    /// exists and the pointer is not grabbed: otherwise every event would be
+    /// parsed just to be dropped.
+    fn update_raw_motion(&mut self) -> Result<(), CaptureError> {
+        let wanted = self.grab.is_none() && !self.zones.is_empty();
+        if wanted == self.raw_selected {
+            return Ok(());
+        }
+        let mask = if wanted {
+            vec![xinput::XIEventMask::RAW_MOTION]
+        } else {
+            vec![]
+        };
+        self.conn.xinput_xi_select_events(
+            self.root,
+            &[xinput::EventMask {
+                deviceid: XI_ALL_MASTER_DEVICES,
+                mask,
+            }],
+        )?;
+        self.conn.flush()?;
+        self.raw_selected = wanted;
+        if !wanted {
+            self.motion = None;
+        }
+        Ok(())
+    }
+
+    /// reads which keycodes are modifiers
+    fn load_modifier_keys(&mut self) {
+        let keys = self
+            .conn
+            .get_modifier_mapping()
+            .map_err(x11rb::errors::ReplyError::from)
+            .and_then(|c| c.reply());
+        match keys {
+            Ok(mapping) => {
+                self.modifier_keys = mapping
+                    .keycodes
+                    .iter()
+                    .copied()
+                    .filter(|&k| k != 0)
+                    .chain(EXTRA_MODIFIER_KEYS)
+                    .collect();
+            }
+            Err(e) => {
+                log::warn!("x11: could not read the modifier mapping: {e}");
+                self.modifier_keys = EXTRA_MODIFIER_KEYS.into_iter().collect();
+            }
+        }
+    }
+
     /// wakes the task polling the stream, used after requests made outside of
     /// `poll_next`: waiting for their replies may have buffered events for
     /// which the socket will not signal readiness again
@@ -431,6 +539,9 @@ impl X11InputCapture {
             XEvent::ButtonRelease(ev) => self.handle_button(ev.detail, false, ev.time),
             XEvent::KeyPress(ev) => self.handle_key(ev.detail, true, ev.time)?,
             XEvent::KeyRelease(ev) => self.handle_key(ev.detail, false, ev.time)?,
+            XEvent::MappingNotify(ev) if ev.request != xproto::Mapping::POINTER => {
+                self.load_modifier_keys();
+            }
             XEvent::RandrScreenChangeNotify(_) | XEvent::RandrNotify(_) => {
                 self.monitors = self.query_monitors()?;
                 log::debug!("x11: monitors changed: {:?}", self.monitors);
@@ -497,7 +608,10 @@ impl X11InputCapture {
                 state: pressed as u8,
             })),
         ));
-        self.forward_modifiers(pos)
+        if self.modifier_keys.contains(&keycode) {
+            self.forward_modifiers(pos)?;
+        }
+        Ok(())
     }
 
     /// queues the XKB modifier state if it differs from the one last sent
@@ -543,30 +657,24 @@ impl X11InputCapture {
         }
         let (x, y) = (pointer.root_x as i32, pointer.root_y as i32);
 
-        let mut hit = None;
         let mut touching = [false; 4];
         for pos in POSITIONS {
-            let touches = self.zones.contains(&pos)
+            touching[index(pos)] = self.zones.contains(&pos)
                 && at_outer_edge(&self.monitors, x, y, pos)
                 && self.on_span(pos, (x, y));
-            touching[index(pos)] = touches;
-            // either the pointer just arrived at the edge or it is being
-            // pushed against it; sliding along the edge does not count
-            let arrived = !self.touching[index(pos)];
-            if touches && hit.is_none() && (arrived || pushes_outward(pos, motion.0, motion.1)) {
-                hit = Some(pos);
-            }
         }
+        let hit = edge_hit(touching, self.touching, motion);
         self.touching = touching;
 
         let Some(pos) = hit else {
             return Ok(());
         };
-        if self.released_at.is_some_and(|t| t.elapsed() < REARM_DELAY) {
-            return Ok(());
-        }
-        if u16::from(pointer.mask) & ANY_BUTTON_MASK != 0 {
-            // a drag is in progress, its owner holds the pointer
+        let held = hold(
+            self.released_at.map(|t| t.elapsed()),
+            u16::from(pointer.mask),
+            self.grab_failed_at.map(|t| t.elapsed()),
+        );
+        if held.is_some() {
             return Ok(());
         }
         self.begin(pos, (pointer.root_x, pointer.root_y))
@@ -575,12 +683,8 @@ impl X11InputCapture {
     /// whether `point` of the edge at `pos` leads to a client: elsewhere the
     /// edge is a wall
     fn on_span(&self, pos: Position, point: (i32, i32)) -> bool {
-        let Some(spans) = self.spans.get(&pos).filter(|s| !s.is_empty()) else {
-            return true;
-        };
-        desktop(&self.monitors)
-            .map(|d| d.fraction(pos.into(), point))
-            .is_none_or(|f| spans.iter().any(|s| s.contains(f)))
+        let fraction = desktop(&self.monitors).map(|d| d.fraction(pos.into(), point));
+        span_allows(self.spans.get(&pos).map(Vec::as_slice), fraction)
     }
 
     fn begin(&mut self, pos: Position, entry: (i16, i16)) -> Result<(), CaptureError> {
@@ -602,6 +706,7 @@ impl X11InputCapture {
             .reply()?;
         if pointer.status != xproto::GrabStatus::SUCCESS {
             log::debug!("x11: pointer is grabbed elsewhere ({:?})", pointer.status);
+            self.grab_failed_at = Some(Instant::now());
             return Ok(());
         }
         let keyboard = self
@@ -618,6 +723,7 @@ impl X11InputCapture {
             log::debug!("x11: keyboard is grabbed elsewhere ({:?})", keyboard.status);
             self.conn.ungrab_pointer(CURRENT_TIME)?;
             self.conn.flush()?;
+            self.grab_failed_at = Some(Instant::now());
             return Ok(());
         }
 
@@ -650,8 +756,10 @@ impl X11InputCapture {
             entry,
             tracker: MotionTracker::new(at, center),
         });
+        self.grab_failed_at = None;
         self.pressed.clear();
         self.modifiers = None;
+        self.update_raw_motion()?;
         self.pending.push_back((pos, CaptureEvent::Begin));
         self.forward_modifiers(pos)
     }
@@ -688,7 +796,7 @@ impl X11InputCapture {
         for pos in POSITIONS {
             self.touching[index(pos)] = at_outer_edge(&self.monitors, x, y, pos);
         }
-        Ok(())
+        self.update_raw_motion()
     }
 }
 
@@ -724,6 +832,7 @@ impl Capture for X11InputCapture {
         let pointer = self.conn.query_pointer(self.root)?.reply()?;
         let (x, y) = (pointer.root_x as i32, pointer.root_y as i32);
         self.touching[index(pos)] = at_outer_edge(&self.monitors, x, y, pos);
+        self.update_raw_motion()?;
         self.wake();
         Ok(())
     }
@@ -738,8 +847,9 @@ impl Capture for X11InputCapture {
         self.touching[index(pos)] = false;
         if self.grab.as_ref().is_some_and(|g| g.pos == pos) {
             self.end(None)?;
-            self.wake();
         }
+        self.update_raw_motion()?;
+        self.wake();
         Ok(())
     }
 
@@ -777,6 +887,7 @@ impl Capture for X11InputCapture {
     async fn terminate(&mut self) -> Result<(), CaptureError> {
         self.end(None)?;
         self.zones.clear();
+        self.update_raw_motion()?;
         self.conn.free_cursor(self.blank_cursor)?;
         self.conn.flush()?;
         self.wake();
@@ -789,7 +900,9 @@ impl Stream for X11InputCapture {
 
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         let this = &mut *self;
-        this.waker = Some(cx.waker().clone());
+        if !this.waker.as_ref().is_some_and(|w| w.will_wake(cx.waker())) {
+            this.waker = Some(cx.waker().clone());
+        }
         loop {
             if let Some(event) = this.pending.pop_front() {
                 return Poll::Ready(Some(Ok(event)));
@@ -1034,5 +1147,91 @@ mod tests {
             }
         }
         assert_eq!(warps, 1);
+    }
+
+    fn ms(n: u64) -> Option<Duration> {
+        Some(Duration::from_millis(n))
+    }
+
+    #[test]
+    fn arriving_at_an_edge_starts_a_capture() {
+        let mut touching = [false; 4];
+        touching[index(Position::Right)] = true;
+        // not touching it before: arrival, whichever way the pointer moves
+        assert_eq!(
+            edge_hit(touching, [false; 4], (0.0, 0.0)),
+            Some(Position::Right)
+        );
+        assert_eq!(
+            edge_hit(touching, [false; 4], (-5.0, 0.0)),
+            Some(Position::Right)
+        );
+    }
+
+    #[test]
+    fn pushing_against_an_edge_starts_a_capture_sliding_does_not() {
+        let mut touching = [false; 4];
+        touching[index(Position::Right)] = true;
+        // was already there: only outward motion counts
+        assert_eq!(
+            edge_hit(touching, touching, (3.0, 0.0)),
+            Some(Position::Right)
+        );
+        assert_eq!(edge_hit(touching, touching, (0.0, 8.0)), None);
+        assert_eq!(edge_hit(touching, touching, (-3.0, 0.0)), None);
+        assert_eq!(edge_hit(touching, touching, (0.0, 0.0)), None);
+    }
+
+    #[test]
+    fn leaving_the_edge_resets_the_arrival() {
+        let mut touching = [false; 4];
+        touching[index(Position::Left)] = true;
+        // after a check with nothing touched, touching again is an arrival
+        assert_eq!(edge_hit([false; 4], touching, (-1.0, 0.0)), None);
+        assert_eq!(
+            edge_hit(touching, [false; 4], (0.0, 1.0)),
+            Some(Position::Left)
+        );
+    }
+
+    #[test]
+    fn corner_prefers_the_first_edge() {
+        let mut touching = [false; 4];
+        touching[index(Position::Left)] = true;
+        touching[index(Position::Top)] = true;
+        assert_eq!(
+            edge_hit(touching, [false; 4], (0.0, 0.0)),
+            Some(Position::Left)
+        );
+        // on the left edge already, pushed up: the top one wins
+        let mut previous = [false; 4];
+        previous[index(Position::Left)] = true;
+        assert_eq!(
+            edge_hit(touching, previous, (0.0, -2.0)),
+            Some(Position::Top)
+        );
+    }
+
+    #[test]
+    fn rearm_drag_and_backoff_hold_a_capture() {
+        assert_eq!(hold(None, 0, None), None);
+        assert_eq!(hold(ms(199), 0, None), Some(Hold::Rearm));
+        assert_eq!(hold(ms(200), 0, None), None);
+        assert_eq!(hold(None, 0x100, None), Some(Hold::Drag));
+        assert_eq!(hold(None, 0x1000, None), Some(Hold::Drag));
+        // the modifier bits of the state are not buttons
+        assert_eq!(hold(None, 0x0005, None), None);
+        assert_eq!(hold(None, 0, ms(50)), Some(Hold::Backoff));
+        assert_eq!(hold(None, 0, ms(100)), None);
+    }
+
+    #[test]
+    fn span_check() {
+        let spans = [Span::new(0.0, 0.5)];
+        assert!(span_allows(None, Some(0.9)));
+        assert!(span_allows(Some(&[]), Some(0.9)));
+        assert!(span_allows(Some(&spans), Some(0.25)));
+        assert!(!span_allows(Some(&spans), Some(0.75)));
+        assert!(span_allows(Some(&spans), None));
     }
 }
