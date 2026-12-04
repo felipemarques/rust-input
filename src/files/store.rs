@@ -801,35 +801,21 @@ impl Receiving {
     }
 
     /// Finishes a complete transfer: sets the times of the folders and
-    /// returns the copied items, which go to the clipboard.
-    pub(crate) fn finish(self) -> Vec<PathBuf> {
-        if let Some(kept) = &self.kept {
-            if let Err(e) = fs::remove_file(kept) {
-                log::warn!("could not remove {kept:?}: {e}");
-            }
-        }
-        // after their contents, which change the time of a folder
-        for (entry, relative) in self.entries.iter().rev() {
-            if let (true, Some(modified)) = (entry.dir, entry.modified) {
-                let path = self.root.join(relative);
-                if let Ok(dir) = fs::File::open(&path) {
-                    let _ = dir.set_modified(time(modified));
-                }
-            }
-        }
-        // in the order they come, each once (a list searched for each of a
-        // million entries took hours)
-        let mut seen = std::collections::HashSet::new();
-        let mut top = Vec::new();
-        for (_, relative) in &self.entries {
-            if let Some(first) = relative.components().next() {
-                let path = self.root.join(first);
-                if seen.insert(path.clone()) {
-                    top.push(path);
-                }
-            }
-        }
-        top
+    /// returns the copied items, which go to the clipboard. On a thread of
+    /// its own: a million folders are a million `open` and `utimensat`,
+    /// which must not hold the one that also forwards the input.
+    pub(crate) async fn finish(self) -> Vec<PathBuf> {
+        let Receiving {
+            root,
+            entries,
+            current,
+            kept,
+            ..
+        } = self;
+        drop(current);
+        tokio::task::spawn_blocking(move || finish_blocking(&root, &entries, kept.as_deref()))
+            .await
+            .unwrap_or_default()
     }
 
     /// removes everything of an incomplete transfer
@@ -852,6 +838,37 @@ impl Receiving {
     pub(crate) fn partial(&self) -> PathBuf {
         self.root.clone()
     }
+}
+
+/// the work of [`Receiving::finish`]
+fn finish_blocking(root: &Path, entries: &[(Entry, PathBuf)], kept: Option<&Path>) -> Vec<PathBuf> {
+    if let Some(kept) = kept {
+        if let Err(e) = fs::remove_file(kept) {
+            log::warn!("could not remove {kept:?}: {e}");
+        }
+    }
+    // after their contents, which change the time of a folder
+    for (entry, relative) in entries.iter().rev() {
+        if let (true, Some(modified)) = (entry.dir, entry.modified) {
+            let path = root.join(relative);
+            if let Ok(dir) = fs::File::open(&path) {
+                let _ = dir.set_modified(time(modified));
+            }
+        }
+    }
+    // in the order they come, each once (a list searched for each of a
+    // million entries took hours)
+    let mut seen = std::collections::HashSet::new();
+    let mut top = Vec::new();
+    for (_, relative) in entries {
+        if let Some(first) = relative.components().next() {
+            let path = root.join(first);
+            if seen.insert(path.clone()) {
+                top.push(path);
+            }
+        }
+    }
+    top
 }
 
 /// Removes a partial transfer that was kept to go on with: its folder and
@@ -964,7 +981,7 @@ mod tests {
         assert!(receiving.is_complete());
         assert!(receiving.write(b"!").await.is_err());
         assert_eq!(receiving.bytes_done, 8);
-        let top = receiving.finish();
+        let top = receiving.finish().await;
         assert_eq!(top.len(), 2);
         assert!(top[0].ends_with("Fotos"));
         assert!(top[1].ends_with("leia.txt"));
@@ -1051,7 +1068,7 @@ mod tests {
         receiving.write(b"def").await.unwrap();
         receiving.write(b"wxyz").await.unwrap();
         assert!(receiving.is_complete());
-        let top = receiving.finish();
+        let top = receiving.finish().await;
         assert_eq!(fs::read(top[0].join("a.bin")).unwrap(), b"0123456789");
         assert_eq!(fs::read(top[0].join("b.bin")).unwrap(), b"abcdef");
         assert!(top[0].join("vazia").is_dir());
@@ -1084,7 +1101,7 @@ mod tests {
         receiving.write(b"ABCDEFGHIJ").await.unwrap();
         receiving.write(b"abcdef").await.unwrap();
         receiving.write(b"wxyz").await.unwrap();
-        let top = receiving.finish();
+        let top = receiving.finish().await;
         assert_eq!(fs::read(top[0].join("a.bin")).unwrap(), b"ABCDEFGHIJ");
     }
 
@@ -1170,7 +1187,7 @@ mod tests {
         receiving.begin(1, 0).await.unwrap();
         receiving.write(b"bbbb").await.unwrap();
         assert!(receiving.is_complete());
-        let top = receiving.finish();
+        let top = receiving.finish().await;
         assert_eq!(fs::read(top[0].join("b.txt")).unwrap(), b"bbbb");
         // lost right after the sender said where it begins
         let (mut receiving, _) = Receiving::resumable(dir.path(), 3, "fp", "k2", entries.clone())
@@ -1247,7 +1264,7 @@ mod tests {
         assert_eq!(receiving.skip(0).await.unwrap(), "a.txt");
         assert!(receiving.is_complete());
         assert_eq!(receiving.bytes_done, 12);
-        let top = receiving.finish();
+        let top = receiving.finish().await;
         let names: Vec<_> = top
             .iter()
             .filter(|p| p.exists())
