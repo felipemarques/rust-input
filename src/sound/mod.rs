@@ -755,7 +755,14 @@ struct Target {
     to: SocketAddr,
     stream: StreamId,
     seal: Seal,
+    /// every stream sent under, the newest last: the numbers go on from
+    /// one to the next, so where they got to is where all of them are
+    used: Vec<StreamId>,
 }
+
+/// streams a sender remembers having sent under (as many as the service
+/// keeps the numbers of)
+const MAX_USED: usize = 32;
 
 /// The sending side: records the sound of this computer and sends it to
 /// the listening one. Stops when dropped, and the speakers play again.
@@ -789,6 +796,7 @@ impl Sender {
             to,
             stream,
             seal: Seal::new(stream, key),
+            used: vec![stream],
         }));
         let stop = Arc::new(AtomicBool::new(false));
         let next = Arc::new(AtomicU32::new(first));
@@ -862,29 +870,46 @@ impl Sender {
         self.voice_state.lock().expect("lock").clone()
     }
 
-    /// Stops; the stream it sent last and the number it got to, so that a
-    /// sending started again under that key goes on from there (a listening
-    /// computer older than 0.56.0 hands out the same stream again).
+    /// Stops; the streams it sent under and the number it got to, so that
+    /// a sending started again under one of those keys goes on from there
+    /// (a listening computer older than 0.56.0 hands out the same stream
+    /// again). All of them, not only the last: the numbers go on from one
+    /// stream to the next, and one sent under before may come back.
     ///
     /// The thread ends away from the caller ([`await_teardowns`]): the
-    /// numbers are closed here at once ([`claim`]), so whatever it still
-    /// sends was numbered before the one given, and no number comes twice.
-    pub(crate) fn finish(self) -> (StreamId, u32) {
-        let stream = self.target.lock().expect("lock").stream;
-        let next = self.next.swap(CLOSED, Ordering::SeqCst);
+    /// numbers are closed here at once ([`claim`]), under the lock the
+    /// thread takes them in, so whatever it still sends was numbered
+    /// before the one given, and no number comes twice.
+    pub(crate) fn finish(self) -> (Vec<StreamId>, u32) {
+        let (used, next) = {
+            let target = self.target.lock().expect("lock");
+            (
+                target.used.clone(),
+                self.next.swap(CLOSED, Ordering::SeqCst),
+            )
+        };
         drop(self);
-        (stream, next)
+        (used, next)
     }
 
-    /// the listening computer handed out its stream again (perhaps a new
-    /// one, or from another address)
-    pub(crate) fn retarget(&self, to: SocketAddr, stream: StreamId, key: &[u8; 32]) {
+    /// The listening computer handed out its stream again (perhaps a new
+    /// one, or from another address). `first` is the number a stream sent
+    /// under before got to: from a new stream on, the numbers start there
+    /// at least, in the same lock the thread takes them in, so none sealed
+    /// under that key comes again.
+    pub(crate) fn retarget(&self, to: SocketAddr, stream: StreamId, key: &[u8; 32], first: u32) {
         let mut target = self.target.lock().expect("lock");
         // `send` notices a new address, and a new family
         target.to = to;
         if target.stream != stream {
+            self.next.fetch_max(first, Ordering::SeqCst);
             target.stream = stream;
             target.seal = Seal::new(stream, key);
+            target.used.retain(|s| *s != stream);
+            target.used.push(stream);
+            if target.used.len() > MAX_USED {
+                target.used.remove(0);
+            }
         }
     }
 }
@@ -952,13 +977,15 @@ fn send(
         while !stop.load(Ordering::Relaxed) {
             capture.read(&mut pcm)?;
             feed.lock().expect("lock").mix_into(&mut pcm);
-            // a key is for one stream, whose numbers never come back
-            let Some(number) = claim(&next) else {
-                break;
-            };
-            let (now_to, datagram) = {
+            // a key is for one stream, whose numbers never come back: the
+            // number is taken in the lock that a new stream and the
+            // finishing take, so it is sealed under the stream it was for
+            let sealed = {
                 let target = target.lock().expect("lock");
-                (target.to, target.seal.seal(number, &pcm))
+                claim(&next).map(|number| (target.to, target.seal.seal(number, &pcm)))
+            };
+            let Some((now_to, datagram)) = sealed else {
+                break;
             };
             if now_to != to {
                 // retargeted: a new address may be of the other family
