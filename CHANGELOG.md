@@ -7,6 +7,14 @@ Writing an entry: a `- ` line per change people will notice, in plain words, und
 between backticks. Each change is translated like the texts of the program: `cargo run -p rustinput-i18n --example
 update-po` puts it in `po/` (context `changelog`), and the window shows it in the language of the windows.
 
+## 0.69.0
+
+- When the RustInput service does not start, the window gives up after 10 seconds; before, an invisible RustInput could stay waiting forever, and opening RustInput again showed nothing.
+- The window keeps working when the service sends something it does not know (right after an update, say); before, it closed.
+- Quitting RustInput no longer hangs on a service that does not stop: after 5 seconds it is ended.
+- The switches "The whole edge" of the arrangement are no longer rebuilt under the pointer while they are clicked.
+- The window uses less processor while it is hidden or minimized, and the clipboard history shows its images without decoding them again at every change.
+
 ## 0.68.0
 
 - Files: deleting a large received folder, or canceling a transfer, no longer holds up the mouse and the keyboard while the files are removed.

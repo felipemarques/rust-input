@@ -371,51 +371,51 @@ msgstr "ライセンス"
 msgid "Logs"
 msgstr "ログ"
 
-#: rustinput-gtk/src/arrangement.rs:632
+#: rustinput-gtk/src/arrangement.rs:636
 msgid "The whole edge"
 msgstr "端全体"
 
-#: rustinput-gtk/src/arrangement.rs:640
+#: rustinput-gtk/src/arrangement.rs:644
 msgid "From {from}% to {to}% of the height"
 msgstr "高さの {from}% から {to}% まで"
 
-#: rustinput-gtk/src/arrangement.rs:643
+#: rustinput-gtk/src/arrangement.rs:647
 msgid "From {from}% to {to}% of the width"
 msgstr "幅の {from}% から {to}% まで"
 
-#: rustinput-gtk/src/arrangement.rs:917
+#: rustinput-gtk/src/arrangement.rs:924
 msgid "size unknown"
 msgstr "サイズ不明"
 
-#: rustinput-gtk/src/arrangement.rs:925
+#: rustinput-gtk/src/arrangement.rs:932
 msgid "this computer"
 msgstr "このコンピューター"
 
-#: rustinput-gtk/src/arrangement.rs:927
+#: rustinput-gtk/src/arrangement.rs:934
 msgid "not reached"
 msgstr "未到達"
 
-#: rustinput-gtk/src/arrangement.rs:929
+#: rustinput-gtk/src/arrangement.rs:936
 msgid "switched off"
 msgstr "オフ"
 
-#: rustinput-gtk/src/arrangement.rs:931
+#: rustinput-gtk/src/arrangement.rs:938
 msgid "paused there"
 msgstr "向こうで一時停止中"
 
-#: rustinput-gtk/src/arrangement.rs:933
+#: rustinput-gtk/src/arrangement.rs:940
 msgid "switched this one off"
 msgstr "こちらをオフに"
 
-#: rustinput-gtk/src/arrangement.rs:935
+#: rustinput-gtk/src/arrangement.rs:942
 msgid "connected"
 msgstr "接続済み"
 
-#: rustinput-gtk/src/arrangement.rs:937
+#: rustinput-gtk/src/arrangement.rs:944
 msgid "not connected"
 msgstr "未接続"
 
-#: rustinput-gtk/src/arrangement.rs:975
+#: rustinput-gtk/src/arrangement.rs:982
 msgid "mouse here"
 msgstr "マウスはここ"
 
@@ -460,43 +460,43 @@ msgstr "このコンピューターの IP アドレスはまだありません"
 msgid "Set by the arrangement"
 msgstr "配置で設定"
 
-#: rustinput-gtk/src/client_row.rs:204
+#: rustinput-gtk/src/client_row.rs:214
 msgid "Round trip time of the pings to this computer"
 msgstr "このコンピューターへの ping の往復時間"
 
-#: rustinput-gtk/src/client_row.rs:254
+#: rustinput-gtk/src/client_row.rs:267
 msgid "Switched off: it neither controls this computer nor is controlled by it"
 msgstr "オフ：このコンピューターを操作することも、このコンピューターから操作されることもありません"
 
-#: rustinput-gtk/src/client_row.rs:264
+#: rustinput-gtk/src/client_row.rs:277
 msgid "That computer switched this one off: neither controls the other"
 msgstr "そのコンピューターがこちらをオフにしました：どちらも相手を操作しません"
 
-#: rustinput-gtk/src/client_row.rs:274
+#: rustinput-gtk/src/client_row.rs:287
 msgid "Paused on that computer: it neither controls nor is controlled"
 msgstr "そのコンピューターで一時停止中：操作することも、操作されることもありません"
 
-#: rustinput-gtk/src/client_row.rs:287
+#: rustinput-gtk/src/client_row.rs:300
 msgid "RustInput {version}, the same as this one"
 msgstr "RustInput {version}（このコンピューターと同じ）"
 
-#: rustinput-gtk/src/client_row.rs:291
+#: rustinput-gtk/src/client_row.rs:304
 msgid "RustInput {version}: older than this one ({local}), update it"
 msgstr "RustInput {version}: このコンピューターより古い（{local}）。更新してください"
 
-#: rustinput-gtk/src/client_row.rs:298
+#: rustinput-gtk/src/client_row.rs:311
 msgid "RustInput {version}: newer than this one ({local})"
 msgstr "RustInput {version}: このコンピューターより新しい（{local}）"
 
-#: rustinput-gtk/src/client_row.rs:313
+#: rustinput-gtk/src/client_row.rs:326
 msgid "Its version: unknown · this one: {local}"
 msgstr "相手のバージョン：不明 · このコンピューター：{local}"
 
-#: rustinput-gtk/src/client_row.rs:318
+#: rustinput-gtk/src/client_row.rs:331
 msgid "Its version: {peer} · the same"
 msgstr "相手のバージョン：{peer} · 同じ"
 
-#: rustinput-gtk/src/client_row.rs:320
+#: rustinput-gtk/src/client_row.rs:333
 msgid "Its version: {peer} · this one: {local}"
 msgstr "相手のバージョン：{peer} · このコンピューター：{local}"
 
@@ -524,27 +524,27 @@ msgstr "終了"
 msgid "_File"
 msgstr "ファイル(_F)"
 
-#: rustinput-gtk/src/lib.rs:509
+#: rustinput-gtk/src/lib.rs:569
 msgid "{name} and this computer authorized each other"
 msgstr "{name} とこのコンピューターが互いに承認されました"
 
-#: rustinput-gtk/src/lib.rs:514
+#: rustinput-gtk/src/lib.rs:574
 msgid "Not authorized: {error}"
 msgstr "承認されませんでした：{error}"
 
-#: rustinput-gtk/src/lib.rs:521
+#: rustinput-gtk/src/lib.rs:581
 msgid "{address} connected"
 msgstr "{address} と接続しました"
 
-#: rustinput-gtk/src/lib.rs:528
+#: rustinput-gtk/src/lib.rs:588
 msgid "The mouse came from {address}"
 msgstr "マウスが {address} から移ってきました"
 
-#: rustinput-gtk/src/lib.rs:534
+#: rustinput-gtk/src/lib.rs:594
 msgid "{address} disconnected"
 msgstr "{address} との接続が切れました"
 
-#: rustinput-gtk/src/lib.rs:637
+#: rustinput-gtk/src/lib.rs:697
 msgid "Files received from {name}: {count}, ready to paste"
 msgstr "{name} からファイルを {count} 個受信しました。貼り付けできます"
 
@@ -735,23 +735,23 @@ msgstr "届かなかったもの: {list}"
 msgid "Renamed, the name is not allowed here: {list}"
 msgstr "名前を変更しました（この名前はここでは使えません）: {list}"
 
-#: rustinput-gtk/src/transfers.rs:336
+#: rustinput-gtk/src/transfers.rs:338
 msgid "Open log"
 msgstr "ログを開く"
 
-#: rustinput-gtk/src/transfers.rs:337
+#: rustinput-gtk/src/transfers.rs:339
 msgid "Everything sent and received, with every file"
 msgstr "送受信のすべてを、ファイルごとに記録"
 
-#: rustinput-gtk/src/transfers.rs:344
+#: rustinput-gtk/src/transfers.rs:346
 msgid "Remove unpasted files"
 msgstr "貼り付けていないファイルを削除"
 
-#: rustinput-gtk/src/transfers.rs:345
+#: rustinput-gtk/src/transfers.rs:347
 msgid "Removes the received files that were not pasted from the temporary folder"
 msgstr "受信したファイルのうち、貼り付けていないものを一時フォルダーから削除します"
 
-#: rustinput-gtk/src/transfers.rs:518
+#: rustinput-gtk/src/transfers.rs:540
 msgid "Open the temporary folder with the received files"
 msgstr "受信したファイルがある一時フォルダーを開く"
 
@@ -783,55 +783,55 @@ msgstr "クリップボード…"
 msgid "Show RustInput"
 msgstr "RustInput を表示"
 
-#: rustinput-gtk/src/tray/mod.rs:168
+#: rustinput-gtk/src/tray/mod.rs:172
 msgid "Update to RustInput {version}…"
 msgstr "RustInput {version} にアップデート…"
 
-#: rustinput-gtk/src/tray/mod.rs:316
+#: rustinput-gtk/src/tray/mod.rs:324
 msgid "Paused: the mouse and keyboard stay on this computer"
 msgstr "一時停止中：マウスとキーボードはこのコンピューターにとどまります"
 
-#: rustinput-gtk/src/tray/mod.rs:321
+#: rustinput-gtk/src/tray/mod.rs:329
 msgid "The mouse and keyboard are on {name}"
 msgstr "マウスとキーボードは {name} にあります"
 
-#: rustinput-gtk/src/tray/mod.rs:356
+#: rustinput-gtk/src/tray/mod.rs:364
 msgid "{files} waiting for {name}"
 msgstr "{name} 宛ての {files}が待機中"
 
-#: rustinput-gtk/src/tray/mod.rs:370
+#: rustinput-gtk/src/tray/mod.rs:378
 msgid "{file} ({done}/{total}) to {name}: {percent}%"
 msgstr "{file}（{done}/{total}）を {name} に送信：{percent}%"
 
-#: rustinput-gtk/src/tray/mod.rs:371
+#: rustinput-gtk/src/tray/mod.rs:379
 msgid "{file} ({done}/{total}) from {name}: {percent}%"
 msgstr "{file}（{done}/{total}）を {name} から受信：{percent}%"
 
-#: rustinput-gtk/src/tray/mod.rs:378
+#: rustinput-gtk/src/tray/mod.rs:386
 msgid "{files} to {name}: {percent}%"
 msgstr "{files}を {name} に送信：{percent}%"
 
-#: rustinput-gtk/src/tray/mod.rs:379
+#: rustinput-gtk/src/tray/mod.rs:387
 msgid "{files} from {name}: {percent}%"
 msgstr "{files}を {name} から受信：{percent}%"
 
-#: rustinput-gtk/src/tray/mod.rs:387
+#: rustinput-gtk/src/tray/mod.rs:395
 msgid "{files} to {name}: interrupted at {percent}%"
 msgstr "{files}を {name} に送信：{percent}% で中断"
 
-#: rustinput-gtk/src/tray/mod.rs:388
+#: rustinput-gtk/src/tray/mod.rs:396
 msgid "{files} from {name}: interrupted at {percent}%"
 msgstr "{files}を {name} から受信：{percent}% で中断"
 
-#: rustinput-gtk/src/tray/mod.rs:403
+#: rustinput-gtk/src/tray/mod.rs:411
 msgid "{files} from {name}, ready to paste"
 msgstr "{name} からの {files}、貼り付け可能"
 
-#: rustinput-gtk/src/tray/mod.rs:412
+#: rustinput-gtk/src/tray/mod.rs:420
 msgid "{files} from {name}, pasted"
 msgstr "{name} からの {files}、貼り付け済み"
 
-#: rustinput-gtk/src/tray/mod.rs:421
+#: rustinput-gtk/src/tray/mod.rs:429
 msgid "{files} from {name}, not pasted"
 msgstr "{name} からの {files}、貼り付けられていません"
 
@@ -843,167 +843,303 @@ msgstr "OK"
 msgid "What is new in RustInput {version}"
 msgstr "RustInput {version} の新機能"
 
-#: rustinput-gtk/src/window/clipboard.rs:118
+#: rustinput-gtk/src/window/arrangement_panel.rs:26
+msgid "Undo changes"
+msgstr "変更を元に戻す"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:27
+msgid "Apply"
+msgstr "適用"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:33
+msgid "Identify monitors"
+msgstr "モニターを識別"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:36
+msgid "Shows the number of each monitor on it for a few seconds, on every computer"
+msgstr "すべてのコンピューターで、各モニターの番号をそのモニターに数秒間表示します"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:56
+msgid "Click a computer to see where the mouse leaves it and to choose whole edges."
+msgstr "コンピューターをクリックすると、マウスが出ていく位置を確認したり、端全体を選択したりできます。"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:71
+msgid "Connection settings"
+msgstr "接続先の設定"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:234
+msgid "Arrangement applied"
+msgstr "配置を適用しました"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:239
+msgid "{name} did not show the numbers of its monitors: {error}"
+msgstr "{name} にモニター番号を表示できませんでした：{error}"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:247
+msgid "The screen of {name} did not lock: {error}"
+msgstr "{name} の画面をロックできませんでした：{error}"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:256
+msgid "Arrangement sent to {name}"
+msgstr "配置を {name} に送信しました"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:257
+msgid "Arrangement not sent to {name}: {error}"
+msgstr "配置を {name} に送信できませんでした：{error}"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:266
+msgid "{name} changed the arrangement"
+msgstr "{name} が配置を変更しました"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:280
+msgid "{names} does not touch a computer this one reaches: move it next to one"
+msgstr "{names} は、このコンピューターが到達できるコンピューターに接していません。いずれかの隣に移動してください"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:285
+msgid "Made from the connections as they are now: arrange and apply"
+msgstr "現在の接続先から作成しました。配置を調整して適用してください"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:287
+msgid "Changes not applied yet"
+msgstr "変更はまだ適用されていません"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:289
+msgid "{names} did not tell its size: update RustInput there to 0.26.0 or newer"
+msgstr "{names} から画面サイズが通知されませんでした。そのコンピューターの RustInput を 0.26.0 以降にアップデートしてください"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:294
+msgid "Applied on the computers of the arrangement"
+msgstr "配置内のコンピューターに適用しました"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:312
+msgid "Where the mouse leaves {name}"
+msgstr "マウスが {name} から出ていく位置"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:351
+msgid "Nowhere"
+msgstr "なし"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:352
+msgid "It touches no other computer"
+msgstr "他のコンピューターに接していません"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:360
+msgid "Left edge: {name}"
+msgstr "左端：{name}"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:361
+msgid "Right edge: {name}"
+msgstr "右端：{name}"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:362
+msgid "Top edge: {name}"
+msgstr "上端：{name}"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:363
+msgid "Bottom edge: {name}"
+msgstr "下端：{name}"
+
+#: rustinput-gtk/src/window/arrangement_panel.rs:373
+msgid "Whole edge, in proportion"
+msgstr "端全体を比例して使用"
+
+#: rustinput-gtk/src/window/clipboard.rs:126
 msgid "Bring the clipboard along with the pointer"
 msgstr "クリップボードをポインターと一緒に送る"
 
-#: rustinput-gtk/src/window/clipboard.rs:119
+#: rustinput-gtk/src/window/clipboard.rs:127
 msgid "Off: what is copied here goes to another computer only with AltGr + right Shift + C, the radial menu or the Clipboards tab"
 msgstr "オフ: ここでコピーしたものは、AltGr + 右 Shift + C、ラジアルメニュー、クリップボードタブでのみ他のコンピューターへ送られます"
 
-#: rustinput-gtk/src/window/clipboard.rs:146
+#: rustinput-gtk/src/window/clipboard.rs:154
 msgid "Search the copies"
 msgstr "コピーを検索"
 
-#: rustinput-gtk/src/window/clipboard.rs:339
+#: rustinput-gtk/src/window/clipboard.rs:347
 msgid "Copying…"
 msgstr "コピー中…"
 
-#: rustinput-gtk/src/window/clipboard.rs:359
+#: rustinput-gtk/src/window/clipboard.rs:367
 msgid "Copy here"
 msgstr "ここにコピー"
 
-#: rustinput-gtk/src/window/clipboard.rs:363
+#: rustinput-gtk/src/window/clipboard.rs:373
 msgid "Back on the clipboard"
 msgstr "クリップボードに戻しました"
 
-#: rustinput-gtk/src/window/clipboard.rs:364
+#: rustinput-gtk/src/window/clipboard.rs:374
 msgid "Could not put it back on the clipboard: {error}"
 msgstr "クリップボードに戻せませんでした: {error}"
 
-#: rustinput-gtk/src/window/clipboard.rs:368
+#: rustinput-gtk/src/window/clipboard.rs:378
 msgid "The files of {name} are on their way here"
 msgstr "{name} のファイルを転送しています"
 
-#: rustinput-gtk/src/window/clipboard.rs:372
+#: rustinput-gtk/src/window/clipboard.rs:382
 msgid "Copied here from {name}"
 msgstr "{name} からここにコピーしました"
 
-#: rustinput-gtk/src/window/clipboard.rs:373
+#: rustinput-gtk/src/window/clipboard.rs:383
 msgid "Could not copy from {name}: {error}"
 msgstr "{name} からコピーできませんでした: {error}"
 
-#: rustinput-gtk/src/window/clipboard.rs:414
+#: rustinput-gtk/src/window/clipboard.rs:424
 msgid "Asking…"
 msgstr "問い合わせ中…"
 
-#: rustinput-gtk/src/window/clipboard.rs:437
+#: rustinput-gtk/src/window/clipboard.rs:447
 msgid "Put it on the clipboard of this computer"
 msgstr "このコンピューターのクリップボードに入れる"
 
-#: rustinput-gtk/src/window/clipboard.rs:467
+#: rustinput-gtk/src/window/clipboard.rs:477
 msgid "Clear"
 msgstr "消去"
 
-#: rustinput-gtk/src/window/clipboard.rs:468
+#: rustinput-gtk/src/window/clipboard.rs:478
 msgid "Forget the history of this computer"
 msgstr "このコンピューターの履歴を消す"
 
-#: rustinput-gtk/src/window/clipboard.rs:524
+#: rustinput-gtk/src/window/clipboard.rs:535
 msgid "The clipboard is not shared on this computer (clipboard = false)"
 msgstr "このコンピューターではクリップボードを共有していません (clipboard = false)"
 
-#: rustinput-gtk/src/window/clipboard.rs:527
+#: rustinput-gtk/src/window/clipboard.rs:538
 msgid "Does not show its clipboard"
 msgstr "クリップボードを見せていません"
 
-#: rustinput-gtk/src/window/clipboard.rs:529
+#: rustinput-gtk/src/window/clipboard.rs:540
 msgid "Could not be asked: {error}"
 msgstr "問い合わせできませんでした: {error}"
 
-#: rustinput-gtk/src/window/clipboard.rs:560
+#: rustinput-gtk/src/window/clipboard.rs:569
 msgid "No history is kept on this computer: switch it on in Preferences."
 msgstr "このコンピューターでは履歴を残していません。「設定」でオンにできます。"
 
-#: rustinput-gtk/src/window/clipboard.rs:563
+#: rustinput-gtk/src/window/clipboard.rs:572
 msgid "It keeps no history of its clipboard."
 msgstr "クリップボードの履歴を残していません。"
 
-#: rustinput-gtk/src/window/clipboard.rs:564
+#: rustinput-gtk/src/window/clipboard.rs:573
 msgid "New copies can not be noticed on its system yet (Wayland): no history."
 msgstr "そのシステムではまだ新しいコピーを検知できません (Wayland)。履歴はありません。"
 
-#: rustinput-gtk/src/window/clipboard.rs:567
+#: rustinput-gtk/src/window/clipboard.rs:576
 msgid "Its RustInput is older, without a history."
 msgstr "その RustInput は古く、履歴がありません。"
 
-#: rustinput-gtk/src/window/clipboard.rs:582
+#: rustinput-gtk/src/window/clipboard.rs:591
 msgid "No copy here has what is searched for."
 msgstr "ここには検索に一致するコピーはありません。"
 
-#: rustinput-gtk/src/window/clipboard.rs:597
+#: rustinput-gtk/src/window/clipboard.rs:621
 msgid "History"
 msgstr "履歴"
 
-#: rustinput-gtk/src/window/clipboard.rs:599
+#: rustinput-gtk/src/window/clipboard.rs:623
 msgid "History · {count} copy found"
 msgid_plural "History · {count} copies found"
 msgstr[0] "履歴 · {count} 件見つかりました"
 
-#: rustinput-gtk/src/window/clipboard.rs:606
+#: rustinput-gtk/src/window/clipboard.rs:630
 msgid "History · {count} copy before"
 msgid_plural "History · {count} copies before"
 msgstr[0] "履歴 · 前の {count} 件"
 
-#: rustinput-gtk/src/window/clipboard.rs:625
+#: rustinput-gtk/src/window/clipboard.rs:649
 msgid "Show fewer"
 msgstr "少なく表示"
 
-#: rustinput-gtk/src/window/clipboard.rs:627
+#: rustinput-gtk/src/window/clipboard.rs:651
 msgid "Show all {count}"
 msgstr "すべて表示 ({count})"
 
-#: rustinput-gtk/src/window/clipboard.rs:650
+#: rustinput-gtk/src/window/clipboard.rs:681
 msgid "Formatted text"
 msgstr "書式付きテキスト"
 
-#: rustinput-gtk/src/window/clipboard.rs:652
+#: rustinput-gtk/src/window/clipboard.rs:683
 msgid "Text"
 msgstr "テキスト"
 
-#: rustinput-gtk/src/window/clipboard.rs:658
+#: rustinput-gtk/src/window/clipboard.rs:689
 msgid "{count} character"
 msgid_plural "{count} characters"
 msgstr[0] "{count} 文字"
 
-#: rustinput-gtk/src/window/clipboard.rs:668
+#: rustinput-gtk/src/window/clipboard.rs:699
 msgid "Image, {width} × {height}"
 msgstr "画像、{width} × {height}"
 
-#: rustinput-gtk/src/window/clipboard.rs:686
+#: rustinput-gtk/src/window/clipboard.rs:717
 msgid "Image"
 msgstr "画像"
 
-#: rustinput-gtk/src/window/clipboard.rs:697
+#: rustinput-gtk/src/window/clipboard.rs:728
 msgid "{count} file or folder"
 msgid_plural "{count} files and folders"
 msgstr[0] "{count} 個のファイルとフォルダー"
 
-#: rustinput-gtk/src/window/clipboard.rs:742
+#: rustinput-gtk/src/window/clipboard.rs:773
 msgid "Copy"
 msgstr "コピー"
 
-#: rustinput-gtk/src/window/clipboard.rs:768
+#: rustinput-gtk/src/window/clipboard.rs:799
 msgid "Empty"
 msgstr "空"
 
-#: rustinput-gtk/src/window/clipboard.rs:794
+#: rustinput-gtk/src/window/clipboard.rs:825
 msgid "{count} line"
 msgid_plural "{count} lines"
 msgstr[0] "{count} 行"
 
-#: rustinput-gtk/src/window/clipboard.rs:834
+#: rustinput-gtk/src/window/clipboard.rs:865
 msgid "and {count} more"
 msgid_plural "and {count} more"
 msgstr[0] "ほか {count} 件"
 
-#: rustinput-gtk/src/window/clipboard.rs:861
+#: rustinput-gtk/src/window/clipboard.rs:892
 msgid "A password manager marked it as secret: it is not shown, but it can be copied."
 msgstr "パスワードマネージャーが秘密として印を付けました。表示されませんが、コピーはできます。"
 
-#: rustinput-gtk/src/window/clipboard.rs:869
+#: rustinput-gtk/src/window/clipboard.rs:900
 msgid "Password, hidden"
 msgstr "パスワード (非表示)"
+
+#: rustinput-gtk/src/window/file_settings.rs:19
+msgid "Files copied in the file manager go along with the pointer. When this is off, only files chosen with “Copy to RustInput” are sent"
+msgstr "ファイルマネージャーでコピーしたファイルがポインターと一緒に移動します。オフの場合は、「RustInput にコピー」で選択したファイルのみ送信されます"
+
+#: rustinput-gtk/src/window/file_settings.rs:25
+msgid "“Copy to RustInput” in the file manager"
+msgstr "ファイルマネージャーの「RustInput にコピー」"
+
+#: rustinput-gtk/src/window/file_settings.rs:26
+msgid "In the menu of files and folders: Explorer, Nemo and Nautilus"
+msgstr "ファイルとフォルダーのメニュー内（Explorer、Nemo、Nautilus）"
+
+#: rustinput-gtk/src/window/file_settings.rs:29
+msgid "Show the transfers window"
+msgstr "転送ウィンドウを表示"
+
+#: rustinput-gtk/src/window/file_settings.rs:30
+msgid "With the progress, when files are sent or received"
+msgstr "ファイルの送受信時に進行状況を表示します"
+
+#: rustinput-gtk/src/window/file_settings.rs:33
+msgid "Ask before receiving more than"
+msgstr "次のサイズを超える受信は確認する"
+
+#: rustinput-gtk/src/window/file_settings.rs:34
+msgid "Files copied on another computer that come along with the pointer. 0: never ask"
+msgstr "別のコンピューターでコピーされ、ポインターと一緒に届くファイル。0: 確認しない"
+
+#: rustinput-gtk/src/window/file_settings.rs:58
+msgid "Progress, history and log"
+msgstr "進行状況、履歴、ログ"
+
+#: rustinput-gtk/src/window/file_settings.rs:61
+msgid "Open"
+msgstr "開く"
 
 #: rustinput-gtk/src/window/imp.rs:271
 msgid "Failed to relaunch RustInput"
@@ -1205,319 +1341,183 @@ msgstr "音を送っています。今は何も再生されていません"
 msgid "It does not send its sound: {why}"
 msgstr "音を送っていません: {why}"
 
-#: rustinput-gtk/src/window.rs:111
-msgid "Undo changes"
-msgstr "変更を元に戻す"
-
-#: rustinput-gtk/src/window.rs:112
-msgid "Apply"
-msgstr "適用"
-
-#: rustinput-gtk/src/window.rs:118
-msgid "Identify monitors"
-msgstr "モニターを識別"
-
-#: rustinput-gtk/src/window.rs:121
-msgid "Shows the number of each monitor on it for a few seconds, on every computer"
-msgstr "すべてのコンピューターで、各モニターの番号をそのモニターに数秒間表示します"
-
-#: rustinput-gtk/src/window.rs:141
-msgid "Click a computer to see where the mouse leaves it and to choose whole edges."
-msgstr "コンピューターをクリックすると、マウスが出ていく位置を確認したり、端全体を選択したりできます。"
-
-#: rustinput-gtk/src/window.rs:156
-msgid "Connection settings"
-msgstr "接続先の設定"
-
-#: rustinput-gtk/src/window.rs:318
-msgid "Arrangement applied"
-msgstr "配置を適用しました"
-
-#: rustinput-gtk/src/window.rs:323
-msgid "{name} did not show the numbers of its monitors: {error}"
-msgstr "{name} にモニター番号を表示できませんでした：{error}"
-
-#: rustinput-gtk/src/window.rs:331
-msgid "The screen of {name} did not lock: {error}"
-msgstr "{name} の画面をロックできませんでした：{error}"
-
-#: rustinput-gtk/src/window.rs:340
-msgid "Arrangement sent to {name}"
-msgstr "配置を {name} に送信しました"
-
-#: rustinput-gtk/src/window.rs:341
-msgid "Arrangement not sent to {name}: {error}"
-msgstr "配置を {name} に送信できませんでした：{error}"
-
-#: rustinput-gtk/src/window.rs:350
-msgid "{name} changed the arrangement"
-msgstr "{name} が配置を変更しました"
-
-#: rustinput-gtk/src/window.rs:364
-msgid "{names} does not touch a computer this one reaches: move it next to one"
-msgstr "{names} は、このコンピューターが到達できるコンピューターに接していません。いずれかの隣に移動してください"
-
-#: rustinput-gtk/src/window.rs:369
-msgid "Made from the connections as they are now: arrange and apply"
-msgstr "現在の接続先から作成しました。配置を調整して適用してください"
-
-#: rustinput-gtk/src/window.rs:371
-msgid "Changes not applied yet"
-msgstr "変更はまだ適用されていません"
-
-#: rustinput-gtk/src/window.rs:373
-msgid "{names} did not tell its size: update RustInput there to 0.26.0 or newer"
-msgstr "{names} から画面サイズが通知されませんでした。そのコンピューターの RustInput を 0.26.0 以降にアップデートしてください"
-
-#: rustinput-gtk/src/window.rs:378
-msgid "Applied on the computers of the arrangement"
-msgstr "配置内のコンピューターに適用しました"
-
-#: rustinput-gtk/src/window.rs:398
-msgid "Where the mouse leaves {name}"
-msgstr "マウスが {name} から出ていく位置"
-
-#: rustinput-gtk/src/window.rs:404
-msgid "Nowhere"
-msgstr "なし"
-
-#: rustinput-gtk/src/window.rs:405
-msgid "It touches no other computer"
-msgstr "他のコンピューターに接していません"
-
-#: rustinput-gtk/src/window.rs:412
-msgid "Left edge: {name}"
-msgstr "左端：{name}"
-
-#: rustinput-gtk/src/window.rs:413
-msgid "Right edge: {name}"
-msgstr "右端：{name}"
-
-#: rustinput-gtk/src/window.rs:414
-msgid "Top edge: {name}"
-msgstr "上端：{name}"
-
-#: rustinput-gtk/src/window.rs:415
-msgid "Bottom edge: {name}"
-msgstr "下端：{name}"
-
-#: rustinput-gtk/src/window.rs:418
-msgid "The whole edge of both, the place along it in proportion"
-msgstr "両方の端全体。端に沿った位置は比例して対応します"
-
-#: rustinput-gtk/src/window.rs:420
-msgid "{part}, where they touch; switch on for the whole edge of both, in proportion"
-msgstr "{part}（接している部分）。オンにすると、両方の端全体を比例して使います"
-
-#: rustinput-gtk/src/window.rs:425
-msgid "{part}, where they touch: the edge is shared"
-msgstr "{part}（接している部分）：端は共有されています"
-
-#: rustinput-gtk/src/window.rs:438
-msgid "Whole edge, in proportion"
-msgstr "端全体を比例して使用"
-
-#: rustinput-gtk/src/window.rs:986
-msgid "As the system ({language})"
-msgstr "システムに合わせる（{language}）"
-
-#: rustinput-gtk/src/window.rs:1009
-msgid "The windows change language when RustInput starts again"
-msgstr "RustInput を再起動すると、ウィンドウの言語が変わります"
-
-#: rustinput-gtk/src/window.rs:1012
-msgid "Restart now"
-msgstr "今すぐ再起動"
-
-#: rustinput-gtk/src/window.rs:1072
-msgid "RustInput {version} is installed: it runs when RustInput starts again"
-msgstr "RustInput {version} をインストールしました: RustInput の再起動後に動作します"
-
-#: rustinput-gtk/src/window.rs:1103
+#: rustinput-gtk/src/window/updates.rs:24
 msgid "Asking GitHub…"
 msgstr "GitHub に問い合わせ中…"
 
-#: rustinput-gtk/src/window.rs:1105
+#: rustinput-gtk/src/window/updates.rs:26
 msgid "Could not ask GitHub: {error}"
 msgstr "GitHub に問い合わせできませんでした：{error}"
 
-#: rustinput-gtk/src/window.rs:1107
+#: rustinput-gtk/src/window/updates.rs:28
 msgid "RustInput {version} is out; this computer has {current}"
 msgstr "RustInput {version} が公開されています。このコンピューターは {current} です"
 
-#: rustinput-gtk/src/window.rs:1112
+#: rustinput-gtk/src/window/updates.rs:33
 msgid "{version} is the latest version"
 msgstr "{version} が最新バージョンです"
 
-#: rustinput-gtk/src/window.rs:1129
+#: rustinput-gtk/src/window/updates.rs:42
+msgid "Restart now"
+msgstr "今すぐ再起動"
+
+#: rustinput-gtk/src/window/updates.rs:50
 msgid "Should RustInput look for new versions? It asks GitHub for the number of the latest version when it starts and every 12 hours; nothing about you or your computers is sent."
 msgstr "RustInput で新しいバージョンを確認しますか？起動時と 12 時間ごとに最新バージョンの番号を GitHub に問い合わせます。あなたやあなたのコンピューターに関する情報は送信されません。"
 
-#: rustinput-gtk/src/window.rs:1135
+#: rustinput-gtk/src/window/updates.rs:56
 msgid "No"
 msgstr "いいえ"
 
-#: rustinput-gtk/src/window.rs:1136
+#: rustinput-gtk/src/window/updates.rs:57
 msgid "Yes, look for them"
 msgstr "はい、確認します"
 
-#: rustinput-gtk/src/window.rs:1138
+#: rustinput-gtk/src/window/updates.rs:59
 msgid "Later"
 msgstr "後で"
 
-#: rustinput-gtk/src/window.rs:1147
+#: rustinput-gtk/src/window/updates.rs:68
 msgid "RustInput {version} is out; this computer has {current}."
 msgstr "RustInput {version} が公開されています。このコンピューターは {current} です。"
 
-#: rustinput-gtk/src/window.rs:1214
+#: rustinput-gtk/src/window/updates.rs:135
 msgid "The update starts: Windows asks for administrator rights"
 msgstr "アップデートを開始します。Windows から管理者権限を求められます"
 
-#: rustinput-gtk/src/window.rs:1239
-msgid "Files copied in the file manager go along with the pointer. When this is off, only files chosen with “Copy to RustInput” are sent"
-msgstr "ファイルマネージャーでコピーしたファイルがポインターと一緒に移動します。オフの場合は、「RustInput にコピー」で選択したファイルのみ送信されます"
+#: rustinput-gtk/src/window.rs:63
+msgid "The whole edge of both, the place along it in proportion"
+msgstr "両方の端全体。端に沿った位置は比例して対応します"
 
-#: rustinput-gtk/src/window.rs:1245
-msgid "“Copy to RustInput” in the file manager"
-msgstr "ファイルマネージャーの「RustInput にコピー」"
+#: rustinput-gtk/src/window.rs:65
+msgid "{part}, where they touch; switch on for the whole edge of both, in proportion"
+msgstr "{part}（接している部分）。オンにすると、両方の端全体を比例して使います"
 
-#: rustinput-gtk/src/window.rs:1246
-msgid "In the menu of files and folders: Explorer, Nemo and Nautilus"
-msgstr "ファイルとフォルダーのメニュー内（Explorer、Nemo、Nautilus）"
+#: rustinput-gtk/src/window.rs:70
+msgid "{part}, where they touch: the edge is shared"
+msgstr "{part}（接している部分）：端は共有されています"
 
-#: rustinput-gtk/src/window.rs:1249
-msgid "Show the transfers window"
-msgstr "転送ウィンドウを表示"
+#: rustinput-gtk/src/window.rs:655
+msgid "As the system ({language})"
+msgstr "システムに合わせる（{language}）"
 
-#: rustinput-gtk/src/window.rs:1250
-msgid "With the progress, when files are sent or received"
-msgstr "ファイルの送受信時に進行状況を表示します"
+#: rustinput-gtk/src/window.rs:678
+msgid "The windows change language when RustInput starts again"
+msgstr "RustInput を再起動すると、ウィンドウの言語が変わります"
 
-#: rustinput-gtk/src/window.rs:1253
-msgid "Ask before receiving more than"
-msgstr "次のサイズを超える受信は確認する"
+#: rustinput-gtk/src/window.rs:741
+msgid "RustInput {version} is installed: it runs when RustInput starts again"
+msgstr "RustInput {version} をインストールしました: RustInput の再起動後に動作します"
 
-#: rustinput-gtk/src/window.rs:1254
-msgid "Files copied on another computer that come along with the pointer. 0: never ask"
-msgstr "別のコンピューターでコピーされ、ポインターと一緒に届くファイル。0: 確認しない"
-
-#: rustinput-gtk/src/window.rs:1278
-msgid "Progress, history and log"
-msgstr "進行状況、履歴、ログ"
-
-#: rustinput-gtk/src/window.rs:1281
-msgid "Open"
-msgstr "開く"
-
-#: rustinput-gtk/src/window.rs:1413
+#: rustinput-gtk/src/window.rs:874
 msgid "Sharing the mouse and keyboard"
 msgstr "マウスとキーボードを共有中"
 
-#: rustinput-gtk/src/window.rs:1414
+#: rustinput-gtk/src/window.rs:875
 msgid "Capture and emulation are on"
 msgstr "キャプチャとエミュレーションはオンです"
 
-#: rustinput-gtk/src/window.rs:1417
+#: rustinput-gtk/src/window.rs:878
 msgid "Input capture is off"
 msgstr "入力キャプチャはオフです"
 
-#: rustinput-gtk/src/window.rs:1418
+#: rustinput-gtk/src/window.rs:879
 msgid "Needed for every connection"
 msgstr "すべての接続先に必要です"
 
-#: rustinput-gtk/src/window.rs:1434
+#: rustinput-gtk/src/window.rs:895
 msgid "Sending"
 msgstr "送信"
 
-#: rustinput-gtk/src/window.rs:1435
+#: rustinput-gtk/src/window.rs:896
 msgid "Past a screen edge, the mouse and keyboard go to the next computer"
 msgstr "画面の端を越えると、マウスとキーボードが隣のコンピューターに移ります"
 
-#: rustinput-gtk/src/window.rs:1448
+#: rustinput-gtk/src/window.rs:909
 msgid "Receiving"
 msgstr "受信"
 
-#: rustinput-gtk/src/window.rs:1449
+#: rustinput-gtk/src/window.rs:910
 msgid "The other computers can control this one"
 msgstr "他のコンピューターからこのコンピューターを操作できます"
 
-#: rustinput-gtk/src/window.rs:1452
+#: rustinput-gtk/src/window.rs:913
 msgid "Input emulation is off"
 msgstr "入力エミュレーションはオフです"
 
-#: rustinput-gtk/src/window.rs:1453
+#: rustinput-gtk/src/window.rs:914
 msgid "Needed for the other computers to control this one"
 msgstr "他のコンピューターからこのコンピューターを操作するのに必要です"
 
-#: rustinput-gtk/src/window.rs:1470
+#: rustinput-gtk/src/window.rs:931
 msgid "Paused: no other computer controls this one"
 msgstr "一時停止中：ほかのコンピューターからは操作されません"
 
-#: rustinput-gtk/src/window.rs:1494
+#: rustinput-gtk/src/window.rs:955
 msgid "Relaunch required"
 msgstr "再起動が必要です"
 
-#: rustinput-gtk/src/window.rs:1495
+#: rustinput-gtk/src/window.rs:956
 msgid "Accessibility granted: restart to turn on capture and emulation"
 msgstr "アクセシビリティが許可されました。再起動するとキャプチャとエミュレーションがオンになります"
 
-#: rustinput-gtk/src/window.rs:1498
+#: rustinput-gtk/src/window.rs:959
 msgid "Relaunch"
 msgstr "再起動"
 
-#: rustinput-gtk/src/window.rs:1502
+#: rustinput-gtk/src/window.rs:963
 msgid "Grant the Accessibility permission to turn it on"
 msgstr "オンにするには、アクセシビリティの権限を許可してください"
 
-#: rustinput-gtk/src/window.rs:1503
+#: rustinput-gtk/src/window.rs:964
 msgid "Grant"
 msgstr "許可"
 
-#: rustinput-gtk/src/window.rs:1543
+#: rustinput-gtk/src/window.rs:1004
 msgid "When this computer tries to connect, {name} asks whether to authorize it and shows a code. Enter it here to authorize both computers on each other: for control, clipboard and files."
 msgstr "このコンピューターが接続しようとすると、{name} で承認するかどうかが確認され、コードが表示されます。そのコードをここに入力すると、両方のコンピューターが互いに承認されます（操作、クリップボード、ファイルが対象）。"
 
-#: rustinput-gtk/src/window.rs:1549
+#: rustinput-gtk/src/window.rs:1010
 msgid "When this computer tries to connect, the other computer asks whether to authorize it and shows a code. Enter it here to authorize both computers on each other: for control, clipboard and files."
 msgstr "このコンピューターが接続しようとすると、相手のコンピューターで承認するかどうかが確認され、コードが表示されます。そのコードをここに入力すると、両方のコンピューターが互いに承認されます（操作、クリップボード、ファイルが対象）。"
 
-#: rustinput-gtk/src/window.rs:1590
+#: rustinput-gtk/src/window.rs:1051
 msgid "Authorize with {name}"
 msgstr "{name} との相互承認"
 
-#: rustinput-gtk/src/window.rs:1591
+#: rustinput-gtk/src/window.rs:1052
 msgid "Authorize with the other computer"
 msgstr "相手のコンピューターとの相互承認"
 
-#: rustinput-gtk/src/window.rs:1628
+#: rustinput-gtk/src/window.rs:1089
 msgid "Authorizing…"
 msgstr "承認中…"
 
-#: rustinput-gtk/src/window.rs:1753
+#: rustinput-gtk/src/window.rs:1214
 msgid "Update now"
 msgstr "今すぐアップデート"
 
-#: rustinput-gtk/src/window.rs:1758
+#: rustinput-gtk/src/window.rs:1219
 msgid "Download"
 msgstr "ダウンロード"
 
-#: rustinput-gtk/src/window.rs:1767
+#: rustinput-gtk/src/window.rs:1228
 msgid "Downloading RustInput {version}… {percent} %"
 msgstr "RustInput {version} をダウンロード中… {percent} %"
 
-#: rustinput-gtk/src/window.rs:1773
+#: rustinput-gtk/src/window.rs:1234
 msgid "Downloading RustInput {version}…"
 msgstr "RustInput {version} をダウンロード中…"
 
-#: rustinput-gtk/src/window.rs:1775
+#: rustinput-gtk/src/window.rs:1236
 msgid "Checking the signature of the new version…"
 msgstr "新しいバージョンの署名を確認中…"
 
-#: rustinput-gtk/src/window.rs:1777
+#: rustinput-gtk/src/window.rs:1238
 msgid "Installing… the system may ask for the password of an administrator"
 msgstr "インストール中… 管理者のパスワードを求められる場合があります"
 
-#: rustinput-gtk/src/window.rs:1783
+#: rustinput-gtk/src/window.rs:1244
 msgid "The update failed: {error}"
 msgstr "更新に失敗しました: {error}"
 
@@ -1567,265 +1567,290 @@ msgstr "操作にポインターを合わせて離してください"
 
 #: CHANGELOG.md:12
 msgctxt "changelog"
+msgid "When the RustInput service does not start, the window gives up after 10 seconds; before, an invisible RustInput could stay waiting forever, and opening RustInput again showed nothing."
+msgstr "RustInput のサービスが起動しないとき、ウィンドウは 10 秒であきらめます。以前は見えない RustInput がずっと待ち続けることがあり、RustInput をもう一度開いても何も表示されませんでした。"
+
+#: CHANGELOG.md:13
+msgctxt "changelog"
+msgid "The window keeps working when the service sends something it does not know (right after an update, say); before, it closed."
+msgstr "サービスが知らないもの（たとえば更新の直後）を送ってきても、ウィンドウは動き続けます。以前は閉じていました。"
+
+#: CHANGELOG.md:14
+msgctxt "changelog"
+msgid "Quitting RustInput no longer hangs on a service that does not stop: after 5 seconds it is ended."
+msgstr "止まらないサービスで RustInput の終了が固まらなくなりました。5 秒後にサービスを終了します。"
+
+#: CHANGELOG.md:15
+msgctxt "changelog"
+msgid "The switches \"The whole edge\" of the arrangement are no longer rebuilt under the pointer while they are clicked."
+msgstr "配置の「端全体」スイッチは、クリックしている最中にポインターの下で作り直されなくなりました。"
+
+#: CHANGELOG.md:16
+msgctxt "changelog"
+msgid "The window uses less processor while it is hidden or minimized, and the clipboard history shows its images without decoding them again at every change."
+msgstr "ウィンドウが隠れているときや最小化されているときのプロセッサー使用量が減り、クリップボードの履歴は変更のたびに画像をデコードし直さずに表示します。"
+
+#: CHANGELOG.md:20
+msgctxt "changelog"
 msgid "Files: deleting a large received folder, or canceling a transfer, no longer holds up the mouse and the keyboard while the files are removed."
 msgstr "ファイル: 受信した大きなフォルダーの削除や転送のキャンセルで、ファイルの削除中にマウスとキーボードが止まらなくなりました。"
 
-#: CHANGELOG.md:13
+#: CHANGELOG.md:21
 msgctxt "changelog"
 msgid "Files: with nothing being transferred, RustInput no longer goes through the list of past transfers four times a second, which used processor with a long list."
 msgstr "ファイル: 何も転送していないとき、RustInput は過去の転送の一覧を 1 秒に 4 回たどらなくなりました。一覧が長いとプロセッサーを使っていました。"
 
-#: CHANGELOG.md:14
+#: CHANGELOG.md:22
 msgctxt "changelog"
 msgid "Files: sending more than a million items stops right away with the same message, instead of after going through all of them."
 msgstr "ファイル: 100 万を超える項目の送信は、すべてをたどった後ではなく、すぐに同じメッセージで止まります。"
 
-#: CHANGELOG.md:15
+#: CHANGELOG.md:23
 msgctxt "changelog"
 msgid "Clipboard: what was copied is read again only after a new copy, not every 2 seconds for the Clipboards tab and for each other computer; an image too large for the history is no longer converted just to be left out."
 msgstr "クリップボード: コピーされた内容は、クリップボードタブや他のコンピューターのために 2 秒ごとに読み直すのではなく、新しくコピーされたときだけ読み直します。履歴に入らない大きすぎる画像は、除外するためだけに変換されなくなりました。"
 
-#: CHANGELOG.md:16
+#: CHANGELOG.md:24
 msgctxt "changelog"
 msgid "Clipboard: when the last confirmation of a copy is lost on the way, the other computer no longer reports a failure after 5 seconds."
 msgstr "クリップボード: コピーの最後の確認が途中で失われても、相手のコンピューターが 5 秒後に失敗を報告しなくなりました。"
 
-#: CHANGELOG.md:20
+#: CHANGELOG.md:28
 msgctxt "changelog"
 msgid "Sound: when the speakers or the microphone of the computer that listens stop working, RustInput tries them again every 10 seconds instead of hundreds of times a second, and the message about it goes away once the sound plays again."
 msgstr "サウンド: 受信側のコンピューターのスピーカーやマイクが動かなくなったとき、RustInput は 1 秒に何百回も再試行するのではなく 10 秒ごとに再試行し、音が再び鳴るとそのメッセージは消えます。"
 
-#: CHANGELOG.md:21
+#: CHANGELOG.md:29
 msgctxt "changelog"
 msgid "Sound: when another program holds the port for listening, RustInput tries again every 10 seconds; before, it gave up until it was restarted."
 msgstr "サウンド: 受信用のポートを別のプログラムが使っているとき、RustInput は 10 秒ごとに再試行します。以前は再起動するまで諦めていました。"
 
-#: CHANGELOG.md:22
+#: CHANGELOG.md:30
 msgctxt "changelog"
 msgid "Sound: the sending goes on when the address of the computer that listens changes between IPv4 and IPv6."
 msgstr "サウンド: 受信側のコンピューターのアドレスが IPv4 と IPv6 の間で変わっても、送信が続きます。"
 
-#: CHANGELOG.md:23
+#: CHANGELOG.md:31
 msgctxt "changelog"
 msgid "Sound: listening uses less processor while nothing plays."
 msgstr "サウンド: 何も再生していないときの受信でプロセッサーの使用量が減りました。"
 
-#: CHANGELOG.md:24
+#: CHANGELOG.md:32
 msgctxt "changelog"
 msgid "\"Identify monitors\" works again after a failure while showing the numbers; before, it did nothing until RustInput was restarted."
 msgstr "「モニターを識別」で番号の表示に失敗した後も、再び使えるようになりました。以前は RustInput を再起動するまで何もしませんでした。"
 
-#: CHANGELOG.md:28
+#: CHANGELOG.md:36
 msgctxt "changelog"
 msgid "When the other computer goes to sleep or is switched off, RustInput no longer keeps a processor core busy until it comes back; the connection is closed after 10 seconds."
 msgstr "もう一方のコンピューターがスリープしたり電源が切られたりしても、RustInput が戻るまでプロセッサーのコアを使い続けることはなくなりました。接続は 10 秒後に閉じられます。"
 
-#: CHANGELOG.md:32
+#: CHANGELOG.md:40
 msgctxt "changelog"
 msgid "Windows: the windows of RustInput open centered on the screen with the mouse pointer, as on Linux; before, they opened near the top left corner of the main screen."
 msgstr "Windows：RustInput のウィンドウは、Linux と同じく、マウスポインターがある画面の中央に開きます。以前はメイン画面の左上の隅の近くに開いていました。"
 
-#: CHANGELOG.md:36
+#: CHANGELOG.md:44
 msgctxt "changelog"
 msgid "Linux: the first time a window of RustInput opens it is centered too; with 0.65.0 it could open off center, toward the bottom right of the screen."
 msgstr "Linux：RustInput のウィンドウは、最初に開くときも中央に表示されます。0.65.0 では、画面の右下寄りにずれて開くことがありました。"
 
-#: CHANGELOG.md:40
+#: CHANGELOG.md:48
 msgctxt "changelog"
 msgid "Linux: the windows of RustInput open centered on the screen with the mouse pointer; with Cinnamon, a window shown again from the system tray no longer opens with its title bar under a panel."
 msgstr "Linux：RustInput のウィンドウは、マウスポインターがある画面の中央に開きます。Cinnamon では、システムトレイから再び表示したウィンドウのタイトルバーがパネルの下に隠れることはなくなりました。"
 
-#: CHANGELOG.md:44
+#: CHANGELOG.md:52
 msgctxt "changelog"
 msgid "Shared sound: the computer that sends can send its microphone too (Preferences > Sound > Send my microphone too), mixed with its sound: with the other computer putting the sound into a microphone, an AI, a call or a recording there hears the sound and the voice of this computer. Off by default."
 msgstr "共有サウンド：送る側のコンピューターは、自分のマイクも送れるようになりました（設定 > サウンド > 自分のマイクも送る）。自分の音と混ぜて送るので、もう一方のコンピューターが音をマイクに入れていれば、そこでの AI、通話、録音にこのコンピューターの音と声が届きます。初期設定ではオフです。"
 
-#: CHANGELOG.md:48
+#: CHANGELOG.md:56
 msgctxt "changelog"
 msgid "Shared sound: the computer that listens can put the sound of the others into a microphone of its own instead of its speakers (Preferences > Sound > Put their sound into a microphone here), for calls, streams and recordings in other programs, and the computers that send keep playing it. Linux makes the microphone \"RustInput\" by itself; Windows needs the free virtual audio cable VB-CABLE, whose \"CABLE Output\" is then the microphone."
 msgstr "共有サウンド：聞く側のコンピューターは、ほかのコンピューターの音をスピーカーの代わりに自分のマイクへ送れるようになりました（設定 > サウンド > その音をここのマイクに入れる）。ほかのプログラムでの通話、配信、録音に使え、送る側のコンピューターでは音が鳴り続けます。Linux ではマイク「RustInput」を自動で作ります。Windows では無料の仮想オーディオケーブル VB-CABLE が必要で、その「CABLE Output」がマイクになります。"
 
-#: CHANGELOG.md:52
+#: CHANGELOG.md:60
 msgctxt "changelog"
 msgid "The icon in the system tray can be hidden (Preferences > Appearance > Show the icon in the system tray): RustInput keeps running, closing its window only hides it, and opening RustInput again from the applications menu or the Start menu shows the window."
 msgstr "システムトレイのアイコンを非表示にできるようになりました（設定 > 外観 > システムトレイにアイコンを表示する）。RustInput は動き続け、ウィンドウを閉じても隠れるだけで、アプリケーションメニューやスタートメニューから RustInput をもう一度開くとウィンドウが表示されます。"
 
-#: CHANGELOG.md:56
+#: CHANGELOG.md:64
 msgctxt "changelog"
 msgid "Windows: \"Update now\" installs only files whose signature the installed RustInput checked, as on Linux; before, it trusted the checksum that GitHub tells, which does not show files replaced in a release."
 msgstr "Windows：「今すぐ更新」は、インストール済みの RustInput が署名を確認したファイルだけをインストールします（Linux と同じ）。以前は GitHub が示すチェックサムを信頼していましたが、それではリリース内で差し替えられたファイルを見抜けません。"
 
-#: CHANGELOG.md:60
+#: CHANGELOG.md:68
 msgctxt "changelog"
 msgid "Windows: with `login_screen = false` in the configuration, RustInput runs for an administrator without administrator rights, like the other programs of the user, so windows of programs run as administrator are out of its reach then (by default, working at the lock screen, they are not)."
 msgstr "Windows：設定で `login_screen = false` のとき、RustInput は管理者に対しても、ユーザーのほかのプログラムと同じく管理者権限なしで動くため、管理者として実行したプログラムのウィンドウは操作できません（既定のロック画面でも動く設定では操作できます）。"
 
-#: CHANGELOG.md:61
+#: CHANGELOG.md:69
 msgctxt "changelog"
 msgid "Windows: the installer always installs into Program Files, and the folder of RustInput can only be changed by the administrators (the service runs what is in it)."
 msgstr "Windows：インストーラーは常に Program Files にインストールし、RustInput のフォルダーは管理者だけが変更できます（サービスがその中身を実行するため）。"
 
-#: CHANGELOG.md:65
+#: CHANGELOG.md:73
 msgctxt "changelog"
 msgid "Someone on the network without authorization can no longer keep your computers from connecting by starting connections and never finishing them, nor fill the memory of RustInput or the list of computers found on the network."
 msgstr "承認されていないネットワーク上の誰かが、接続を始めては終わらせないことであなたのコンピューターの接続を妨げたり、RustInput のメモリやネットワークで見つかったコンピューターの一覧をいっぱいにしたりすることはできなくなりました。"
 
-#: CHANGELOG.md:69
+#: CHANGELOG.md:77
 msgctxt "changelog"
 msgid "Files: an offer whose sizes do not add up, or of more than a million items, is refused; before, one could get past the check of the free space and fill the disk, or freeze RustInput for hours."
 msgstr "ファイル：サイズの合計が合わない、または 100 万項目を超える送信は拒否されます。以前は空き容量の確認をすり抜けてディスクを満杯にしたり、RustInput を何時間も固まらせたりできました。"
 
-#: CHANGELOG.md:70
+#: CHANGELOG.md:78
 msgctxt "changelog"
 msgid "Files: inside a folder you send, a link to a file outside that folder is left out (and said so); a link you pick yourself is still sent."
 msgstr "ファイル：送るフォルダーの中にある、そのフォルダーの外のファイルへのリンクは除外されます（その旨も表示されます）。自分で選んだリンクは引き続き送られます。"
 
-#: CHANGELOG.md:71
+#: CHANGELOG.md:79
 msgctxt "changelog"
 msgid "Files: a transfer kept to go on with, put aside by a new one, shows up as interrupted, so you can remove it."
 msgstr "ファイル：続きのために残していた転送が新しい転送に置き換えられたとき、中断として表示され、削除できるようになりました。"
 
-#: CHANGELOG.md:75
+#: CHANGELOG.md:83
 msgctxt "changelog"
 msgid "A computer switched off in the list can no longer switch itself back on by sending an arrangement, nor look at or take the clipboard of this one, lock its screen or show the numbers of its monitors."
 msgstr "一覧でオフにしたコンピューターは、配置を送って自分をオンに戻すことも、こちらのクリップボードを見たり取得したりすることも、画面をロックしたりモニター番号を表示させたりすることもできなくなりました。"
 
-#: CHANGELOG.md:76
+#: CHANGELOG.md:84
 msgctxt "changelog"
 msgid "Removing the authorization of a computer now ends its connections at once: before, the connections it already had went on (mouse, keyboard, clipboard and files) until it disconnected by itself."
 msgstr "コンピューターの承認を取り消すと、その接続がすぐに切れるようになりました。以前は、すでにある接続（マウス、キーボード、クリップボード、ファイル）が、相手が自分で切断するまで続いていました。"
 
-#: CHANGELOG.md:80
+#: CHANGELOG.md:88
 msgctxt "changelog"
 msgid "Shared sound: the computer with the headphones hands out a new key every few seconds, so a computer that starts sending again never reuses one. Before, someone capturing the network could decode or forge parts of the sound in that case; a sound recorded on the way can no longer be played again either."
 msgstr "共有サウンド：ヘッドホンをつないだコンピューターが数秒ごとに新しい鍵を渡すため、送信を再開したコンピューターが鍵を使い回すことはありません。以前はこの場合、ネットワークを傍受した人が音声の一部を解読・偽造できました。途中で録音された音声を再生し直すこともできなくなりました。"
 
-#: CHANGELOG.md:84
+#: CHANGELOG.md:92
 msgctxt "changelog"
 msgid "Linux: \"Update now\" installs only the signed files of the version it announces, newer than the running one: the signed files of an older version can no longer be put in their place to bring that version back."
 msgstr "Linux：「今すぐ更新」は、告知したバージョン（実行中のものより新しいもの）の署名済みファイルだけをインストールします。古いバージョンの署名済みファイルを代わりに置いて、そのバージョンに戻すことはできなくなりました。"
 
-#: CHANGELOG.md:85
+#: CHANGELOG.md:93
 msgctxt "changelog"
 msgid "Linux: RustInput started from the terminal of another AppImage no longer takes that AppImage for its own (an update could have replaced it)."
 msgstr "Linux：別の AppImage のターミナルから起動した RustInput が、その AppImage を自分のものと見なさなくなりました（更新で置き換えてしまう可能性がありました）。"
 
-#: CHANGELOG.md:89
+#: CHANGELOG.md:97
 msgctxt "changelog"
 msgid "The connection for mouse, keyboard and clipboard now takes only its modern encryption (AES-GCM): an older and weaker kind it still allowed, never used in practice, is refused. Lan Mouse and older versions of RustInput still connect."
 msgstr "マウス、キーボード、クリップボードの接続は、最新の暗号化（AES-GCM）だけを受け付けるようになりました。まだ許可していた古くて弱い方式（実際には使われていませんでした）は拒否されます。Lan Mouse と以前のバージョンの RustInput は引き続き接続できます。"
 
-#: CHANGELOG.md:93
+#: CHANGELOG.md:101
 msgctxt "changelog"
 msgid "A computer switched off in the list of connections can no longer control this one either (it could before): switched off, neither controls the other, and it does not fill the clipboard of this one or get its sound. Its window says that this computer switched it off."
 msgstr "接続の一覧でオフにしたコンピューターは、こちらを操作することもできなくなりました（以前はできました）。オフの間はどちらも相手を操作せず、こちらのクリップボードに書き込むことも、こちらの音を受け取ることもありません。そのコンピューターのウィンドウには、こちらがオフにしたことが表示されます。"
 
-#: CHANGELOG.md:97
+#: CHANGELOG.md:105
 msgctxt "changelog"
 msgid "The sound of every computer in the headphones of one: switch on \"Hear the other computers here\" in Preferences on the computer with the headphones. The others send it their sound, encrypted, with their speakers silent meanwhile; each one has its volume and mute there."
 msgstr "すべてのコンピューターの音を 1 台のヘッドホンで: ヘッドホンをつないだコンピューターの「設定」で「ほかのコンピューターの音をここで聞く」をオンにします。ほかのコンピューターは音を暗号化して送り、その間スピーカーは鳴りません。それぞれの音量とミュートはそこで設定できます。"
 
-#: CHANGELOG.md:101
+#: CHANGELOG.md:109
 msgctxt "changelog"
 msgid "Linux: \"Update now\" downloads the new version, checks the signature of its release and installs it in place of this one; it runs after \"Restart now\". AI agents can do it too (apply_update)."
 msgstr "Linux: 「今すぐ更新」で新しいバージョンをダウンロードし、リリースの署名を確認して現在のバージョンと置き換えます。「今すぐ再起動」の後に動作します。AI エージェントも実行できます (apply_update)。"
 
-#: CHANGELOG.md:105
+#: CHANGELOG.md:113
 msgctxt "changelog"
 msgid "An AI agent (Claude Code, Claude Desktop or any MCP client) can see where the mouse and keyboard are, move them, send files and look for a new version: `claude mcp add rustinput -- rustinput mcp`. It can never authorize a computer, type or read a clipboard."
 msgstr "AI エージェント（Claude Code、Claude Desktop、その他の MCP クライアント）が、マウスとキーボードの場所の確認、別のコンピューターへの移動、ファイルの送信、新しいバージョンの確認を行えます: `claude mcp add rustinput -- rustinput mcp`。コンピューターの許可、入力、クリップボードの読み取りは決してできません。"
 
-#: CHANGELOG.md:109
+#: CHANGELOG.md:117
 msgctxt "changelog"
 msgid "Português (Portugal): the windows, the menus, what is new and the installer for Windows also speak the Portuguese of Portugal."
 msgstr "Português (Portugal): ウィンドウ、メニュー、新機能の説明、Windows 用インストーラーがポルトガルのポルトガル語にも対応しました。"
 
-#: CHANGELOG.md:113
+#: CHANGELOG.md:121
 msgctxt "changelog"
 msgid "After an update, the window shows what is new, once."
 msgstr "アップデート後、ウィンドウに新機能が一度だけ表示されます。"
 
-#: CHANGELOG.md:114
+#: CHANGELOG.md:122
 msgctxt "changelog"
 msgid "The list of computers shows the version of RustInput each one runs, and says when one is older than this one."
 msgstr "コンピューターの一覧に、それぞれで動いている RustInput のバージョンが表示され、このコンピューターより古い場合はそのことが示されます。"
 
-#: CHANGELOG.md:118
+#: CHANGELOG.md:126
 msgctxt "changelog"
 msgid "Linux: \"Start RustInput with the session\" in Preferences starts it without its window when you log in."
 msgstr "Linux：「設定」の「セッション開始時に RustInput を起動」をオンにすると、ログイン時にウィンドウなしで起動します。"
 
-#: CHANGELOG.md:122
+#: CHANGELOG.md:130
 msgctxt "changelog"
 msgid "`rustinput status`, `rustinput go <computer>` and `rustinput home` from a terminal, and `rustinput status --waybar` for a module of Waybar."
 msgstr "ターミナルから `rustinput status`、`rustinput go <computer>`、`rustinput home` を、Waybar のモジュールには `rustinput status --waybar` を使えます。"
 
-#: CHANGELOG.md:127
+#: CHANGELOG.md:135
 msgctxt "changelog"
 msgid "Search the copies: above the cards of the Clipboards tab, it looks into the history of every computer at once."
 msgstr "コピーを検索：「クリップボード」タブのカードの上で、すべてのコンピューターの履歴を一度に検索します。"
 
-#: CHANGELOG.md:131
+#: CHANGELOG.md:139
 msgctxt "changelog"
 msgid "The clipboard only when you ask: switch off \"Bring the clipboard along with the pointer\" in Preferences, then AltGr + right Shift + C takes it to the computer the pointer is on, or brings the one of the computer it came from."
 msgstr "クリップボードは必要なときだけ：「設定」で「クリップボードをポインターと一緒に送る」をオフにすると、AltGr + 右 Shift + C でポインターのあるコンピューターへクリップボードを送るか、ポインターの来たコンピューターのクリップボードをここへ取り込みます。"
 
-#: CHANGELOG.md:136
+#: CHANGELOG.md:144
 msgctxt "changelog"
 msgid "The tray icon shows where the mouse and keyboard are (a blue sign while they are on another computer), and its menu moves them to any computer."
 msgstr "トレイアイコンにマウスとキーボードの場所が表示され（別のコンピューターにあるときは青い印）、そのメニューから任意のコンピューターへ移動できます。"
 
-#: CHANGELOG.md:141
+#: CHANGELOG.md:149
 msgctxt "changelog"
 msgid "Keyboard shortcuts: AltGr + right Shift + 1 … 9 goes to that computer, + 0 back here; the right Shift held for 3 seconds always brings the pointer back. They are in Preferences."
 msgstr "キーボードショートカット：AltGr + 右 Shift + 1 … 9 でそのコンピューターへ、+ 0 でここに戻ります。右 Shift を3秒押し続けると、いつでもポインターが戻ります。「設定」にあります。"
 
-#: CHANGELOG.md:146
+#: CHANGELOG.md:154
 msgctxt "changelog"
 msgid "A computer paired with one of yours is offered to the others, which ask once whether to authorize it too."
 msgstr "あなたのコンピューターのいずれかとペアリングされたコンピューターは他のコンピューターにも提示され、それらも承認するかどうかを一度だけ確認します。"
 
-#: CHANGELOG.md:147
+#: CHANGELOG.md:155
 msgctxt "changelog"
 msgid "Names of other computers can no longer hide characters that turn the text around."
 msgstr "他のコンピューターの名前に、テキストの向きを反転させる文字を隠せなくなりました。"
 
-#: CHANGELOG.md:151
+#: CHANGELOG.md:159
 msgctxt "changelog"
 msgid "On this network: the Computers tab finds the other computers running RustInput nearby and adds them with one click. Off until you switch on \"Show this computer to the others\", on each computer."
 msgstr "「コンピューター」タブの「このネットワーク」欄で、近くで RustInput を実行している他のコンピューターが見つかり、ワンクリックで追加できます。各コンピューターで「このコンピューターを他に表示する」をオンにするまではオフです。"
 
-#: CHANGELOG.md:156
+#: CHANGELOG.md:164
 msgctxt "changelog"
 msgid "The transfers window says what did not go or come, and why: links to folders, files that changed or went away while they were sent (the rest goes on), names not allowed on the other system."
 msgstr "転送ウィンドウに、送られなかったものや届かなかったものとその理由が表示されます：フォルダーへのリンク、送信中に変更または削除されたファイル（残りは続行）、相手のシステムで使えない名前。"
 
-#: CHANGELOG.md:161
+#: CHANGELOG.md:169
 msgctxt "changelog"
 msgid "Large copies that come along with the pointer ask first (over 1 GB, in Preferences)."
 msgstr "ポインターと一緒に届く大きなコピーは、先に確認されます（1 GB 超。「設定」の「次のサイズを超える受信は確認する」で変更できます）。"
 
-#: CHANGELOG.md:162
+#: CHANGELOG.md:170
 msgctxt "changelog"
 msgid "A transfer that does not fit on the other computer is refused before it starts, with the sizes."
 msgstr "相手のコンピューターに収まらない転送は、開始前にサイズを示して拒否されます。"
 
-#: CHANGELOG.md:166
+#: CHANGELOG.md:174
 msgctxt "changelog"
 msgid "A transfer cut off by the network, a restart or a computer turned off goes on from the byte where it stopped."
 msgstr "ネットワーク、再起動、コンピューターの電源オフで中断された転送は、止まったバイトから再開します。"
 
-#: CHANGELOG.md:170
+#: CHANGELOG.md:178
 msgctxt "changelog"
 msgid "\"Clipboards\" in the radial menu opens the Clipboards tab."
 msgstr "ラジアルメニューの「クリップボード」で「クリップボード」タブが開きます。"
 
-#: CHANGELOG.md:174
+#: CHANGELOG.md:182
 msgctxt "changelog"
 msgid "The history of the clipboard of every computer, in memory only: bring back any copy of any computer."
 msgstr "各コンピューターのクリップボード履歴をメモリーにだけ保存：どのコンピューターのどのコピーでも呼び戻せます。"
 
-#: CHANGELOG.md:178
+#: CHANGELOG.md:186
 msgctxt "changelog"
 msgid "The Clipboards tab shows what every computer copied, and \"Copy here\" brings it."
 msgstr "「クリップボード」タブに各コンピューターがコピーした内容が表示され、「ここにコピー」で取り込めます。"
