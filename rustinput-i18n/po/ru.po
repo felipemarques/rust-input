@@ -518,35 +518,35 @@ msgstr "Не сейчас"
 msgid "Authorize a computer?"
 msgstr "Разрешить компьютер?"
 
-#: rustinput-gtk/src/lib.rs:282
+#: rustinput-gtk/src/lib.rs:284
 msgid "Quit"
 msgstr "Выйти"
 
-#: rustinput-gtk/src/lib.rs:283
+#: rustinput-gtk/src/lib.rs:285
 msgid "_File"
 msgstr "_Файл"
 
-#: rustinput-gtk/src/lib.rs:576
+#: rustinput-gtk/src/lib.rs:578
 msgid "{name} and this computer authorized each other"
 msgstr "{name} и этот компьютер взаимно авторизованы"
 
-#: rustinput-gtk/src/lib.rs:581
+#: rustinput-gtk/src/lib.rs:583
 msgid "Not authorized: {error}"
 msgstr "Авторизация не выполнена: {error}"
 
-#: rustinput-gtk/src/lib.rs:588
+#: rustinput-gtk/src/lib.rs:590
 msgid "{address} connected"
 msgstr "{address} подключён"
 
-#: rustinput-gtk/src/lib.rs:595
+#: rustinput-gtk/src/lib.rs:597
 msgid "The mouse came from {address}"
 msgstr "Мышь перешла с {address}"
 
-#: rustinput-gtk/src/lib.rs:601
+#: rustinput-gtk/src/lib.rs:603
 msgid "{address} disconnected"
 msgstr "{address} отключён"
 
-#: rustinput-gtk/src/lib.rs:704
+#: rustinput-gtk/src/lib.rs:706
 msgid "Files received from {name}: {count}, ready to paste"
 msgstr "Получено файлов с {name}: {count}, можно вставить"
 
@@ -1256,6 +1256,14 @@ msgstr "Запускать RustInput вместе с сеансом"
 #: rustinput-gtk/src/window/shortcuts.rs:103
 msgid "Without its window, in the tray. Off: start it from the menu of applications"
 msgstr "Без окна, в области уведомлений. Выключено: запускайте из меню приложений"
+
+#: rustinput-gtk/src/window/shortcuts.rs:144
+msgid "Also at the login screen"
+msgstr "Также на экране входа"
+
+#: rustinput-gtk/src/window/shortcuts.rs:145
+msgid "After a restart, the other computers can control this one before anyone logs in. Asks for the administrator password."
+msgstr "После перезапуска другие компьютеры смогут управлять этим до того, как кто-либо войдёт в систему. Запрашивает пароль администратора."
 
 #: rustinput-gtk/src/window/sound.rs:62
 msgid "Sound"

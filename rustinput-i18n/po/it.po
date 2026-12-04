@@ -517,35 +517,35 @@ msgstr "Non ora"
 msgid "Authorize a computer?"
 msgstr "Autorizzare un computer?"
 
-#: rustinput-gtk/src/lib.rs:282
+#: rustinput-gtk/src/lib.rs:284
 msgid "Quit"
 msgstr "Esci"
 
-#: rustinput-gtk/src/lib.rs:283
+#: rustinput-gtk/src/lib.rs:285
 msgid "_File"
 msgstr "_File"
 
-#: rustinput-gtk/src/lib.rs:576
+#: rustinput-gtk/src/lib.rs:578
 msgid "{name} and this computer authorized each other"
 msgstr "{name} e questo computer si sono autorizzati a vicenda"
 
-#: rustinput-gtk/src/lib.rs:581
+#: rustinput-gtk/src/lib.rs:583
 msgid "Not authorized: {error}"
 msgstr "Non autorizzato: {error}"
 
-#: rustinput-gtk/src/lib.rs:588
+#: rustinput-gtk/src/lib.rs:590
 msgid "{address} connected"
 msgstr "{address} connesso"
 
-#: rustinput-gtk/src/lib.rs:595
+#: rustinput-gtk/src/lib.rs:597
 msgid "The mouse came from {address}"
 msgstr "Il mouse è arrivato da {address}"
 
-#: rustinput-gtk/src/lib.rs:601
+#: rustinput-gtk/src/lib.rs:603
 msgid "{address} disconnected"
 msgstr "{address} disconnesso"
 
-#: rustinput-gtk/src/lib.rs:704
+#: rustinput-gtk/src/lib.rs:706
 msgid "Files received from {name}: {count}, ready to paste"
 msgstr "File ricevuti da {name}: {count}, pronti da incollare"
 
@@ -1246,6 +1246,14 @@ msgstr "Avvia RustInput con la sessione"
 #: rustinput-gtk/src/window/shortcuts.rs:103
 msgid "Without its window, in the tray. Off: start it from the menu of applications"
 msgstr "Senza la finestra, nell’area di notifica. Disattivato: avvialo dal menu delle applicazioni"
+
+#: rustinput-gtk/src/window/shortcuts.rs:144
+msgid "Also at the login screen"
+msgstr "Anche nella schermata di accesso"
+
+#: rustinput-gtk/src/window/shortcuts.rs:145
+msgid "After a restart, the other computers can control this one before anyone logs in. Asks for the administrator password."
+msgstr "Dopo un riavvio, gli altri computer possono controllare questo prima che qualcuno acceda. Chiede la password dell’amministratore."
 
 #: rustinput-gtk/src/window/sound.rs:62
 msgid "Sound"
