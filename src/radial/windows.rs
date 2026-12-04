@@ -349,6 +349,8 @@ impl State {
             return;
         };
         let action = pick.then(|| open.wheel.chosen()).flatten();
+        // the fonts are loaded again at the next opening
+        self.font = None;
         unsafe {
             ClipCursor(ptr::null());
             ShowWindow(self.hwnd, SW_HIDE);

@@ -523,6 +523,8 @@ impl State {
             return Ok(());
         };
         let action = pick.then(|| overlay.wheel.chosen()).flatten();
+        // the fonts are loaded again at the next opening
+        self.font = None;
         let _ = self.conn.ungrab_pointer(CURRENT_TIME);
         let _ = self.conn.destroy_window(overlay.window);
         let _ = self.conn.free_gc(overlay.gc);
