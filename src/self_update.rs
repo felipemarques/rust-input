@@ -42,6 +42,11 @@ const IDLE: Duration = Duration::from_secs(60);
 /// the biggest file of a release, and of its checksums
 const MAX_FILE: u64 = 1 << 30;
 const MAX_SUMS: u64 = 64 * 1024;
+/// the biggest chunk a server may announce in a chunked answer
+const MAX_CHUNK: usize = 16 << 20;
+/// a whole download that takes longer than this fails, however steadily the
+/// bytes arrive (the checksums, being small, get a tenth of it)
+const DEADLINE: Duration = Duration::from_secs(30 * 60);
 /// redirects followed, at most (GitHub sends the file from another host)
 const MAX_REDIRECTS: usize = 5;
 
@@ -193,6 +198,12 @@ fn of_version(sums: &str, version: &str) -> Result<(), String> {
     if !crate::update::newer(version, env!("CARGO_PKG_VERSION")) {
         return Err(format!("{version} is not newer than this version"));
     }
+    lists_version(sums, version)
+}
+
+/// Whether `sums` list the package of Debian of `version`, which is how the
+/// signed checksums tell which release they are of.
+fn lists_version(sums: &str, version: &str) -> Result<(), String> {
     let deb = Kind::Deb
         .file(version)
         .ok_or("no release for this kind of processor")?;
@@ -205,11 +216,13 @@ fn of_version(sums: &str, version: &str) -> Result<(), String> {
 /// Whether `file`, downloaded as `name`, is the one in the release whose
 /// checksums are `sums`, signed with the release key as `signature` (for
 /// `rustinput verify-release`, which update-rustinput.ps1 asks on Windows).
+/// With `version`, the signed checksums must also be those of that release.
 pub fn verify_release(
     sums: &Path,
     signature: &Path,
     file: &Path,
     name: &str,
+    version: Option<&str>,
 ) -> Result<(), String> {
     let read = |path: &Path| std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()));
     let file = {
@@ -226,13 +239,12 @@ pub fn verify_release(
         }
         hasher.finalize().to_vec()
     };
-    verified(
-        &release_key()?,
-        &read(sums)?,
-        &read(signature)?,
-        &file,
-        name,
-    )
+    let sums = read(sums)?;
+    verified(&release_key()?, &sums, &read(signature)?, &file, name)?;
+    match version {
+        Some(version) => lists_version(&String::from_utf8_lossy(&sums), version),
+        None => Ok(()),
+    }
 }
 
 /// whether `hash` is the line of `name` in `sums`, signed with `key`
@@ -308,6 +320,22 @@ enum Answer {
 /// A GET of `url` that follows redirects, giving the body to `sink` as it
 /// arrives, with its size when known (`total`), at most `max` bytes.
 async fn get(url_text: &str, max: u64, sink: &mut Sink<'_>) -> Result<(), String> {
+    let deadline = if max <= MAX_SUMS {
+        DEADLINE / 10
+    } else {
+        DEADLINE
+    };
+    timeout(deadline, get_inner(url_text, max, sink))
+        .await
+        .map_err(|_| {
+            format!(
+                "{url_text}: the download took more than {} s",
+                deadline.as_secs()
+            )
+        })?
+}
+
+async fn get_inner(url_text: &str, max: u64, sink: &mut Sink<'_>) -> Result<(), String> {
     let mut address = url_text.to_owned();
     for _ in 0..=MAX_REDIRECTS {
         let target = url(&address)?;
@@ -426,9 +454,8 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
                 None => {
                     if let Some(i) = pending.windows(2).position(|w| w == b"\r\n") {
                         let line = String::from_utf8_lossy(&pending[..i]).into_owned();
-                        let hex_size = line.split(';').next().unwrap_or_default().trim();
-                        let n = usize::from_str_radix(hex_size, 16)
-                            .map_err(|_| format!("{}: a broken chunk", target.host))?;
+                        let n =
+                            chunk_size(&line, max).map_err(|e| format!("{}: {e}", target.host))?;
                         pending.drain(..i + 2);
                         if n == 0 {
                             return Ok(Answer::Done);
@@ -468,6 +495,18 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
         }
         give(&buf[..n], &mut got)?;
     }
+}
+
+/// The size announced by a line of chunked encoding (`1a2b;extension`), which
+/// must not be more than a chunk may be or than the answer may be: the chunk
+/// is kept whole in memory until it is complete.
+fn chunk_size(line: &str, max: u64) -> Result<usize, String> {
+    let hex_size = line.split(';').next().unwrap_or_default().trim();
+    let n = usize::from_str_radix(hex_size, 16).map_err(|_| "a broken chunk".to_owned())?;
+    if n > MAX_CHUNK || n as u64 > max {
+        return Err(format!("a chunk of {n} bytes is too big"));
+    }
+    Ok(n)
 }
 
 async fn read<S: AsyncRead + Unpin>(
@@ -628,6 +667,28 @@ fn replace(new: &Path, path: &Path) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn chunk_sizes_are_bounded() {
+        use super::{MAX_CHUNK, chunk_size};
+        assert_eq!(chunk_size("1a", 1 << 30), Ok(0x1a));
+        assert_eq!(chunk_size("ff;ext=1", 1 << 30), Ok(0xff));
+        assert_eq!(chunk_size("0", 10), Ok(0));
+        assert!(chunk_size("zz", 1 << 30).is_err());
+        assert!(chunk_size("", 1 << 30).is_err());
+        assert!(chunk_size("ffffffffffff", 1 << 30).is_err());
+        assert!(chunk_size(&format!("{:x}", MAX_CHUNK + 1), 1 << 30).is_err());
+        assert!(chunk_size("100", 0xff).is_err());
+    }
+
+    #[test]
+    fn lists_version_needs_the_deb_line() {
+        use super::{Kind, lists_version};
+        let deb = Kind::Deb.file("99.0.0").unwrap();
+        let sums = format!("{}  {deb}\n", "ab".repeat(32));
+        assert!(lists_version(&sums, "99.0.0").is_ok());
+        assert!(lists_version(&sums, "98.0.0").is_err());
+    }
+
     use super::*;
     use ring::signature::KeyPair;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
