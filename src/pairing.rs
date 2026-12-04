@@ -45,14 +45,16 @@ pub(crate) const MAGIC: [u8; 4] = *b"RIP1";
 const CODE_LIFETIME: Duration = Duration::from_secs(10 * 60);
 /// tries per code, right or wrong: a new code is made after that
 const MAX_ATTEMPTS: u32 = 3;
-/// Codes tried on this device, all devices together, in [`TRIES_WINDOW`]:
-/// past this pairing waits. A wrong code gets a new one after
-/// [`MAX_ATTEMPTS`], and anyone can have codes made by trying to connect,
-/// so without this six digits could be guessed in some hours; with it, in
-/// about a year.
+/// Codes tried by one device in [`TRIES_WINDOW`]: past this it waits. A
+/// wrong code gets a new one after [`MAX_ATTEMPTS`], so without this six
+/// digits could be guessed in some hours. Only a try at a code that exists
+/// counts, and against the device that made it: a stranger sending requests
+/// without a code, or with its own, does not use up the tries of the others
+/// (0.72.0; they were all together, and ten requests locked everyone out).
 const MAX_TRIES: usize = 10;
 const TRIES_WINDOW: Duration = Duration::from_secs(10 * 60);
-/// codes kept for devices that tried to connect, the newest
+/// codes kept for devices that tried to connect; with that many, new
+/// strangers get none, so the code of the device of the user stays
 const MAX_PENDING: usize = 32;
 const MAX_MESSAGE: u32 = 64 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(15);
@@ -133,8 +135,8 @@ fn new_code() -> String {
 #[derive(Clone)]
 pub(crate) struct Pairing {
     pending: Rc<RefCell<HashMap<String, Pending>>>,
-    /// when codes were tried, see [`MAX_TRIES`]
-    tries: Rc<RefCell<VecDeque<Instant>>>,
+    /// when each device tried its code, see [`MAX_TRIES`]
+    tries: Rc<RefCell<HashMap<String, VecDeque<Instant>>>>,
     events: Sender<PairingEvent>,
     name: String,
 }
@@ -151,24 +153,20 @@ impl Pairing {
     }
 
     /// the code to show for the device with `fingerprint`, which tried to
-    /// connect
-    pub(crate) fn code_for(&self, fingerprint: &str) -> String {
+    /// connect; none when [`MAX_PENDING`] others wait for theirs
+    pub(crate) fn code_for(&self, fingerprint: &str) -> Option<String> {
         let mut pending = self.pending.borrow_mut();
         pending.retain(|_, p| p.valid());
         if pending.len() >= MAX_PENDING && !pending.contains_key(fingerprint) {
-            let oldest = pending
-                .iter()
-                .min_by_key(|(_, p)| p.created)
-                .map(|(fp, _)| fp.clone());
-            if let Some(oldest) = oldest {
-                pending.remove(&oldest);
-            }
+            return None;
         }
-        pending
-            .entry(fingerprint.to_owned())
-            .or_insert_with(Pending::new)
-            .code
-            .clone()
+        Some(
+            pending
+                .entry(fingerprint.to_owned())
+                .or_insert_with(Pending::new)
+                .code
+                .clone(),
+        )
     }
 
     /// The accepting side, on a TLS connection on which `peer` presented its
@@ -180,9 +178,18 @@ impl Pairing {
         let Message::Request { name, spake } = read(stream).await? else {
             return Err(invalid("expected a request"));
         };
-        // every try counts, before its outcome: many at once count too
+        // a try needs a code, and counts against the device that has it,
+        // before its outcome: giving up halfway is a try as well
+        let has_code = self.pending.borrow().get(peer).is_some_and(|p| p.valid());
+        if !has_code {
+            let reason = "there is no code for this computer: try to connect from it first, \
+                          the other computer then shows one";
+            return write(stream, &refused(reason)).await;
+        }
         let waits = {
-            let mut tries = self.tries.borrow_mut();
+            let mut all = self.tries.borrow_mut();
+            all.retain(|_, t| t.back().is_some_and(|t| t.elapsed() < TRIES_WINDOW));
+            let tries = all.entry(peer.to_owned()).or_default();
             while tries.front().is_some_and(|t| t.elapsed() >= TRIES_WINDOW) {
                 tries.pop_front();
             }
@@ -193,15 +200,11 @@ impl Pairing {
             waits
         };
         if waits {
-            log::warn!(
-                "pairing: too many codes tried on this device, {} waits",
-                short(peer)
-            );
+            log::warn!("pairing: too many codes tried by {}, it waits", short(peer));
             let reason = "too many codes were tried on this computer: wait ten minutes and try \
                           again";
             return write(stream, &refused(reason)).await;
         }
-        // counted before the outcome: giving up halfway is a try as well
         let code = self
             .pending
             .borrow_mut()
@@ -512,10 +515,10 @@ mod tests {
     #[tokio::test]
     async fn the_right_code_authorizes_both() {
         let (pairing, mut events) = pairing();
-        let code = pairing.code_for("fp-a");
+        let code = pairing.code_for("fp-a").unwrap();
         assert_eq!(code.len(), 6);
         assert_eq!(
-            pairing.code_for("fp-a"),
+            pairing.code_for("fp-a").unwrap(),
             code,
             "the same code while it is valid"
         );
@@ -541,13 +544,13 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
-        assert_ne!(pairing.code_for("fp-a"), "", "a used code is gone");
+        assert_ne!(pairing.code_for("fp-a").unwrap(), "", "a used code is gone");
     }
 
     #[tokio::test]
     async fn wrong_codes_are_limited() {
         let (pairing, mut events) = pairing();
-        let code = pairing.code_for("fp-a");
+        let code = pairing.code_for("fp-a").unwrap();
         let wrong = if code == "000000" { "000001" } else { "000000" };
         for _ in 0..MAX_ATTEMPTS {
             let (connected, accepted) =
@@ -563,7 +566,7 @@ mod tests {
             }
             other => panic!("{other:?}"),
         };
-        assert_eq!(pairing.code_for("fp-a"), fresh);
+        assert_eq!(pairing.code_for("fp-a").unwrap(), fresh);
         // the old code no longer works, even if it was right
         let (connected, _) = exchange(&pairing, &code, ("fp-a", "fp-b"), ("fp-a", "fp-b")).await;
         assert!(connected.is_err() || code == fresh);
@@ -572,24 +575,18 @@ mod tests {
     #[tokio::test]
     async fn guessing_waits_after_ten_tries() {
         let (pairing, _events) = pairing();
-        // codes made by trying to connect with ever new certificates
-        for n in 0..MAX_TRIES {
-            let fingerprint = format!("fp-{n}");
-            let code = pairing.code_for(&fingerprint);
+        // one device trying wrong codes, ten times
+        for _ in 0..MAX_TRIES {
+            let code = pairing.code_for("fp-a").unwrap();
             let wrong = if code == "000000" { "000001" } else { "000000" };
-            let (connected, _) = exchange(
-                &pairing,
-                wrong,
-                (&fingerprint, "fp-b"),
-                (&fingerprint, "fp-b"),
-            )
-            .await;
+            let (connected, _) =
+                exchange(&pairing, wrong, ("fp-a", "fp-b"), ("fp-a", "fp-b")).await;
             assert!(connected.is_err());
         }
-        // now even the right code waits
-        let code = pairing.code_for("fp-late");
+        // now even its right code waits
+        let code = pairing.code_for("fp-a").unwrap();
         let (connected, accepted) =
-            exchange(&pairing, &code, ("fp-late", "fp-b"), ("fp-late", "fp-b")).await;
+            exchange(&pairing, &code, ("fp-a", "fp-b"), ("fp-a", "fp-b")).await;
         accepted.expect("accepting side");
         match connected {
             Err(PairError::Refused(reason)) => assert!(reason.contains("too many"), "{reason}"),
@@ -597,20 +594,39 @@ mod tests {
         }
     }
 
-    #[test]
-    fn codes_of_strangers_are_limited() {
+    #[tokio::test]
+    async fn strangers_cannot_use_up_the_tries_of_others() {
         let (pairing, _events) = pairing();
-        for n in 0..MAX_PENDING * 2 {
-            pairing.code_for(&format!("fp-{n}"));
+        // requests from devices without a code do not count
+        for n in 0..MAX_TRIES * 3 {
+            let stranger = format!("fp-stranger-{n}");
+            let (connected, _) =
+                exchange(&pairing, "123456", (&stranger, "fp-b"), (&stranger, "fp-b")).await;
+            assert!(connected.is_err());
         }
+        let code = pairing.code_for("fp-real").unwrap();
+        let (connected, _) =
+            exchange(&pairing, &code, ("fp-real", "fp-b"), ("fp-real", "fp-b")).await;
+        connected.expect("paired");
+    }
+
+    #[test]
+    fn full_pending_refuses_strangers_and_keeps_codes() {
+        let (pairing, _events) = pairing();
+        let first = pairing.code_for("fp-0").unwrap();
+        for n in 1..MAX_PENDING {
+            assert!(pairing.code_for(&format!("fp-{n}")).is_some());
+        }
+        assert!(pairing.code_for("fp-new").is_none());
         assert_eq!(pairing.pending.borrow().len(), MAX_PENDING);
+        assert_eq!(pairing.code_for("fp-0").unwrap(), first);
     }
 
     #[tokio::test]
     async fn someone_in_between_fails() {
         // each side sees another certificate than the other one has
         let (pairing, _events) = pairing();
-        let code = pairing.code_for("fp-mitm");
+        let code = pairing.code_for("fp-mitm").unwrap();
         let (connected, _) =
             exchange(&pairing, &code, ("fp-a", "fp-mitm2"), ("fp-mitm", "fp-b")).await;
         assert!(connected.is_err());

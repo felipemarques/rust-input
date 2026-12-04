@@ -1097,7 +1097,7 @@ impl Service {
     fn handle_emulation_event(&mut self, event: EmulationEvent) {
         match event {
             EmulationEvent::ConnectionAttempt { fingerprint } => {
-                let code = Some(self.pairing.code_for(&fingerprint));
+                let code = self.pairing.code_for(&fingerprint);
                 self.notify_frontend(FrontendEvent::ConnectionAttempt { fingerprint, code });
             }
             EmulationEvent::Entered {
