@@ -155,8 +155,8 @@ impl Window {
                 about.push(tr("authorized").to_owned());
             }
             let row = adw::ActionRow::builder()
-                .title(glib::markup_escape_text(&d.name).as_str())
-                .subtitle(about.join(" · "))
+                .title(crate::plain(&d.name).as_str())
+                .subtitle(crate::plain(&about.join(" · ")).as_str())
                 .build();
             let icon = gtk::Image::from_icon_name("computer-symbolic");
             row.add_prefix(&icon);

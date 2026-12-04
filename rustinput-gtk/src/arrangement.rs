@@ -924,7 +924,7 @@ impl ArrangementArea {
                 tr("size unknown").to_owned()
             };
             lines.push(match system(&m.os) {
-                Some(os) => format!("{os} · {size}"),
+                Some(os) => format!("{} · {size}", glib::markup_escape_text(os)),
                 None => size,
             });
             lines.push(

@@ -182,7 +182,9 @@ impl Window {
             }
             _ => tr("Your voice goes along with the sound of this computer, for an AI or a recording on the other one").to_owned(),
         };
-        sound.send_microphone_row.set_subtitle(&subtitle);
+        sound
+            .send_microphone_row
+            .set_subtitle(&crate::plain(&subtitle));
         let microphone = state.listen && state.microphone;
         let status = match (&state.error, &state.sending_to) {
             (Some(error), _) => Some(trf("The sound does not work: {error}", &[("error", error)])),
@@ -213,7 +215,7 @@ impl Window {
         sound.status.set_visible(status.is_some());
         sound
             .status
-            .set_title(status.as_deref().unwrap_or_default());
+            .set_title(&crate::plain(status.as_deref().unwrap_or_default()));
 
         let mut rows = sound.sources.borrow_mut();
         rows.retain(|handle, row| {
@@ -227,8 +229,9 @@ impl Window {
             let row = rows
                 .entry(source.handle)
                 .or_insert_with(|| self.source_row(&sound.group, source, sound.updating.clone()));
-            row.row.set_title(&source.name);
-            row.row.set_subtitle(&answer_text(source, microphone));
+            row.row.set_title(&crate::plain(&source.name));
+            row.row
+                .set_subtitle(&crate::plain(&answer_text(source, microphone)));
             let known = matches!(source.answer, Some(Ok(())));
             row.scale.set_sensitive(known);
             row.mute.set_sensitive(known);
@@ -254,7 +257,9 @@ impl Window {
         source: &SoundSource,
         updating: Rc<Cell<bool>>,
     ) -> SourceRow {
-        let row = adw::ActionRow::builder().title(&source.name).build();
+        let row = adw::ActionRow::builder()
+            .title(crate::plain(&source.name).as_str())
+            .build();
         let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 1.0);
         scale.set_width_request(180);
         scale.set_draw_value(false);

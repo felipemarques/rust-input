@@ -112,7 +112,7 @@ impl Window {
             .set_tooltip_text(Some(&format!("Version {}", crate::version_str())));
         if let Some(dir) = rustinput_ipc::log_dir().filter(|dir| dir.is_dir()) {
             let row = &window.imp().logs_row;
-            row.set_subtitle(&dir.display().to_string());
+            row.set_subtitle(&crate::plain(&dir.display().to_string()));
             row.set_visible(true);
         }
         window
@@ -738,10 +738,10 @@ impl Window {
         if let Some(Install::Installed(version)) = &state.install {
             if !matches!(before.install, Some(Install::Installed(_))) {
                 let toast = adw::Toast::builder()
-                    .title(trf(
+                    .title(crate::plain(&trf(
                         "RustInput {version} is installed: it runs when RustInput starts again",
                         &[("version", version)],
-                    ))
+                    )))
                     .button_label(tr("Restart now"))
                     .action_name("app.restart")
                     .timeout(0)
@@ -823,7 +823,7 @@ impl Window {
     }
 
     pub(super) fn show_toast(&self, msg: &str) {
-        let toast = adw::Toast::new(msg);
+        let toast = adw::Toast::new(&crate::plain(msg));
         self.add_toast(toast);
     }
 

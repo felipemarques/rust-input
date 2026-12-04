@@ -28,6 +28,7 @@ impl KeyRow {
 
         let title_binding = key_object
             .bind_property("description", self, "title")
+            .transform_to(|_, v: String| Some(crate::plain(&v).to_string()))
             .sync_create()
             .build();
 

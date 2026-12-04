@@ -523,6 +523,12 @@ pub(crate) enum ArrangeError {
     Failed(String),
 }
 
+/// the refusal of the other computer, in its own words but as plain text:
+/// it goes to the windows, so no control characters and not a megabyte
+fn refused(reason: String) -> ArrangeError {
+    ArrangeError::Refused(rustinput_ipc::plain_text(&reason, 200))
+}
+
 impl fmt::Display for ArrangeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -555,7 +561,7 @@ pub(crate) async fn describe(
             description.os = rustinput_ipc::plain_text(&description.os, 32);
             Ok((peer, description))
         }
-        (_, Message::Refused { reason }) => Err(ArrangeError::Refused(reason)),
+        (_, Message::Refused { reason }) => Err(refused(reason)),
         _ => Err(ArrangeError::Refused("unexpected answer".into())),
     }
 }
@@ -570,7 +576,7 @@ pub(crate) async fn arrange(
 ) -> Result<(), ArrangeError> {
     match ask(cert, addrs, expected, Message::Arrange { layout, you }).await? {
         (_, Message::Arranged) => Ok(()),
-        (_, Message::Refused { reason }) => Err(ArrangeError::Refused(reason)),
+        (_, Message::Refused { reason }) => Err(refused(reason)),
         _ => Err(ArrangeError::Refused("unexpected answer".into())),
     }
 }
@@ -583,7 +589,7 @@ pub(crate) async fn identify(
 ) -> Result<(), ArrangeError> {
     match ask(cert, addrs, expected, Message::Identify).await {
         Ok((_, Message::Identified)) => Ok(()),
-        Ok((_, Message::Refused { reason })) => Err(ArrangeError::Refused(reason)),
+        Ok((_, Message::Refused { reason })) => Err(refused(reason)),
         Ok(_) => Err(ArrangeError::Refused("unexpected answer".into())),
         Err(e) => Err(older(e)),
     }
@@ -607,7 +613,7 @@ pub(crate) async fn introduce(
     .await
     {
         Ok((_, Message::Introduced)) => Ok(()),
-        Ok((_, Message::Refused { reason })) => Err(ArrangeError::Refused(reason)),
+        Ok((_, Message::Refused { reason })) => Err(refused(reason)),
         Ok(_) => Err(ArrangeError::Refused("unexpected answer".into())),
         Err(e) => Err(older(e)),
     }
@@ -634,7 +640,7 @@ pub(crate) async fn sound(
     };
     match ask(cert, addrs, Some(expected), message).await {
         Ok((peer, Message::SoundOn)) => Ok(peer),
-        Ok((_, Message::Refused { reason })) => Err(ArrangeError::Refused(reason)),
+        Ok((_, Message::Refused { reason })) => Err(refused(reason)),
         Ok(_) => Err(ArrangeError::Refused("unexpected answer".into())),
         Err(e) => Err(older(e)),
     }
@@ -648,7 +654,7 @@ pub(crate) async fn sound_stop(
 ) -> Result<(), ArrangeError> {
     match ask(cert, addrs, Some(expected), Message::SoundStop).await {
         Ok((_, Message::SoundOff)) => Ok(()),
-        Ok((_, Message::Refused { reason })) => Err(ArrangeError::Refused(reason)),
+        Ok((_, Message::Refused { reason })) => Err(refused(reason)),
         Ok(_) => Err(ArrangeError::Refused("unexpected answer".into())),
         Err(e) => Err(older(e)),
     }
@@ -664,7 +670,7 @@ pub(crate) async fn lock(
     match ask(cert, addrs, expected, Message::Lock).await {
         Ok((_, Message::Locked { error: None })) => Ok(()),
         Ok((_, Message::Locked { error: Some(e) })) => Err(ArrangeError::Failed(e)),
-        Ok((_, Message::Refused { reason })) => Err(ArrangeError::Refused(reason)),
+        Ok((_, Message::Refused { reason })) => Err(refused(reason)),
         Ok(_) => Err(ArrangeError::Refused("unexpected answer".into())),
         Err(e) => Err(older(e)),
     }
@@ -690,7 +696,7 @@ pub(crate) async fn peek(
     };
     match ask_within(cert, addrs, expected, question, TIMEOUT).await {
         Ok((peer, Message::Peeked { seen, history, .. }, _)) => Ok((peer, seen, history)),
-        Ok((_, Message::Refused { reason }, _)) => Err(ArrangeError::Refused(reason)),
+        Ok((_, Message::Refused { reason }, _)) => Err(refused(reason)),
         Ok(_) => Err(ArrangeError::Refused("unexpected answer".into())),
         Err(e) => Err(older(e)),
     }
@@ -727,7 +733,7 @@ pub(crate) async fn fetch(
             Ok((peer, FetchedHere::Data(Content { kind, data, hash })))
         }
         Ok((peer, Message::FilesSent { count }, _)) => Ok((peer, FetchedHere::Files(count))),
-        Ok((_, Message::Refused { reason }, _)) => Err(ArrangeError::Refused(reason)),
+        Ok((_, Message::Refused { reason }, _)) => Err(refused(reason)),
         Ok(_) => Err(ArrangeError::Refused("unexpected answer".into())),
         Err(e) => Err(older(e)),
     }
@@ -952,6 +958,16 @@ async fn read_at_most<S: AsyncRead + Unpin>(stream: &mut S, max: u32) -> io::Res
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_refusal_is_short_plain_text() {
+        let long = format!("no\u{202e}\n{}", "x".repeat(5000));
+        let super::ArrangeError::Refused(shown) = super::refused(long) else {
+            panic!("not a refusal");
+        };
+        assert!(shown.chars().count() <= 201, "{}", shown.len());
+        assert!(!shown.contains('\u{202e}') && !shown.contains('\n'));
+    }
+
     #[test]
     fn kept_values_expire() {
         use std::time::{Duration, Instant};

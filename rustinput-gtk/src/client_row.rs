@@ -62,7 +62,7 @@ impl ClientRow {
         let title_binding = client_object
             .bind_property("hostname", self, "title")
             .transform_to(|_, v: Option<String>| {
-                v.or_else(|| {
+                v.map(|name| crate::plain(&name).to_string()).or_else(|| {
                     Some(format!(
                         "<span font_style=\"italic\" font_weight=\"light\" foreground=\"darkgrey\">{}</span>",
                         glib::markup_escape_text(tr("no name or address"))
@@ -319,7 +319,7 @@ impl ClientRow {
                 self.remove_css_class(c);
             }
             self.add_css_class(class);
-            self.set_subtitle(&text);
+            self.set_subtitle(&crate::plain(&text));
             return;
         }
         let markup = match peer.as_deref() {
@@ -343,7 +343,7 @@ impl ClientRow {
             Some(_) => self.add_css_class("peer-mismatch"),
             None => self.add_css_class("peer-unknown"),
         };
-        self.set_subtitle(&markup);
+        self.set_subtitle(&crate::plain(&markup));
     }
 }
 

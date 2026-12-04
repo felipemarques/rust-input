@@ -34,7 +34,7 @@ impl Window {
         } else {
             trf("This computer has {current}", &[("current", &current)])
         };
-        imp.update_status_row.set_subtitle(&status);
+        imp.update_status_row.set_subtitle(&crate::plain(&status));
         imp.update_check_button.set_sensitive(!state.checking);
         imp.update_install_button.set_visible(state.available);
         imp.update_install_button.set_sensitive(!installing);
