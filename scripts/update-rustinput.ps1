@@ -700,7 +700,31 @@ function Show-Log([string]$Path, [datetime]$Since) {
 
 # Installs the service, or brings it up to date: it starts with Windows, and
 # Windows starts it again when it fails.
+# Only SYSTEM and the administrators may change the folder of the program,
+# others read and run it: the service runs its rustinput.exe as SYSTEM, and a
+# folder outside Program Files (C:\RustInput) inherits from C:\ that any user
+# may write in it, so any user could put a program of theirs in its place. The
+# same as protect_folder in src/windows_setup.rs, done in every folder,
+# Program Files too, with the icacls of System32 rather than the first on the
+# PATH. Throws when it can not: the service is then not installed.
+function Protect-InstallFolder {
+    $icacls = Join-Path ([Environment]::SystemDirectory) 'icacls.exe'
+    $steps = @(
+        @($InstallDir, '/setowner', '*S-1-5-32-544', '/T', '/Q'),
+        @($InstallDir, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-32-545:(OI)(CI)RX', '/Q'),
+        @((Join-Path $InstallDir '*'), '/reset', '/T', '/Q')
+    )
+    foreach ($step in $steps) {
+        $said = (& $icacls @step 2>&1 | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0) {
+            throw ((T 'could not make {0} writable only by administrators (icacls {1}: {2}), so the service is not installed: any user could replace the program it runs as SYSTEM' 'não deu para deixar {0} gravável só por administradores (icacls {1}: {2}), então o serviço não foi instalado: qualquer usuário poderia trocar o programa que ele roda como SYSTEM') -f $InstallDir, $step[1], $said)
+        }
+    }
+    Write-Ok ((T 'folder {0} writable only by administrators' 'pasta {0} gravável só por administradores') -f $InstallDir)
+}
+
 function Install-RustInputService {
+    Protect-InstallFolder
     $command = '"{0}" windows-service' -f $Exe
     $description = T 'Keeps RustInput running in the session of the user at the screen, with administrator rights, so it reaches programs run as administrator too.' 'Mantém o RustInput rodando na sessão de quem está na tela, com direitos de administrador, para alcançar também os programas abertos como administrador.'
     $existing = Get-CimInstance -ClassName Win32_Service -Filter "Name='$ServiceName'" -ErrorAction SilentlyContinue
@@ -965,8 +989,25 @@ function Test-Signature($Release, $Asset, [string]$File, [string]$Downloads, $Ta
     [void](Save-File $signature.browser_download_url $signaturePath ([long]$signature.size) $signature.name)
     $out = Join-Path $Downloads 'verify.out'
     $err = Join-Path $Downloads 'verify.err'
+    $arguments = @('verify-release', ('"{0}"' -f $sumsPath), ('"{0}"' -f $signaturePath), ('"{0}"' -f $File), $Asset.name)
+    # The signed checksums must also be those of the release being installed:
+    # the Windows files have no version in their names, so the checksums of an
+    # older release, signed for real, would pass without it. Installed
+    # RustInputs from before the option do not know it, and are not given it.
+    $helpOut = Join-Path $Downloads 'verify-help.out'
+    $helpErr = Join-Path $Downloads 'verify-help.err'
+    $help = ''
+    try {
+        [void](Start-Process -FilePath $Exe -ArgumentList @('verify-release', '--help') -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput $helpOut -RedirectStandardError $helpErr)
+        $help = (@(Get-Content -LiteralPath $helpOut, $helpErr -ErrorAction SilentlyContinue) -join ' ')
+    } catch { }
+    if ($TargetVersion -and $help -match '--release-version') {
+        $arguments += @('--release-version', ([string]$TargetVersion))
+    } else {
+        Write-Warn (T 'the installed RustInput is too old to check which release the signature is of' 'o RustInput instalado é antigo demais para conferir de qual release é a assinatura')
+    }
     # a program of the windows of Windows: Start-Process waits for it
-    $process = Start-Process -FilePath $Exe -ArgumentList @('verify-release', ('"{0}"' -f $sumsPath), ('"{0}"' -f $signaturePath), ('"{0}"' -f $File), $Asset.name) `
+    $process = Start-Process -FilePath $Exe -ArgumentList $arguments `
         -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError $err
     $said = ((@(Get-Content -LiteralPath $out, $err -ErrorAction SilentlyContinue) | Where-Object { $_ }) -join ' ').Trim()
     if ($process.ExitCode -ne 0) {
