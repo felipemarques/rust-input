@@ -515,35 +515,35 @@ msgstr ""
 msgid "Authorize a computer?"
 msgstr ""
 
-#: rustinput-gtk/src/lib.rs:275
+#: rustinput-gtk/src/lib.rs:282
 msgid "Quit"
 msgstr ""
 
-#: rustinput-gtk/src/lib.rs:276
+#: rustinput-gtk/src/lib.rs:283
 msgid "_File"
 msgstr ""
 
-#: rustinput-gtk/src/lib.rs:569
+#: rustinput-gtk/src/lib.rs:576
 msgid "{name} and this computer authorized each other"
 msgstr ""
 
-#: rustinput-gtk/src/lib.rs:574
+#: rustinput-gtk/src/lib.rs:581
 msgid "Not authorized: {error}"
 msgstr ""
 
-#: rustinput-gtk/src/lib.rs:581
+#: rustinput-gtk/src/lib.rs:588
 msgid "{address} connected"
 msgstr ""
 
-#: rustinput-gtk/src/lib.rs:588
+#: rustinput-gtk/src/lib.rs:595
 msgid "The mouse came from {address}"
 msgstr ""
 
-#: rustinput-gtk/src/lib.rs:594
+#: rustinput-gtk/src/lib.rs:601
 msgid "{address} disconnected"
 msgstr ""
 
-#: rustinput-gtk/src/lib.rs:697
+#: rustinput-gtk/src/lib.rs:704
 msgid "Files received from {name}: {count}, ready to paste"
 msgstr ""
 
@@ -1301,51 +1301,51 @@ msgstr ""
 msgid "The microphone {name} goes along with the sound"
 msgstr ""
 
-#: rustinput-gtk/src/window/sound.rs:188
+#: rustinput-gtk/src/window/sound.rs:190
 msgid "The sound does not work: {error}"
 msgstr ""
 
-#: rustinput-gtk/src/window/sound.rs:190
+#: rustinput-gtk/src/window/sound.rs:192
 msgid "Windows makes a microphone only with a virtual audio cable: install the free VB-CABLE, and RustInput puts the sound into it"
 msgstr ""
 
-#: rustinput-gtk/src/window/sound.rs:193
+#: rustinput-gtk/src/window/sound.rs:195
 msgid "The sound of this computer goes into a microphone of {name}, and plays here too"
 msgstr ""
 
-#: rustinput-gtk/src/window/sound.rs:197
+#: rustinput-gtk/src/window/sound.rs:199
 msgid "The sound of this computer plays on {name}"
 msgstr ""
 
-#: rustinput-gtk/src/window/sound.rs:201
+#: rustinput-gtk/src/window/sound.rs:203
 msgid "In the other programs, choose the microphone {name}"
 msgstr ""
 
-#: rustinput-gtk/src/window/sound.rs:206
+#: rustinput-gtk/src/window/sound.rs:208
 msgid "No computer of the list is switched on to send its sound"
 msgstr ""
 
-#: rustinput-gtk/src/window/sound.rs:265
+#: rustinput-gtk/src/window/sound.rs:270
 msgid "Mute"
 msgstr ""
 
-#: rustinput-gtk/src/window/sound.rs:343
+#: rustinput-gtk/src/window/sound.rs:348
 msgid "Asking for its sound…"
 msgstr ""
 
-#: rustinput-gtk/src/window/sound.rs:344
+#: rustinput-gtk/src/window/sound.rs:349
 msgid "Its sound goes into the microphone"
 msgstr ""
 
-#: rustinput-gtk/src/window/sound.rs:345
+#: rustinput-gtk/src/window/sound.rs:350
 msgid "Its sound plays here"
 msgstr ""
 
-#: rustinput-gtk/src/window/sound.rs:346
+#: rustinput-gtk/src/window/sound.rs:351
 msgid "It sends its sound; nothing plays there now"
 msgstr ""
 
-#: rustinput-gtk/src/window/sound.rs:347
+#: rustinput-gtk/src/window/sound.rs:352
 msgid "It does not send its sound: {why}"
 msgstr ""
 
@@ -1575,345 +1575,390 @@ msgstr ""
 
 #: CHANGELOG.md:12
 msgctxt "changelog"
-msgid "Scrolling from Windows into Linux follows the touchpad and the wheel: a light touchpad scroll no longer jumps a whole notch at every move, and a fast spin of the wheel scrolls as far as it should."
+msgid "Security review: a file offered with an impossible date no longer stops the service; what a transfer left out is limited and shown as plain text; an empty offer is refused; and two transfers that arrive at the same moment with the same number get folders of their own."
 msgstr ""
 
 #: CHANGELOG.md:13
 msgctxt "changelog"
-msgid "Scrolling with a touchpad from a Mac or from Wayland into Windows goes as far as it should; it went about 8 times too little."
+msgid "Names, versions and messages that come from other computers, including those listed under \"On this network\", are shown as plain text and can no longer put links or formatting in the window."
 msgstr ""
 
 #: CHANGELOG.md:14
 msgctxt "changelog"
-msgid "Windows: a key or a button let go while many movements are coming at once is no longer lost, which left it held on the other computer."
+msgid "A key, a button or a scroll out of range sent by another computer is ignored instead of stopping the service on Wayland or X11; very large scrolls are limited."
 msgstr ""
 
 #: CHANGELOG.md:15
 msgctxt "changelog"
-msgid "`rustinput status --waybar` no longer prints without end when the service is newer than the command."
+msgid "Windows: a key let go right after Windows refused the input (as when a window of the administrator opens) is no longer lost, and an unknown key no longer fills the log."
 msgstr ""
 
 #: CHANGELOG.md:16
 msgctxt "changelog"
-msgid "The configuration file is written in one step, so whoever reads it at that moment never finds it empty, and a change saved by an editor that replaces the file is noticed too."
+msgid "An arrangement received from another computer has at most 32 computers and adds only computers already authorized here; locking, identifying and arranging go only to a computer whose certificate is known."
 msgstr ""
 
 #: CHANGELOG.md:17
 msgctxt "changelog"
-msgid "Less processor while the mouse moves: on Linux the raw movements are read only while the pointer can leave for another computer, and on Windows the movements of the other computer are injected together."
+msgid "A flood of connection attempts from strangers no longer slows the mouse and the keyboard nor fills the log; on Windows the log of the service starts a new file at 10 MB."
 msgstr ""
 
-#: CHANGELOG.md:21
+#: CHANGELOG.md:18
 msgctxt "changelog"
-msgid "When sending to another computer fails and a new connection to it is made right away, the end of the old connection no longer closes the new one, which made the mouse come back and the connection start over."
+msgid "Strangers can no longer use up the pairing code attempts of everyone, nor take over or hide a computer listed under \"On this network\"."
 msgstr ""
 
-#: CHANGELOG.md:22
+#: CHANGELOG.md:19
 msgctxt "changelog"
-msgid "A short stall of the network, up to 3 seconds, no longer lets go of the keys held and drops the other computer; before, 1 second was enough."
+msgid "Updating on Windows protects the folder of the program before installing the service and checks that the signature is of the version being installed; the self-update refuses oversized answers and gives up after 30 minutes."
 msgstr ""
 
-#: CHANGELOG.md:23
+#: CHANGELOG.md:20
 msgctxt "changelog"
-msgid "Finding the computers on the network no longer keeps a processor core busy after an error of the network."
+msgid "The `send_files` tool of the MCP server refuses hidden files and folders, such as `.ssh`."
 msgstr ""
 
 #: CHANGELOG.md:24
 msgctxt "changelog"
-msgid "An event that arrives late for a computer just removed from the list no longer stops the RustInput service."
+msgid "Scrolling from Windows into Linux follows the touchpad and the wheel: a light touchpad scroll no longer jumps a whole notch at every move, and a fast spin of the wheel scrolls as far as it should."
 msgstr ""
 
 #: CHANGELOG.md:25
 msgctxt "changelog"
-msgid "The monitors of this computer are read at most every 5 seconds, and when the window shows the arrangement, instead of at every question of another computer."
+msgid "Scrolling with a touchpad from a Mac or from Wayland into Windows goes as far as it should; it went about 8 times too little."
+msgstr ""
+
+#: CHANGELOG.md:26
+msgctxt "changelog"
+msgid "Windows: a key or a button let go while many movements are coming at once is no longer lost, which left it held on the other computer."
+msgstr ""
+
+#: CHANGELOG.md:27
+msgctxt "changelog"
+msgid "`rustinput status --waybar` no longer prints without end when the service is newer than the command."
+msgstr ""
+
+#: CHANGELOG.md:28
+msgctxt "changelog"
+msgid "The configuration file is written in one step, so whoever reads it at that moment never finds it empty, and a change saved by an editor that replaces the file is noticed too."
 msgstr ""
 
 #: CHANGELOG.md:29
 msgctxt "changelog"
-msgid "When the RustInput service does not start, the window gives up after 10 seconds; before, an invisible RustInput could stay waiting forever, and opening RustInput again showed nothing."
-msgstr ""
-
-#: CHANGELOG.md:30
-msgctxt "changelog"
-msgid "The window keeps working when the service sends something it does not know (right after an update, say); before, it closed."
-msgstr ""
-
-#: CHANGELOG.md:31
-msgctxt "changelog"
-msgid "Quitting RustInput no longer hangs on a service that does not stop: after 5 seconds it is ended."
-msgstr ""
-
-#: CHANGELOG.md:32
-msgctxt "changelog"
-msgid "The switches \"The whole edge\" of the arrangement are no longer rebuilt under the pointer while they are clicked."
+msgid "Less processor while the mouse moves: on Linux the raw movements are read only while the pointer can leave for another computer, and on Windows the movements of the other computer are injected together."
 msgstr ""
 
 #: CHANGELOG.md:33
 msgctxt "changelog"
-msgid "The window uses less processor while it is hidden or minimized, and the clipboard history shows its images without decoding them again at every change."
+msgid "When sending to another computer fails and a new connection to it is made right away, the end of the old connection no longer closes the new one, which made the mouse come back and the connection start over."
+msgstr ""
+
+#: CHANGELOG.md:34
+msgctxt "changelog"
+msgid "A short stall of the network, up to 3 seconds, no longer lets go of the keys held and drops the other computer; before, 1 second was enough."
+msgstr ""
+
+#: CHANGELOG.md:35
+msgctxt "changelog"
+msgid "Finding the computers on the network no longer keeps a processor core busy after an error of the network."
+msgstr ""
+
+#: CHANGELOG.md:36
+msgctxt "changelog"
+msgid "An event that arrives late for a computer just removed from the list no longer stops the RustInput service."
 msgstr ""
 
 #: CHANGELOG.md:37
 msgctxt "changelog"
-msgid "Files: deleting a large received folder, or canceling a transfer, no longer holds up the mouse and the keyboard while the files are removed."
-msgstr ""
-
-#: CHANGELOG.md:38
-msgctxt "changelog"
-msgid "Files: with nothing being transferred, RustInput no longer goes through the list of past transfers four times a second, which used processor with a long list."
-msgstr ""
-
-#: CHANGELOG.md:39
-msgctxt "changelog"
-msgid "Files: sending more than a million items stops right away with the same message, instead of after going through all of them."
-msgstr ""
-
-#: CHANGELOG.md:40
-msgctxt "changelog"
-msgid "Clipboard: what was copied is read again only after a new copy, not every 2 seconds for the Clipboards tab and for each other computer; an image too large for the history is no longer converted just to be left out."
+msgid "The monitors of this computer are read at most every 5 seconds, and when the window shows the arrangement, instead of at every question of another computer."
 msgstr ""
 
 #: CHANGELOG.md:41
 msgctxt "changelog"
-msgid "Clipboard: when the last confirmation of a copy is lost on the way, the other computer no longer reports a failure after 5 seconds."
+msgid "When the RustInput service does not start, the window gives up after 10 seconds; before, an invisible RustInput could stay waiting forever, and opening RustInput again showed nothing."
+msgstr ""
+
+#: CHANGELOG.md:42
+msgctxt "changelog"
+msgid "The window keeps working when the service sends something it does not know (right after an update, say); before, it closed."
+msgstr ""
+
+#: CHANGELOG.md:43
+msgctxt "changelog"
+msgid "Quitting RustInput no longer hangs on a service that does not stop: after 5 seconds it is ended."
+msgstr ""
+
+#: CHANGELOG.md:44
+msgctxt "changelog"
+msgid "The switches \"The whole edge\" of the arrangement are no longer rebuilt under the pointer while they are clicked."
 msgstr ""
 
 #: CHANGELOG.md:45
 msgctxt "changelog"
-msgid "Sound: when the speakers or the microphone of the computer that listens stop working, RustInput tries them again every 10 seconds instead of hundreds of times a second, and the message about it goes away once the sound plays again."
-msgstr ""
-
-#: CHANGELOG.md:46
-msgctxt "changelog"
-msgid "Sound: when another program holds the port for listening, RustInput tries again every 10 seconds; before, it gave up until it was restarted."
-msgstr ""
-
-#: CHANGELOG.md:47
-msgctxt "changelog"
-msgid "Sound: the sending goes on when the address of the computer that listens changes between IPv4 and IPv6."
-msgstr ""
-
-#: CHANGELOG.md:48
-msgctxt "changelog"
-msgid "Sound: listening uses less processor while nothing plays."
+msgid "The window uses less processor while it is hidden or minimized, and the clipboard history shows its images without decoding them again at every change."
 msgstr ""
 
 #: CHANGELOG.md:49
 msgctxt "changelog"
-msgid "\"Identify monitors\" works again after a failure while showing the numbers; before, it did nothing until RustInput was restarted."
+msgid "Files: deleting a large received folder, or canceling a transfer, no longer holds up the mouse and the keyboard while the files are removed."
+msgstr ""
+
+#: CHANGELOG.md:50
+msgctxt "changelog"
+msgid "Files: with nothing being transferred, RustInput no longer goes through the list of past transfers four times a second, which used processor with a long list."
+msgstr ""
+
+#: CHANGELOG.md:51
+msgctxt "changelog"
+msgid "Files: sending more than a million items stops right away with the same message, instead of after going through all of them."
+msgstr ""
+
+#: CHANGELOG.md:52
+msgctxt "changelog"
+msgid "Clipboard: what was copied is read again only after a new copy, not every 2 seconds for the Clipboards tab and for each other computer; an image too large for the history is no longer converted just to be left out."
 msgstr ""
 
 #: CHANGELOG.md:53
 msgctxt "changelog"
-msgid "When the other computer goes to sleep or is switched off, RustInput no longer keeps a processor core busy until it comes back; the connection is closed after 10 seconds."
+msgid "Clipboard: when the last confirmation of a copy is lost on the way, the other computer no longer reports a failure after 5 seconds."
 msgstr ""
 
 #: CHANGELOG.md:57
 msgctxt "changelog"
-msgid "Windows: the windows of RustInput open centered on the screen with the mouse pointer, as on Linux; before, they opened near the top left corner of the main screen."
+msgid "Sound: when the speakers or the microphone of the computer that listens stop working, RustInput tries them again every 10 seconds instead of hundreds of times a second, and the message about it goes away once the sound plays again."
+msgstr ""
+
+#: CHANGELOG.md:58
+msgctxt "changelog"
+msgid "Sound: when another program holds the port for listening, RustInput tries again every 10 seconds; before, it gave up until it was restarted."
+msgstr ""
+
+#: CHANGELOG.md:59
+msgctxt "changelog"
+msgid "Sound: the sending goes on when the address of the computer that listens changes between IPv4 and IPv6."
+msgstr ""
+
+#: CHANGELOG.md:60
+msgctxt "changelog"
+msgid "Sound: listening uses less processor while nothing plays."
 msgstr ""
 
 #: CHANGELOG.md:61
 msgctxt "changelog"
-msgid "Linux: the first time a window of RustInput opens it is centered too; with 0.65.0 it could open off center, toward the bottom right of the screen."
+msgid "\"Identify monitors\" works again after a failure while showing the numbers; before, it did nothing until RustInput was restarted."
 msgstr ""
 
 #: CHANGELOG.md:65
 msgctxt "changelog"
-msgid "Linux: the windows of RustInput open centered on the screen with the mouse pointer; with Cinnamon, a window shown again from the system tray no longer opens with its title bar under a panel."
+msgid "When the other computer goes to sleep or is switched off, RustInput no longer keeps a processor core busy until it comes back; the connection is closed after 10 seconds."
 msgstr ""
 
 #: CHANGELOG.md:69
 msgctxt "changelog"
-msgid "Shared sound: the computer that sends can send its microphone too (Preferences > Sound > Send my microphone too), mixed with its sound: with the other computer putting the sound into a microphone, an AI, a call or a recording there hears the sound and the voice of this computer. Off by default."
+msgid "Windows: the windows of RustInput open centered on the screen with the mouse pointer, as on Linux; before, they opened near the top left corner of the main screen."
 msgstr ""
 
 #: CHANGELOG.md:73
 msgctxt "changelog"
-msgid "Shared sound: the computer that listens can put the sound of the others into a microphone of its own instead of its speakers (Preferences > Sound > Put their sound into a microphone here), for calls, streams and recordings in other programs, and the computers that send keep playing it. Linux makes the microphone \"RustInput\" by itself; Windows needs the free virtual audio cable VB-CABLE, whose \"CABLE Output\" is then the microphone."
+msgid "Linux: the first time a window of RustInput opens it is centered too; with 0.65.0 it could open off center, toward the bottom right of the screen."
 msgstr ""
 
 #: CHANGELOG.md:77
 msgctxt "changelog"
-msgid "The icon in the system tray can be hidden (Preferences > Appearance > Show the icon in the system tray): RustInput keeps running, closing its window only hides it, and opening RustInput again from the applications menu or the Start menu shows the window."
+msgid "Linux: the windows of RustInput open centered on the screen with the mouse pointer; with Cinnamon, a window shown again from the system tray no longer opens with its title bar under a panel."
 msgstr ""
 
 #: CHANGELOG.md:81
 msgctxt "changelog"
-msgid "Windows: \"Update now\" installs only files whose signature the installed RustInput checked, as on Linux; before, it trusted the checksum that GitHub tells, which does not show files replaced in a release."
+msgid "Shared sound: the computer that sends can send its microphone too (Preferences > Sound > Send my microphone too), mixed with its sound: with the other computer putting the sound into a microphone, an AI, a call or a recording there hears the sound and the voice of this computer. Off by default."
 msgstr ""
 
 #: CHANGELOG.md:85
 msgctxt "changelog"
+msgid "Shared sound: the computer that listens can put the sound of the others into a microphone of its own instead of its speakers (Preferences > Sound > Put their sound into a microphone here), for calls, streams and recordings in other programs, and the computers that send keep playing it. Linux makes the microphone \"RustInput\" by itself; Windows needs the free virtual audio cable VB-CABLE, whose \"CABLE Output\" is then the microphone."
+msgstr ""
+
+#: CHANGELOG.md:89
+msgctxt "changelog"
+msgid "The icon in the system tray can be hidden (Preferences > Appearance > Show the icon in the system tray): RustInput keeps running, closing its window only hides it, and opening RustInput again from the applications menu or the Start menu shows the window."
+msgstr ""
+
+#: CHANGELOG.md:93
+msgctxt "changelog"
+msgid "Windows: \"Update now\" installs only files whose signature the installed RustInput checked, as on Linux; before, it trusted the checksum that GitHub tells, which does not show files replaced in a release."
+msgstr ""
+
+#: CHANGELOG.md:97
+msgctxt "changelog"
 msgid "Windows: with `login_screen = false` in the configuration, RustInput runs for an administrator without administrator rights, like the other programs of the user, so windows of programs run as administrator are out of its reach then (by default, working at the lock screen, they are not)."
 msgstr ""
 
-#: CHANGELOG.md:86
+#: CHANGELOG.md:98
 msgctxt "changelog"
 msgid "Windows: the installer always installs into Program Files, and the folder of RustInput can only be changed by the administrators (the service runs what is in it)."
 msgstr ""
 
-#: CHANGELOG.md:90
+#: CHANGELOG.md:102
 msgctxt "changelog"
 msgid "Someone on the network without authorization can no longer keep your computers from connecting by starting connections and never finishing them, nor fill the memory of RustInput or the list of computers found on the network."
 msgstr ""
 
-#: CHANGELOG.md:94
+#: CHANGELOG.md:106
 msgctxt "changelog"
 msgid "Files: an offer whose sizes do not add up, or of more than a million items, is refused; before, one could get past the check of the free space and fill the disk, or freeze RustInput for hours."
 msgstr ""
 
-#: CHANGELOG.md:95
+#: CHANGELOG.md:107
 msgctxt "changelog"
 msgid "Files: inside a folder you send, a link to a file outside that folder is left out (and said so); a link you pick yourself is still sent."
 msgstr ""
 
-#: CHANGELOG.md:96
+#: CHANGELOG.md:108
 msgctxt "changelog"
 msgid "Files: a transfer kept to go on with, put aside by a new one, shows up as interrupted, so you can remove it."
 msgstr ""
 
-#: CHANGELOG.md:100
+#: CHANGELOG.md:112
 msgctxt "changelog"
 msgid "A computer switched off in the list can no longer switch itself back on by sending an arrangement, nor look at or take the clipboard of this one, lock its screen or show the numbers of its monitors."
 msgstr ""
 
-#: CHANGELOG.md:101
+#: CHANGELOG.md:113
 msgctxt "changelog"
 msgid "Removing the authorization of a computer now ends its connections at once: before, the connections it already had went on (mouse, keyboard, clipboard and files) until it disconnected by itself."
 msgstr ""
 
-#: CHANGELOG.md:105
+#: CHANGELOG.md:117
 msgctxt "changelog"
 msgid "Shared sound: the computer with the headphones hands out a new key every few seconds, so a computer that starts sending again never reuses one. Before, someone capturing the network could decode or forge parts of the sound in that case; a sound recorded on the way can no longer be played again either."
 msgstr ""
 
-#: CHANGELOG.md:109
+#: CHANGELOG.md:121
 msgctxt "changelog"
 msgid "Linux: \"Update now\" installs only the signed files of the version it announces, newer than the running one: the signed files of an older version can no longer be put in their place to bring that version back."
 msgstr ""
 
-#: CHANGELOG.md:110
+#: CHANGELOG.md:122
 msgctxt "changelog"
 msgid "Linux: RustInput started from the terminal of another AppImage no longer takes that AppImage for its own (an update could have replaced it)."
 msgstr ""
 
-#: CHANGELOG.md:114
+#: CHANGELOG.md:126
 msgctxt "changelog"
 msgid "The connection for mouse, keyboard and clipboard now takes only its modern encryption (AES-GCM): an older and weaker kind it still allowed, never used in practice, is refused. Lan Mouse and older versions of RustInput still connect."
 msgstr ""
 
-#: CHANGELOG.md:118
+#: CHANGELOG.md:130
 msgctxt "changelog"
 msgid "A computer switched off in the list of connections can no longer control this one either (it could before): switched off, neither controls the other, and it does not fill the clipboard of this one or get its sound. Its window says that this computer switched it off."
 msgstr ""
 
-#: CHANGELOG.md:122
+#: CHANGELOG.md:134
 msgctxt "changelog"
 msgid "The sound of every computer in the headphones of one: switch on \"Hear the other computers here\" in Preferences on the computer with the headphones. The others send it their sound, encrypted, with their speakers silent meanwhile; each one has its volume and mute there."
 msgstr ""
 
-#: CHANGELOG.md:126
+#: CHANGELOG.md:138
 msgctxt "changelog"
 msgid "Linux: \"Update now\" downloads the new version, checks the signature of its release and installs it in place of this one; it runs after \"Restart now\". AI agents can do it too (apply_update)."
 msgstr ""
 
-#: CHANGELOG.md:130
+#: CHANGELOG.md:142
 msgctxt "changelog"
 msgid "An AI agent (Claude Code, Claude Desktop or any MCP client) can see where the mouse and keyboard are, move them, send files and look for a new version: `claude mcp add rustinput -- rustinput mcp`. It can never authorize a computer, type or read a clipboard."
 msgstr ""
 
-#: CHANGELOG.md:134
+#: CHANGELOG.md:146
 msgctxt "changelog"
 msgid "Português (Portugal): the windows, the menus, what is new and the installer for Windows also speak the Portuguese of Portugal."
 msgstr ""
 
-#: CHANGELOG.md:138
+#: CHANGELOG.md:150
 msgctxt "changelog"
 msgid "After an update, the window shows what is new, once."
 msgstr ""
 
-#: CHANGELOG.md:139
+#: CHANGELOG.md:151
 msgctxt "changelog"
 msgid "The list of computers shows the version of RustInput each one runs, and says when one is older than this one."
 msgstr ""
 
-#: CHANGELOG.md:143
+#: CHANGELOG.md:155
 msgctxt "changelog"
 msgid "Linux: \"Start RustInput with the session\" in Preferences starts it without its window when you log in."
 msgstr ""
 
-#: CHANGELOG.md:147
+#: CHANGELOG.md:159
 msgctxt "changelog"
 msgid "`rustinput status`, `rustinput go <computer>` and `rustinput home` from a terminal, and `rustinput status --waybar` for a module of Waybar."
 msgstr ""
 
-#: CHANGELOG.md:152
+#: CHANGELOG.md:164
 msgctxt "changelog"
 msgid "Search the copies: above the cards of the Clipboards tab, it looks into the history of every computer at once."
 msgstr ""
 
-#: CHANGELOG.md:156
+#: CHANGELOG.md:168
 msgctxt "changelog"
 msgid "The clipboard only when you ask: switch off \"Bring the clipboard along with the pointer\" in Preferences, then AltGr + right Shift + C takes it to the computer the pointer is on, or brings the one of the computer it came from."
 msgstr ""
 
-#: CHANGELOG.md:161
+#: CHANGELOG.md:173
 msgctxt "changelog"
 msgid "The tray icon shows where the mouse and keyboard are (a blue sign while they are on another computer), and its menu moves them to any computer."
 msgstr ""
 
-#: CHANGELOG.md:166
+#: CHANGELOG.md:178
 msgctxt "changelog"
 msgid "Keyboard shortcuts: AltGr + right Shift + 1 … 9 goes to that computer, + 0 back here; the right Shift held for 3 seconds always brings the pointer back. They are in Preferences."
 msgstr ""
 
-#: CHANGELOG.md:171
+#: CHANGELOG.md:183
 msgctxt "changelog"
 msgid "A computer paired with one of yours is offered to the others, which ask once whether to authorize it too."
 msgstr ""
 
-#: CHANGELOG.md:172
+#: CHANGELOG.md:184
 msgctxt "changelog"
 msgid "Names of other computers can no longer hide characters that turn the text around."
 msgstr ""
 
-#: CHANGELOG.md:176
+#: CHANGELOG.md:188
 msgctxt "changelog"
 msgid "On this network: the Computers tab finds the other computers running RustInput nearby and adds them with one click. Off until you switch on \"Show this computer to the others\", on each computer."
 msgstr ""
 
-#: CHANGELOG.md:181
+#: CHANGELOG.md:193
 msgctxt "changelog"
 msgid "The transfers window says what did not go or come, and why: links to folders, files that changed or went away while they were sent (the rest goes on), names not allowed on the other system."
 msgstr ""
 
-#: CHANGELOG.md:186
+#: CHANGELOG.md:198
 msgctxt "changelog"
 msgid "Large copies that come along with the pointer ask first (over 1 GB, in Preferences)."
 msgstr ""
 
-#: CHANGELOG.md:187
+#: CHANGELOG.md:199
 msgctxt "changelog"
 msgid "A transfer that does not fit on the other computer is refused before it starts, with the sizes."
 msgstr ""
 
-#: CHANGELOG.md:191
+#: CHANGELOG.md:203
 msgctxt "changelog"
 msgid "A transfer cut off by the network, a restart or a computer turned off goes on from the byte where it stopped."
 msgstr ""
 
-#: CHANGELOG.md:195
+#: CHANGELOG.md:207
 msgctxt "changelog"
 msgid "\"Clipboards\" in the radial menu opens the Clipboards tab."
 msgstr ""
 
-#: CHANGELOG.md:199
+#: CHANGELOG.md:211
 msgctxt "changelog"
 msgid "The history of the clipboard of every computer, in memory only: bring back any copy of any computer."
 msgstr ""
 
-#: CHANGELOG.md:203
+#: CHANGELOG.md:215
 msgctxt "changelog"
 msgid "The Clipboards tab shows what every computer copied, and \"Copy here\" brings it."
 msgstr ""

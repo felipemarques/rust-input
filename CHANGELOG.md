@@ -7,6 +7,18 @@ Writing an entry: a `- ` line per change people will notice, in plain words, und
 between backticks. Each change is translated like the texts of the program: `cargo run -p rustinput-i18n --example
 update-po` puts it in `po/` (context `changelog`), and the window shows it in the language of the windows.
 
+## 0.72.0
+
+- Security review: a file offered with an impossible date no longer stops the service; what a transfer left out is limited and shown as plain text; an empty offer is refused; and two transfers that arrive at the same moment with the same number get folders of their own.
+- Names, versions and messages that come from other computers, including those listed under "On this network", are shown as plain text and can no longer put links or formatting in the window.
+- A key, a button or a scroll out of range sent by another computer is ignored instead of stopping the service on Wayland or X11; very large scrolls are limited.
+- Windows: a key let go right after Windows refused the input (as when a window of the administrator opens) is no longer lost, and an unknown key no longer fills the log.
+- An arrangement received from another computer has at most 32 computers and adds only computers already authorized here; locking, identifying and arranging go only to a computer whose certificate is known.
+- A flood of connection attempts from strangers no longer slows the mouse and the keyboard nor fills the log; on Windows the log of the service starts a new file at 10 MB.
+- Strangers can no longer use up the pairing code attempts of everyone, nor take over or hide a computer listed under "On this network".
+- Updating on Windows protects the folder of the program before installing the service and checks that the signature is of the version being installed; the self-update refuses oversized answers and gives up after 30 minutes.
+- The `send_files` tool of the MCP server refuses hidden files and folders, such as `.ssh`.
+
 ## 0.71.0
 
 - Scrolling from Windows into Linux follows the touchpad and the wheel: a light touchpad scroll no longer jumps a whole notch at every move, and a fast spin of the wheel scrolls as far as it should.
