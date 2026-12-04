@@ -28,7 +28,7 @@ pub(crate) struct Jitter {
     /// the number of the datagram that plays next, once playing
     next: Option<u32>,
     /// the datagrams from `next` on (`None` for one not here)
-    slots: VecDeque<Option<Box<[i16; SAMPLES]>>>,
+    slots: VecDeque<Option<[i16; SAMPLES]>>,
     /// how many datagrams to hold before playing
     target: usize,
     playing: bool,
@@ -72,14 +72,14 @@ impl Jitter {
             // far ahead (the sender started again): start from it
             self.reset();
             self.next = Some(number);
-            self.slots.push_back(Some(Box::new(samples)));
+            self.slots.push_back(Some(samples));
             return;
         }
         let ahead = ahead as usize;
         while self.slots.len() <= ahead {
             self.slots.push_back(None);
         }
-        self.slots[ahead].get_or_insert_with(|| Box::new(samples));
+        self.slots[ahead].get_or_insert(samples);
     }
 
     fn reset(&mut self) {
@@ -113,7 +113,7 @@ impl Jitter {
                     self.target -= 1;
                     self.calm = 0;
                 }
-                Some(*samples)
+                Some(samples)
             }
             None => {
                 self.missing += 1;

@@ -52,15 +52,18 @@ impl Seal {
 
     /// the datagram `number` with `pcm` (little-endian samples)
     pub(crate) fn seal(&self, number: u32, pcm: &[u8; PCM_BYTES]) -> Vec<u8> {
+        // one buffer, sealed in place: the head, the sound, then the tag
         let mut out = Vec::with_capacity(DATAGRAM);
         out.extend_from_slice(MAGIC);
         out.extend_from_slice(&self.stream);
         out.extend_from_slice(&number.to_be_bytes());
-        let mut body = pcm.to_vec();
-        self.key
-            .seal_in_place_append_tag(self.nonce(number), Aad::from(&out[..HEAD]), &mut body)
+        out.extend_from_slice(pcm);
+        let (head, body) = out.split_at_mut(HEAD);
+        let tag = self
+            .key
+            .seal_in_place_separate_tag(self.nonce(number), Aad::from(&*head), body)
             .expect("sealing a datagram");
-        out.extend_from_slice(&body);
+        out.extend_from_slice(tag.as_ref());
         out
     }
 
@@ -72,10 +75,12 @@ impl Seal {
             return None;
         }
         let number = u32::from_be_bytes(head[12..16].try_into().ok()?);
-        let mut body = body.to_vec();
+        // opened in a buffer on the stack
+        let mut sealed = [0u8; PCM_BYTES + TAG];
+        sealed.copy_from_slice(body);
         let pcm = self
             .key
-            .open_in_place(self.nonce(number), Aad::from(head), &mut body)
+            .open_in_place(self.nonce(number), Aad::from(head), &mut sealed)
             .ok()?;
         Some((number, pcm.try_into().ok()?))
     }
@@ -184,6 +189,22 @@ mod tests {
         let mut renumbered = datagram;
         renumbered[15] ^= 1;
         assert_eq!(seal.open(&renumbered), None);
+    }
+
+    #[test]
+    fn the_bytes_on_the_wire_stay_the_same() {
+        // the same as sealing by hand, with a copy of the sound
+        let seal = Seal::new(*b"stream01", &[7; 32]);
+        let pcm = [3u8; PCM_BYTES];
+        let datagram = seal.seal(5, &pcm);
+        let mut expected = Vec::from(&datagram[..HEAD]);
+        assert_eq!(&expected[..4], MAGIC);
+        let mut body = pcm.to_vec();
+        seal.key
+            .seal_in_place_append_tag(seal.nonce(5), Aad::from(&expected[..HEAD]), &mut body)
+            .unwrap();
+        expected.extend_from_slice(&body);
+        assert_eq!(datagram, expected);
     }
 
     #[test]
