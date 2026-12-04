@@ -27,8 +27,18 @@ impl Accept {
         };
         let (mut stream, magic) = match timeout(HANDSHAKE_TIMEOUT, handshake).await {
             Ok(Ok(accepted)) => accepted,
-            Ok(Err(e)) => return log::info!("connection from {addr} on the TCP port: {e}"),
-            Err(_) => return log::info!("connection from {addr}: handshake timed out"),
+            Ok(Err(e)) => {
+                return crate::ratelog::stranger(
+                    addr.ip(),
+                    format_args!("connection from {addr} on the TCP port: {e}"),
+                );
+            }
+            Err(_) => {
+                return crate::ratelog::stranger(
+                    addr.ip(),
+                    format_args!("connection from {addr}: handshake timed out"),
+                );
+            }
         };
         let certs = stream.get_ref().1.peer_certificates();
         let Some(fingerprint) = tls::peer_fingerprint(certs) else {
@@ -72,7 +82,10 @@ impl Accept {
             return;
         }
         if magic != wire::MAGIC {
-            return log::info!("connection from {addr}: not RustInput");
+            return crate::ratelog::stranger(
+                addr.ip(),
+                format_args!("connection from {addr}: not RustInput"),
+            );
         }
         if !authorized || !self.enabled {
             let why = if authorized {
@@ -80,7 +93,10 @@ impl Accept {
             } else {
                 "not authorized"
             };
-            return log::info!("file channel from {addr} refused: {why}");
+            return crate::ratelog::stranger(
+                addr.ip(),
+                format_args!("file channel from {addr} refused: {why}"),
+            );
         }
         if wire::write_magic(&mut stream).await.is_ok() && stream.flush().await.is_ok() {
             let _ = self.internal.send(Internal::Connected {

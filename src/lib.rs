@@ -20,6 +20,7 @@ mod lock;
 mod netstats;
 mod pairing;
 mod radial;
+mod ratelog;
 pub mod self_update;
 pub mod service;
 mod sound;
