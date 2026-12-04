@@ -7,6 +7,14 @@ Writing an entry: a `- ` line per change people will notice, in plain words, und
 between backticks. Each change is translated like the texts of the program: `cargo run -p rustinput-i18n --example
 update-po` puts it in `po/` (context `changelog`), and the window shows it in the language of the windows.
 
+## 0.68.0
+
+- Files: deleting a large received folder, or canceling a transfer, no longer holds up the mouse and the keyboard while the files are removed.
+- Files: with nothing being transferred, RustInput no longer goes through the list of past transfers four times a second, which used processor with a long list.
+- Files: sending more than a million items stops right away with the same message, instead of after going through all of them.
+- Clipboard: what was copied is read again only after a new copy, not every 2 seconds for the Clipboards tab and for each other computer; an image too large for the history is no longer converted just to be left out.
+- Clipboard: when the last confirmation of a copy is lost on the way, the other computer no longer reports a failure after 5 seconds.
+
 ## 0.67.0
 
 - Sound: when the speakers or the microphone of the computer that listens stop working, RustInput tries them again every 10 seconds instead of hundreds of times a second, and the message about it goes away once the sound plays again.

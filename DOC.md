@@ -399,6 +399,23 @@ the security audit:
   ~/.ssh/id_ed25519`) sent that file with it. A link the user picked is
   sent.
 
+### Off the thread of the input (0.68.0)
+
+The file task runs on the thread that also forwards the input, so what it
+does there must be short. `report` (every 250 ms) builds the list for the
+window only when something changed (`dirty`, set by every request and
+event) or while a transfer moves; the finished ones are kept built
+(`history_cache`), and a data frame only moves the counters of the snapshot
+a receiving connection shares (`Incoming::update_counters`). Deleting
+(`cancel`, `remove_received`, `retire`) and finishing a received transfer
+(`Receiving::finish`: the times of the folders) run on `spawn_blocking`,
+still as the user; `retire` changes the state first and the result comes
+back as `Internal::Removed`. `stream` reads each chunk with a `std::fs::File`
+on `spawn_blocking` straight into the frame. `start_next` builds an offer
+only when the connection has room for it (`try_reserve`), `scan` stops as
+soon as it passes `MAX_ENTRIES` and keeps at most `MAX_LEFT_OUT` as it goes,
+and the sets of refused and received tags keep the last 1024 (`Recent`).
+
 ## The Clipboards tab (0.34.0)
 
 The tab shows what every computer copied, one card each (`rustinput-gtk/src/window/clipboard.rs`).
