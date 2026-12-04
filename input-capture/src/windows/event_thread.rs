@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ptr::addr_of_mut;
 
 use std::default::Default;
@@ -289,6 +289,61 @@ fn try_send_event(
     event: CaptureEvent,
 ) -> Result<(), TrySendError<(Position, CaptureEvent)>> {
     EVENT_TX.with_borrow_mut(|tx| tx.as_mut().unwrap().try_send((pos, event)))
+}
+
+/// the most releases kept while the channel is full
+const MAX_RELEASES: usize = 256;
+
+thread_local! {
+    /// releases of keys and buttons that did not fit into the channel, in order
+    static RELEASES: RefCell<VecDeque<(Position, CaptureEvent)>> =
+        const { RefCell::new(VecDeque::new()) };
+}
+
+/// whether `event` lets go of a key or a button: dropping it would leave that
+/// held on the other computer
+fn is_release(event: &CaptureEvent) -> bool {
+    matches!(
+        event,
+        CaptureEvent::Input(
+            Event::Pointer(PointerEvent::Button { state: 0, .. })
+                | Event::Keyboard(KeyboardEvent::Key { state: 0, .. })
+        )
+    )
+}
+
+/// sends the releases that were kept, oldest first; whether none is left
+fn flush_releases() -> bool {
+    RELEASES.with_borrow_mut(|queue| {
+        while let Some((pos, event)) = queue.front().copied() {
+            if try_send_event(pos, event).is_err() {
+                return false;
+            }
+            queue.pop_front();
+        }
+        true
+    })
+}
+
+/// Sends an input event of the hooks. Motion and presses are dropped when the
+/// channel is full, a release is kept and sent as soon as there is room (the
+/// next call of a hook or the tick of the watchdog), before anything else.
+fn send_input(pos: Position, event: CaptureEvent) -> Result<(), ()> {
+    let release = is_release(&event);
+    if flush_releases() && try_send_event(pos, event).is_ok() {
+        return Ok(());
+    }
+    if !release {
+        return Err(());
+    }
+    RELEASES.with_borrow_mut(|queue| {
+        if queue.len() < MAX_RELEASES {
+            queue.push_back((pos, event));
+        } else {
+            log::warn!("too many releases of keys are waiting, one is lost");
+        }
+    });
+    Ok(())
 }
 
 thread_local! {
@@ -593,7 +648,7 @@ unsafe extern "system" fn mouse_proc(ncode: i32, wparam: WPARAM, lparam: LPARAM)
     };
 
     /* notify mainthread (drop events if sending too fast) */
-    if try_send_event(pos, CaptureEvent::Input(Event::Pointer(pointer_event))).is_err() {
+    if send_input(pos, CaptureEvent::Input(Event::Pointer(pointer_event))).is_err() {
         dropped();
     }
 
@@ -685,7 +740,7 @@ unsafe extern "system" fn kybrd_proc(ncode: i32, wparam: WPARAM, lparam: LPARAM)
         }
     }
 
-    if try_send_event(client, CaptureEvent::Input(Event::Keyboard(key_event))).is_err() {
+    if send_input(client, CaptureEvent::Input(Event::Keyboard(key_event))).is_err() {
         dropped();
     }
 
@@ -937,6 +992,7 @@ fn watchdog() {
             return;
         }
     }
+    flush_releases();
     if let Some(pos) = WATCH.with_borrow(|w| w.release_pending) {
         if try_send_event(pos, CaptureEvent::Released).is_ok() {
             WATCH.with_borrow_mut(|w| w.release_pending = None);
@@ -1303,5 +1359,35 @@ mod tests {
         // releases are never repeats
         assert!(!is_repeat(&mut held, 29, 0));
         assert!(!is_repeat(&mut held, 29, 0));
+    }
+
+    #[test]
+    fn only_releases_are_kept() {
+        let release = |event| matches!(event, CaptureEvent::Input(_)) && is_release(&event);
+        let key = |state| {
+            CaptureEvent::Input(Event::Keyboard(KeyboardEvent::Key {
+                time: 0,
+                key: 30,
+                state,
+            }))
+        };
+        let button = |state| {
+            CaptureEvent::Input(Event::Pointer(PointerEvent::Button {
+                time: 0,
+                button: BTN_LEFT,
+                state,
+            }))
+        };
+        let motion = CaptureEvent::Input(Event::Pointer(PointerEvent::Motion {
+            time: 0,
+            dx: 1.0,
+            dy: 0.0,
+        }));
+        assert!(release(key(0)));
+        assert!(release(button(0)));
+        assert!(!release(key(1)));
+        assert!(!release(button(1)));
+        assert!(!release(motion));
+        assert!(!release(CaptureEvent::Begin));
     }
 }
