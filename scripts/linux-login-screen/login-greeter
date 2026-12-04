@@ -90,6 +90,42 @@ running_daemons() {
     done
 }
 
+# starts the daemon (the user, the program and the folders were checked)
+launch() {
+    if [ "$ROOT" = 1 ]; then
+        if ! tmo 5 xhost "+SI:localuser:$RI_USER" >>"$LOG" 2>&1; then
+            log "xhost could not give $RI_USER the display $DISPLAY, doing nothing"
+            return
+        fi
+        rm -rf -- "$RUN" 2>/dev/null
+        mkdir -m 700 "$RUN" 2>/dev/null && chown "$uid:$gid" "$RUN" 2>/dev/null \
+            || { log "could not make $RUN"; return; }
+    else
+        mkdir -p "$RUN" 2>/dev/null && chmod 700 "$RUN" 2>/dev/null \
+            || { log "could not make $RUN"; return; }
+    fi
+
+    lang=${LANG:-C.UTF-8}
+    if [ "$ROOT" = 1 ]; then
+        env -i DISPLAY="$DISPLAY" HOME="$home" USER="$RI_USER" LOGNAME="$RI_USER" \
+            PATH="$PATH" XDG_RUNTIME_DIR="$RUN" LANG="$lang" \
+            runuser -u "$RI_USER" -- setsid "$RI_EXE" daemon --login-screen \
+            >>"$LOG" 2>&1 </dev/null &
+    else
+        # shellcheck disable=SC2086  # the arguments for a test: split on purpose
+        env -i DISPLAY="$DISPLAY" HOME="$home" USER="$RI_USER" LOGNAME="$RI_USER" \
+            PATH="$PATH" XDG_RUNTIME_DIR="$RUN" LANG="$lang" \
+            XDG_CONFIG_HOME="$XDG_CONFIG_HOME" XDG_DATA_HOME="$XDG_DATA_HOME" \
+            XDG_CACHE_HOME="$XDG_CACHE_HOME" XDG_STATE_HOME="$XDG_STATE_HOME" \
+            RUSTINPUT_LOG_LEVEL="$RUSTINPUT_LOG_LEVEL" \
+            RUSTINPUT_DISCOVERY_PORT="$RUSTINPUT_DISCOVERY_PORT" \
+            setsid "$RI_EXE" $RUSTINPUT_LOGIN_ARGS daemon --login-screen \
+            >>"$LOG" 2>&1 </dev/null &
+    fi
+    echo "$!" >"$PIDFILE" 2>/dev/null
+    log "started the daemon of $RI_USER on $DISPLAY (pid $!)"
+}
+
 start() {
     [ -n "$CONF" ] && [ -r "$CONF" ] || { log "no configuration, doing nothing"; return; }
 
@@ -140,43 +176,36 @@ start() {
     [ -n "$DISPLAY" ] || { log "no DISPLAY"; return; }
     [ -n "$RUN" ] || { log "no runtime folder"; return; }
 
-    if [ -n "$(running_daemons "$uid")" ]; then
-        log "a daemon of $RI_USER runs already, doing nothing"
+    # login-session makes this file when a session starts: the greeter is over
+    rm -f -- "$RUN.stop" 2>/dev/null
+    existing=$(running_daemons "$uid")
+    if [ -n "$existing" ]; then
+        # one that is just ending (the daemon of the session that closed) must
+        # not keep this one out, and the greeter must not wait for it: look in
+        # the background
+        log "a daemon of $RI_USER runs (pid $(echo $existing)), looking again in the background"
+        (
+            i=0
+            while [ "$i" -lt 30 ]; do
+                any=
+                for pid in $existing; do
+                    alive "$pid" && any=1
+                done
+                [ -n "$any" ] || break
+                sleep 0.2 2>/dev/null
+                i=$((i + 1))
+            done
+            if [ -e "$RUN.stop" ]; then
+                log "a session started meanwhile, doing nothing"
+            elif [ -z "$(running_daemons "$uid")" ]; then
+                launch
+            else
+                log "a daemon of $RI_USER runs already (a session is open), doing nothing"
+            fi
+        ) </dev/null >>"$LOG" 2>&1 &
         return
     fi
-
-    if [ "$ROOT" = 1 ]; then
-        if ! tmo 5 xhost "+SI:localuser:$RI_USER" >>"$LOG" 2>&1; then
-            log "xhost could not give $RI_USER the display $DISPLAY, doing nothing"
-            return
-        fi
-        rm -rf -- "$RUN" 2>/dev/null
-        mkdir -m 700 "$RUN" 2>/dev/null && chown "$uid:$gid" "$RUN" 2>/dev/null \
-            || { log "could not make $RUN"; return; }
-    else
-        mkdir -p "$RUN" 2>/dev/null && chmod 700 "$RUN" 2>/dev/null \
-            || { log "could not make $RUN"; return; }
-    fi
-
-    lang=${LANG:-C.UTF-8}
-    if [ "$ROOT" = 1 ]; then
-        env -i DISPLAY="$DISPLAY" HOME="$home" USER="$RI_USER" LOGNAME="$RI_USER" \
-            PATH="$PATH" XDG_RUNTIME_DIR="$RUN" LANG="$lang" \
-            runuser -u "$RI_USER" -- setsid "$RI_EXE" daemon --login-screen \
-            >>"$LOG" 2>&1 </dev/null &
-    else
-        # shellcheck disable=SC2086  # the arguments for a test: split on purpose
-        env -i DISPLAY="$DISPLAY" HOME="$home" USER="$RI_USER" LOGNAME="$RI_USER" \
-            PATH="$PATH" XDG_RUNTIME_DIR="$RUN" LANG="$lang" \
-            XDG_CONFIG_HOME="$XDG_CONFIG_HOME" XDG_DATA_HOME="$XDG_DATA_HOME" \
-            XDG_CACHE_HOME="$XDG_CACHE_HOME" XDG_STATE_HOME="$XDG_STATE_HOME" \
-            RUSTINPUT_LOG_LEVEL="$RUSTINPUT_LOG_LEVEL" \
-            RUSTINPUT_DISCOVERY_PORT="$RUSTINPUT_DISCOVERY_PORT" \
-            setsid "$RI_EXE" $RUSTINPUT_LOGIN_ARGS daemon --login-screen \
-            >>"$LOG" 2>&1 </dev/null &
-    fi
-    echo "$!" >"$PIDFILE" 2>/dev/null
-    log "started the daemon of $RI_USER on $DISPLAY (pid $!)"
+    launch
 }
 
 # a script that was the greeter-setup-script before this one: it runs first

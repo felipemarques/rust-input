@@ -1852,6 +1852,10 @@ Both scripts are POSIX `sh`, embedded in the program (`rustinput login-screen pr
 
 `rustinput daemon --login-screen` is the daemon with the same configuration, certificate and authorized keys as the normal one (so the other computers see the same fingerprint), but with only the mouse and the keyboard: no clipboard, no file channel, no shared sound, no enter and leave commands, no radial menu, no update check, no change of the file manager menu. The announcement on the network follows the configuration. Its IPC socket is in the runtime folder of the login screen, not in that of the user. It ends when the X connection goes away, and `SIGTERM` ends it like Ctrl+C.
 
+**The normal daemon ends with its X display too (X11 sessions only).** When the daemon runs in an X11 session (`XDG_SESSION_TYPE=x11`, or no `WAYLAND_DISPLAY` with `DISPLAY` set), it ends when its X connection, which worked, goes away. Without that, the daemon of a closed session lived on, kept the port, made the next greeter think a daemon runs already, and the window of the next login connected to that stale daemon. Not reaching the display at the start only logs. It is never done on Wayland, where XWayland can come and go.
+
+**A daemon that is just ending.** If `login-greeter` finds a daemon of the user, it does not stop there and does not delay the greeter: it exits 0 at once and a background waiter looks for up to 6 s. If the daemon ended, the waiter starts the one of the login screen; if it did not (the user is logged in and switched user), it logs `a daemon of <user> runs already (a session is open), doing nothing`. `login-session` leaves a mark (`/run/rustinput-login.stop`) so that a waiter does not start a daemon after the session began.
+
 ### Security
 
 * The user's processes can reach the greeter's display while it is up (`xhost +SI:localuser`). Anything running as that user, also from an SSH session, can read the keyboard there, which includes what other users type at the greeter. On a computer with several users only an administrator should enable it; `pkexec` already asks for an administrator.
@@ -1860,7 +1864,7 @@ Both scripts are POSIX `sh`, embedded in the program (`rustinput login-screen pr
 
 ### Limits
 
-LightDM only, X11 only. With an encrypted home (ecryptfs, an unlocked-at-login folder) the configuration of the user is not readable before login, and it does nothing. `disable` does not remove the autostart entry. The e2e test is `e2e-tests/login-screen.sh`, which runs the embedded script without root on a Xephyr display with its test variables.
+LightDM only, X11 only. With an encrypted home (ecryptfs, an unlocked-at-login folder) the configuration of the user is not readable before login, and it does nothing. `disable` does not remove the autostart entry. After an update of RustInput that changes the scripts, turn the switch off and on again to install the new ones; they changed if `rustinput login-screen print-script greeter | cmp - /usr/local/libexec/rustinput/login-greeter` (and the same with `session` and `login-session`) says they differ. The e2e test is `e2e-tests/login-screen.sh`, which runs the embedded script without root on a Xephyr display with its test variables.
 
 ## The Windows installer
 
