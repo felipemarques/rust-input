@@ -141,6 +141,11 @@ impl AsyncFrontendListener {
             Ok(incoming) => incoming,
             // the pipe of this session exists: another daemon runs here
             Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                log::warn!(
+                    "the pipe of this session is taken ({e}): by another RustInput daemon, or, \
+                     if none runs in this session, by another program that created the name \
+                     first"
+                );
                 return Err(IpcListenerCreationError::AlreadyRunning);
             }
             Err(e) => return Err(IpcListenerCreationError::Bind(e)),
