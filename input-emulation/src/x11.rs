@@ -14,8 +14,47 @@ use crate::error::EmulationError;
 
 use super::{Emulation, EmulationHandle, error::X11EmulationCreationError};
 
+/// one wheel click in the 120 per click units of `AxisDiscrete120`
+const CLICK: f64 = 120.0;
+
+/// continuous scroll values (`Axis`) are in pixels, 15 of them make a click
+/// (the same ratio the wlroots backend uses)
+const UNITS_PER_PIXEL: f64 = CLICK / 15.0;
+
+/// the most clicks emitted for one event
+const MAX_CLICKS: i32 = 100;
+
+/// Collects scroll movement per axis and hands out whole wheel clicks, so a
+/// touchpad sending 15 at a time or a fast wheel sending 240 scrolls as far
+/// as it moved.
+#[derive(Default)]
+struct ScrollAccumulator {
+    /// movement not yet emitted, in 1/120 clicks
+    pending: [f64; 2],
+}
+
+impl ScrollAccumulator {
+    /// adds `units` (1/120 clicks) to `axis`, returns the clicks now due:
+    /// negative for up / left
+    fn add(&mut self, axis: u8, units: f64) -> i32 {
+        if !units.is_finite() {
+            return 0;
+        }
+        let pending = &mut self.pending[usize::from(axis == 1)];
+        if *pending * units < 0.0 {
+            // the direction changed: what was left over is stale
+            *pending = 0.0;
+        }
+        *pending += units;
+        let clicks = (*pending / CLICK).trunc();
+        *pending -= clicks * CLICK;
+        (clicks as i32).clamp(-MAX_CLICKS, MAX_CLICKS)
+    }
+}
+
 pub(crate) struct X11Emulation {
     display: *mut xlib::Display,
+    scroll: ScrollAccumulator,
 }
 
 unsafe impl Send for X11Emulation {}
@@ -30,7 +69,10 @@ impl X11Emulation {
                 display => Ok(display),
             }
         }?;
-        Ok(Self { display })
+        Ok(Self {
+            display,
+            scroll: ScrollAccumulator::default(),
+        })
     }
 
     fn relative_motion(&self, dx: i32, dy: i32) {
@@ -58,27 +100,24 @@ impl X11Emulation {
     const SCROLL_LEFT: u32 = 6;
     const SCROLL_RIGHT: u32 = 7;
 
-    fn emulate_scroll(&self, axis: u8, value: f64) {
-        let direction = match axis {
-            1 => {
-                if value < 0.0 {
-                    Self::SCROLL_LEFT
-                } else {
-                    Self::SCROLL_RIGHT
-                }
-            }
-            _ => {
-                if value < 0.0 {
-                    Self::SCROLL_UP
-                } else {
-                    Self::SCROLL_DOWN
-                }
-            }
+    /// scrolls by `units`, in 1/120 of a wheel click
+    fn emulate_scroll(&mut self, axis: u8, units: f64) {
+        let clicks = self.scroll.add(axis, units);
+        if clicks == 0 {
+            return;
+        }
+        let direction = match (axis, clicks < 0) {
+            (1, true) => Self::SCROLL_LEFT,
+            (1, false) => Self::SCROLL_RIGHT,
+            (_, true) => Self::SCROLL_UP,
+            (_, false) => Self::SCROLL_DOWN,
         };
 
         unsafe {
-            xtest::XTestFakeButtonEvent(self.display, direction, 1, 0);
-            xtest::XTestFakeButtonEvent(self.display, direction, 0, 0);
+            for _ in 0..clicks.abs() {
+                xtest::XTestFakeButtonEvent(self.display, direction, 1, 0);
+                xtest::XTestFakeButtonEvent(self.display, direction, 0, 0);
+            }
         }
     }
 
@@ -119,7 +158,7 @@ impl Emulation for X11Emulation {
                     axis,
                     value,
                 } => {
-                    self.emulate_scroll(axis, value);
+                    self.emulate_scroll(axis, value * UNITS_PER_PIXEL);
                 }
                 PointerEvent::AxisDiscrete120 { axis, value } => {
                     self.emulate_scroll(axis, value as f64);
@@ -167,5 +206,53 @@ impl Emulation for X11Emulation {
             xtest::XTestFakeMotionEvent(self.display, screen, x, y, 0);
             xlib::XFlush(self.display);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn small_steps_add_up_to_a_click() {
+        let mut acc = ScrollAccumulator::default();
+        let clicks: Vec<i32> = (0..4).map(|_| acc.add(0, 30.0)).collect();
+        assert_eq!(clicks, [0, 0, 0, 1]);
+    }
+
+    #[test]
+    fn fast_wheels_scroll_several_clicks() {
+        let mut acc = ScrollAccumulator::default();
+        assert_eq!(acc.add(0, 240.0), 2);
+        assert_eq!(acc.add(0, -360.0), -3);
+        assert_eq!(acc.add(0, 120.0), 1);
+    }
+
+    #[test]
+    fn the_remainder_is_kept_until_the_direction_changes() {
+        let mut acc = ScrollAccumulator::default();
+        assert_eq!(acc.add(0, 200.0), 1);
+        assert_eq!(acc.add(0, 40.0), 1);
+        assert_eq!(acc.add(0, 100.0), 0);
+        // 100 left over is dropped when scrolling back
+        assert_eq!(acc.add(0, -100.0), 0);
+        assert_eq!(acc.add(0, -20.0), -1);
+    }
+
+    #[test]
+    fn axes_are_independent() {
+        let mut acc = ScrollAccumulator::default();
+        assert_eq!(acc.add(0, 100.0), 0);
+        assert_eq!(acc.add(1, 120.0), 1);
+        assert_eq!(acc.add(0, 20.0), 1);
+    }
+
+    #[test]
+    fn continuous_values_are_pixels() {
+        let mut acc = ScrollAccumulator::default();
+        // 15 pixels make one click
+        assert_eq!(acc.add(0, 15.0 * UNITS_PER_PIXEL), 1);
+        assert_eq!(acc.add(0, 5.0 * UNITS_PER_PIXEL), 0);
+        assert_eq!(acc.add(0, f64::NAN), 0);
     }
 }
