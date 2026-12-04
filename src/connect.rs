@@ -251,7 +251,12 @@ impl RustInputConnection {
                     Ok(_) => {}
                     Err(e) => {
                         log::warn!("client {handle} failed to send: {e}");
-                        disconnect(&self.client_manager, handle, addr, &self.conns).await;
+                        // closed too: its ping task and its receive loop end
+                        // with it, instead of living on beside the next
+                        // connection to the same address
+                        let _ = conn.close().await;
+                        disconnect(&self.client_manager, handle, addr, &conn, &self.conns).await;
+                        return Err(e.into());
                     }
                 }
                 log::trace!("{event} >->->->->- {addr}");
@@ -429,8 +434,13 @@ pub(crate) async fn peer_fingerprint(conn: &Arc<dyn Conn + Send + Sync>) -> Opti
     certs.first().map(|cert| crypto::generate_fingerprint(cert))
 }
 
+/// the optional features of this build, with those of the clipboard
+pub(crate) fn capability_flags(clipboard: u32) -> u32 {
+    CAP_CURSOR_POSITION | CAP_EDGE_SPAN | CAP_PAUSE | CAP_SWITCHED_OFF | clipboard
+}
+
 /// tells the peer our build and optional features
-async fn introduce(conn: &Arc<dyn Conn + Send + Sync>, addr: SocketAddr, flags: u32) {
+pub(crate) async fn introduce(conn: &Arc<dyn Conn + Send + Sync>, addr: SocketAddr, flags: u32) {
     let hello = ProtoEvent::Hello {
         commit: local_commit(),
     };
@@ -458,11 +468,7 @@ async fn receive_loop(
         ..
     } = shared;
     let peer = Peer::Outgoing(handle);
-    let flags = CAP_CURSOR_POSITION
-        | CAP_EDGE_SPAN
-        | CAP_PAUSE
-        | CAP_SWITCHED_OFF
-        | clipboard.as_ref().map_or(0, |(c, _)| c.capabilities());
+    let flags = capability_flags(clipboard.as_ref().map_or(0, |(c, _)| c.capabilities()));
     // whether the peer was told our build and features
     let mut introduced = false;
     let mut buf = [0u8; MAX_DATAGRAM_SIZE];
@@ -538,17 +544,39 @@ async fn receive_loop(
     if let Some((clipboard, _)) = &clipboard {
         clipboard.notify(ClipboardMsg::Disconnected { peer });
     }
-    disconnect(&client_manager, handle, addr, &conns).await;
+    disconnect(&client_manager, handle, addr, &conn, &conns).await;
+}
+
+/// Forgets `conn` at `addr`, if that is still the connection kept there:
+/// a newer one to the same address stays.
+async fn forget(
+    conns: &Mutex<HashMap<SocketAddr, Arc<dyn Conn + Send + Sync>>>,
+    addr: SocketAddr,
+    conn: &Arc<dyn Conn + Send + Sync>,
+) -> bool {
+    let mut conns = conns.lock().await;
+    if conns.get(&addr).is_some_and(|kept| Arc::ptr_eq(kept, conn)) {
+        conns.remove(&addr);
+        true
+    } else {
+        false
+    }
 }
 
 async fn disconnect(
     client_manager: &ClientManager,
     handle: ClientHandle,
     addr: SocketAddr,
+    conn: &Arc<dyn Conn + Send + Sync>,
     conns: &Mutex<HashMap<SocketAddr, Arc<dyn Conn + Send + Sync>>>,
 ) {
+    // an old connection ending (or one already forgotten) leaves the state
+    // of the newer one alone
+    if !forget(conns, addr, conn).await {
+        log::debug!("client ({handle}) @ {addr}: an older connection ended");
+        return;
+    }
     log::warn!("client ({handle}) @ {addr} connection closed");
-    conns.lock().await.remove(&addr);
     client_manager.set_active_addr(handle, None);
     client_manager.set_peer_commit(handle, None);
     client_manager.set_peer_capabilities(handle, 0);
@@ -556,4 +584,116 @@ async fn disconnect(
     client_manager.set_switched_off(handle, false);
     let active: Vec<SocketAddr> = conns.lock().await.keys().copied().collect();
     log::info!("active connections: {active:?}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use async_trait::async_trait;
+    use std::any::Any;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    /// a connection that does nothing, remembering whether it was closed
+    #[derive(Default)]
+    struct FakeConn {
+        closed: AtomicBool,
+    }
+
+    #[async_trait]
+    impl Conn for FakeConn {
+        async fn connect(&self, _: SocketAddr) -> webrtc_util::Result<()> {
+            Ok(())
+        }
+        async fn recv(&self, _: &mut [u8]) -> webrtc_util::Result<usize> {
+            Ok(0)
+        }
+        async fn recv_from(&self, _: &mut [u8]) -> webrtc_util::Result<(usize, SocketAddr)> {
+            Err(webrtc_util::Error::ErrClosedListener)
+        }
+        async fn send(&self, buf: &[u8]) -> webrtc_util::Result<usize> {
+            Ok(buf.len())
+        }
+        async fn send_to(&self, buf: &[u8], _: SocketAddr) -> webrtc_util::Result<usize> {
+            Ok(buf.len())
+        }
+        fn local_addr(&self) -> webrtc_util::Result<SocketAddr> {
+            Err(webrtc_util::Error::ErrAddrNotUdpAddr)
+        }
+        fn remote_addr(&self) -> Option<SocketAddr> {
+            None
+        }
+        async fn close(&self) -> webrtc_util::Result<()> {
+            self.closed.store(true, Ordering::SeqCst);
+            Ok(())
+        }
+        fn as_any(&self) -> &(dyn Any + Send + Sync) {
+            self
+        }
+    }
+
+    fn fake() -> Arc<dyn Conn + Send + Sync> {
+        Arc::new(FakeConn::default())
+    }
+
+    fn addr() -> SocketAddr {
+        "192.168.1.5:4242".parse().unwrap()
+    }
+
+    #[tokio::test]
+    async fn the_end_of_an_old_connection_leaves_the_new_one() {
+        let manager = ClientManager::default();
+        let handle = manager.add_client();
+        let conns: Mutex<HashMap<SocketAddr, Arc<dyn Conn + Send + Sync>>> = Default::default();
+        let (old, new) = (fake(), fake());
+        // the new connection replaced the old one at the same address
+        conns.lock().await.insert(addr(), new.clone());
+        manager.set_active_addr(handle, Some(addr()));
+        manager.set_peer_capabilities(handle, 7);
+
+        disconnect(&manager, handle, addr(), &old, &conns).await;
+
+        let kept = conns.lock().await.get(&addr()).cloned().expect("kept");
+        assert!(Arc::ptr_eq(&kept, &new));
+        assert_eq!(manager.active_addr(handle), Some(addr()));
+        assert_eq!(manager.peer_capabilities(handle), 7);
+    }
+
+    #[tokio::test]
+    async fn the_end_of_the_current_connection_resets_the_client() {
+        let manager = ClientManager::default();
+        let handle = manager.add_client();
+        let conns: Mutex<HashMap<SocketAddr, Arc<dyn Conn + Send + Sync>>> = Default::default();
+        let conn = fake();
+        conns.lock().await.insert(addr(), conn.clone());
+        manager.set_active_addr(handle, Some(addr()));
+        manager.set_peer_capabilities(handle, 7);
+
+        disconnect(&manager, handle, addr(), &conn, &conns).await;
+
+        assert!(conns.lock().await.is_empty());
+        assert_eq!(manager.active_addr(handle), None);
+        assert_eq!(manager.peer_capabilities(handle), 0);
+        // a second end of the same connection changes nothing
+        let again = fake();
+        conns.lock().await.insert(addr(), again.clone());
+        disconnect(&manager, handle, addr(), &conn, &conns).await;
+        assert_eq!(conns.lock().await.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn forget_only_takes_the_same_connection() {
+        let conns: Mutex<HashMap<SocketAddr, Arc<dyn Conn + Send + Sync>>> = Default::default();
+        let (a, b) = (fake(), fake());
+        conns.lock().await.insert(addr(), a.clone());
+        assert!(!forget(&conns, addr(), &b).await);
+        assert!(forget(&conns, addr(), &a).await);
+        assert!(!forget(&conns, addr(), &a).await);
+    }
+
+    #[test]
+    fn the_capabilities_of_this_build() {
+        let flags = capability_flags(0x100);
+        assert_ne!(flags & CAP_PAUSE, 0);
+        assert_ne!(flags & 0x100, 0);
+    }
 }
