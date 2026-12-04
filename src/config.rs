@@ -66,7 +66,6 @@ fn default_path() -> Result<PathBuf, VarError> {
 /// Writes `contents` to a new file next to `path` and renames it over
 /// `path`: never through a hard link someone put at `path` (the daemon may
 /// run as SYSTEM in the folder of its user), and never half a file.
-#[cfg(windows)]
 fn write_replacing(path: &Path, contents: &[u8]) -> io::Result<()> {
     let mut name = path.file_name().unwrap_or_default().to_owned();
     name.push(".new");
@@ -79,8 +78,16 @@ fn write_replacing(path: &Path, contents: &[u8]) -> io::Result<()> {
     f.write_all(contents)?;
     f.sync_all()?;
     drop(f);
+    #[cfg(unix)]
+    if let Ok(meta) = fs::metadata(path) {
+        // the file that is replaced keeps its permissions
+        let _ = fs::set_permissions(&new, meta.permissions());
+    }
     fs::rename(&new, path)
 }
+
+/// how long the file must stay quiet before the configuration is read again
+const CHANGE_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(150);
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 struct ConfigToml {
@@ -651,15 +658,25 @@ impl Config {
                     continue;
                 }
             };
-            if event.paths.contains(&self.config_path)
+            if !(event.paths.contains(&self.config_path)
                 && matches!(
                     event.kind,
                     EventKind::Create(_)
                         | EventKind::Modify(ModifyKind::Data(_))
                         | EventKind::Remove(_)
-                )
-                && self.read_from_disk()?
+                ))
             {
+                continue;
+            }
+            // a write is several events: let it finish, then read once
+            tokio::time::sleep(CHANGE_DEBOUNCE).await;
+            while self.watch_rx.try_recv().is_ok() {}
+            // an empty file is a write that has begun, not a configuration
+            if fs::metadata(&self.config_path).is_ok_and(|m| m.len() == 0) {
+                log::debug!("{:?} is empty, ignoring", self.config_path);
+                continue;
+            }
+            if self.read_from_disk()? {
                 return Ok(());
             }
         }
@@ -1155,16 +1172,15 @@ impl Config {
         if let Some(p) = self.config_path().parent() {
             fs::create_dir_all(p)?;
         }
-        // in place elsewhere, so a config.toml that is a link (to dotfiles)
-        // stays one
+        // a config.toml that is a link (to dotfiles) stays one: the file it
+        // points to is replaced, never emptied in place where a reader (the
+        // watcher of another process) could see it half written
         #[cfg(windows)]
-        write_replacing(self.config_path(), new_config.as_bytes())?;
+        let target = self.config_path().to_owned();
         #[cfg(not(windows))]
-        {
-            let mut f = fs::File::create(self.config_path())?;
-            f.write_all(new_config.as_bytes())?;
-            f.sync_all()?;
-        }
+        let target =
+            fs::canonicalize(self.config_path()).unwrap_or_else(|_| self.config_path().to_owned());
+        write_replacing(&target, new_config.as_bytes())?;
 
         let _ = self.watch();
 
@@ -1186,5 +1202,43 @@ mod tests {
             c.theme.as_deref().and_then(Theme::from_name),
             Some(Theme::Dark)
         );
+    }
+
+    #[test]
+    fn replacing_never_leaves_a_half_written_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        fs::write(&path, "port = 1\n").unwrap();
+        write_replacing(&path, b"port = 2\n").unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "port = 2\n");
+        assert!(!dir.path().join("config.toml.new").exists());
+        // a leftover of an interrupted write does not get in the way
+        fs::write(dir.path().join("config.toml.new"), "junk").unwrap();
+        write_replacing(&path, b"port = 3\n").unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "port = 3\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn replacing_keeps_permissions_and_links() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("dotfiles-config.toml");
+        fs::write(&real, "port = 1\n").unwrap();
+        fs::set_permissions(&real, fs::Permissions::from_mode(0o600)).unwrap();
+        let link = dir.path().join("config.toml");
+        symlink(&real, &link).unwrap();
+        // what write_back does: the target of the link is replaced
+        let target = fs::canonicalize(&link).unwrap();
+        write_replacing(&target, b"port = 2\n").unwrap();
+        assert!(
+            fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(fs::read_to_string(&link).unwrap(), "port = 2\n");
+        let mode = fs::metadata(&real).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
     }
 }
