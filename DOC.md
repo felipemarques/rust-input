@@ -637,6 +637,26 @@ moves the window with `SetWindowPos`. On a monitor with another scale GTK may re
 move (then it is centered again with the new size), or at its next frame: when the monitor changed, a `layout` with
 another size in the next second centers it once more.
 
+## The window and the service (0.69.0)
+
+`main` starts the service (or finds it running, or the Windows service starts it) before `rustinput_gtk::run`,
+so the window no longer spawns a daemon of its own: that one raced the one `main` had just started, and its
+`Child`, dropped, stayed a zombie. `build_ui` tries the socket once and otherwise waits on a thread
+(`connect_timeout`, 10 s) with the application held, so the main loop never blocks; when the service does not come,
+it logs why and quits, instead of an invisible process holding the application id while every new launch handed
+over to it. The reader thread (`pump_events`) skips an event that does not parse (a newer service, right after an
+update) and stops only at the end of the connection or an I/O error; then, and on a broken pipe when writing, the
+window quits the normal way (`app.quit()`), so `main` stops the service: it waits 5 s for it after the `SIGINT`
+(`wait_or_kill`) and kills it then.
+
+While the window is hidden or minimized (`Window::in_sight`) the per-second link statistics only go into their
+history, the Clipboards tab and Discovery do not poll, and the transfers window keeps the last list to show when it
+is mapped again. The clipboard history keeps 64 decoded images by hash and rebuilds its rows only when the items or
+the search changed; the arrangement keeps its layout and the computers the pointer cannot reach until the model
+changes, and rebuilds its link rows only when the selection or the links changed (a change of "The whole edge" alone
+updates the row in place, so the switch being clicked stays). The tray sends a new menu only when its summary
+changed.
+
 ## status, go and home (0.46.0)
 
 `rustinput status`, `go` and `home` (`rustinput-cli`) connect to the service
