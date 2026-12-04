@@ -315,10 +315,13 @@ pub(crate) struct Receiving {
     kept: Option<PathBuf>,
     /// paths of the offer with names not allowed here, and what they became
     pub(crate) renamed: Vec<LeftOut>,
+    /// indexes in `entries` of the files skipped
+    skipped: std::collections::HashSet<usize>,
 }
 
-fn time(seconds: u64) -> SystemTime {
-    UNIX_EPOCH + Duration::from_secs(seconds)
+/// `None` when it does not fit a `SystemTime`: it comes from the other side
+fn time(seconds: u64) -> Option<SystemTime> {
+    UNIX_EPOCH.checked_add(Duration::from_secs(seconds))
 }
 
 /// the paths of an offer inside the folder of the transfer, refused if one
@@ -552,6 +555,7 @@ impl Receiving {
             bytes_done,
             waiting: None,
             kept: None,
+            skipped: Default::default(),
         };
         Ok((receiving, position))
     }
@@ -625,14 +629,26 @@ impl Receiving {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis();
-        let root = dir.join(format!("{created:015}-{id}"));
         if !no_links(dir) {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 format!("{dir:?} or the folder it is in is a link, not a folder"),
             ));
         }
-        tokio::fs::create_dir_all(&root).await?;
+        // the id is the sender's: never share the folder of another transfer
+        tokio::fs::create_dir_all(dir).await?;
+        let mut root = dir.join(format!("{created:015}-{id}"));
+        let mut n = 0u32;
+        loop {
+            match tokio::fs::create_dir(&root).await {
+                Ok(()) => break,
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists && n < 10_000 => {
+                    n += 1;
+                    root = dir.join(format!("{created:015}-{id}-{n}"));
+                }
+                Err(e) => return Err(e),
+            }
+        }
         // only this user may look into the received files (the folder it is
         // in may let others through)
         #[cfg(unix)]
@@ -656,6 +672,7 @@ impl Receiving {
             bytes_done: 0,
             waiting: None,
             kept: None,
+            skipped: Default::default(),
         })
     }
 
@@ -708,8 +725,13 @@ impl Receiving {
         current.file.flush().await?;
         let file = current.file.into_std().await;
         if let Some(modified) = current.modified {
-            if let Err(e) = file.set_modified(time(modified)) {
-                log::debug!("could not set the time of {:?}: {e}", current.path);
+            match time(modified) {
+                Some(t) => {
+                    if let Err(e) = file.set_modified(t) {
+                        log::debug!("could not set the time of {:?}: {e}", current.path);
+                    }
+                }
+                None => log::debug!("{:?}: time out of range", current.path),
             }
         }
         self.files_done += 1;
@@ -770,6 +792,13 @@ impl Receiving {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 format!("file {file} to skip did not begin yet"),
+            ));
+        }
+        // a file goes once (a done one may still change on the sender)
+        if !self.skipped.insert(index) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("file {file} was skipped already"),
             ));
         }
         if current {
@@ -852,7 +881,9 @@ fn finish_blocking(root: &Path, entries: &[(Entry, PathBuf)], kept: Option<&Path
         if let (true, Some(modified)) = (entry.dir, entry.modified) {
             let path = root.join(relative);
             if let Ok(dir) = fs::File::open(&path) {
-                let _ = dir.set_modified(time(modified));
+                if let Some(t) = time(modified) {
+                    let _ = dir.set_modified(t);
+                }
             }
         }
     }
@@ -990,7 +1021,7 @@ mod tests {
         assert!(top[0].join("vazio.txt").is_file());
         assert!(top[0].join("sub").is_dir());
         let modified = fs::metadata(&top[1]).unwrap().modified().unwrap();
-        assert_eq!(modified, time(1_600_000_000));
+        assert_eq!(Some(modified), time(1_600_000_000));
     }
 
     #[tokio::test]
@@ -1003,6 +1034,48 @@ mod tests {
         let entries = vec![entry("x", false, 0), entry("x", true, 0)];
         assert!(Receiving::start(dir.path(), 2, entries).await.is_err());
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_time_out_of_range_does_not_panic() {
+        assert_eq!(time(u64::MAX), None);
+        let dir = tempfile::tempdir().unwrap();
+        let mut e = entry("a.txt", false, 0);
+        e.modified = Some(u64::MAX);
+        let mut d = entry("d", true, 0);
+        d.modified = Some(u64::MAX);
+        let receiving = Receiving::start(dir.path(), 1, vec![d, e]).await.unwrap();
+        assert_eq!(receiving.finish().await.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_file_is_skipped_only_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let entries = vec![entry("a", false, 5), entry("b", false, 5)];
+        let mut r = Receiving::start(dir.path(), 1, entries).await.unwrap();
+        // not begun
+        assert!(r.skip(1).await.is_err());
+        r.skip(0).await.unwrap();
+        // already skipped
+        assert!(r.skip(0).await.is_err());
+        r.write(b"12345").await.unwrap();
+        assert!(r.is_complete());
+        // done, once (it may have changed since)
+        r.skip(1).await.unwrap();
+        assert!(r.skip(1).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn transfers_of_the_same_id_get_their_own_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut folders = std::collections::HashSet::new();
+        for _ in 0..20 {
+            let r = Receiving::start(dir.path(), 7, vec![entry("a", false, 1)])
+                .await
+                .unwrap();
+            assert!(folders.insert(r.partial()));
+        }
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 20);
     }
 
     #[tokio::test]

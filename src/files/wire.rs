@@ -23,6 +23,9 @@ const MAX_FRAME_SIZE: usize = 64 * 1024 * 1024;
 /// receiving side does work for each.
 pub(crate) const MAX_ENTRIES: usize = 1_000_000;
 pub(crate) const MAX_LEFT_OUT: usize = 10_000;
+/// the last modification time an offer may carry: the end of the year 9999
+/// (a larger one does not fit a `SystemTime` on every system)
+pub(crate) const MAX_MODIFIED: u64 = 253_402_300_799;
 /// the characters kept of a text the other side sends (a reason, a why)
 const MAX_TEXT: usize = 1000;
 
@@ -41,10 +44,34 @@ fn offered(entries: Vec<Entry>) -> io::Result<Vec<Entry>> {
     if entries.len() > MAX_ENTRIES {
         return Err(invalid(format!("an offer of {} items", entries.len())));
     }
+    // the sender never offers nothing; an empty one would only leave an
+    // empty folder behind
+    if entries.is_empty() {
+        return Err(invalid("an empty offer"));
+    }
     if total(&entries).is_none() {
         return Err(invalid("an offer whose sizes do not add up"));
     }
+    if entries
+        .iter()
+        .any(|e| e.modified.is_some_and(|m| m > MAX_MODIFIED))
+    {
+        return Err(invalid("an offer with a modification time out of range"));
+    }
     Ok(entries)
+}
+
+/// what the other side says was left out, capped and as it can be shown
+fn clean_left_out(items: Vec<LeftOut>) -> Vec<LeftOut> {
+    items
+        .into_iter()
+        .take(MAX_LEFT_OUT)
+        .map(|l| LeftOut {
+            path: text(&l.path),
+            why: text(&l.why),
+            detail: text(&l.detail),
+        })
+        .collect()
 }
 
 /// a text of the other side, as it can be logged and shown
@@ -335,8 +362,7 @@ pub(crate) async fn read_frame<R: AsyncRead + Unpin>(reader: &mut R) -> io::Resu
             if key.is_empty() || key.len() > 128 {
                 return Err(invalid("invalid key of a resumable offer"));
             }
-            let mut left_out = left_out;
-            left_out.truncate(MAX_LEFT_OUT);
+            let left_out = clean_left_out(left_out);
             Frame::OfferResumable {
                 id,
                 key,
@@ -353,7 +379,7 @@ pub(crate) async fn read_frame<R: AsyncRead + Unpin>(reader: &mut R) -> io::Resu
                 id,
                 file,
                 why: text(&why),
-                detail,
+                detail: text(&detail),
             }
         }
         ACCEPT_AT => {
@@ -392,6 +418,69 @@ mod tests {
         let (mut a, mut b) = tokio::io::duplex(1024 * 1024);
         write_frame(&mut a, &frame).await.expect("write");
         read_frame(&mut b).await.expect("read")
+    }
+
+    #[tokio::test]
+    async fn offers_out_of_range_or_empty_are_refused() {
+        let (mut a, mut b) = tokio::io::duplex(1024 * 1024);
+        let mut late = file("a", 1);
+        late.modified = Some(u64::MAX);
+        write_frame(
+            &mut a,
+            &Frame::Offer {
+                id: 1,
+                entries: vec![late],
+            },
+        )
+        .await
+        .unwrap();
+        assert!(read_frame(&mut b).await.is_err());
+        write_frame(
+            &mut a,
+            &Frame::Offer {
+                id: 2,
+                entries: vec![],
+            },
+        )
+        .await
+        .unwrap();
+        assert!(read_frame(&mut b).await.is_err());
+        let mut ok = file("a", 1);
+        ok.modified = Some(MAX_MODIFIED);
+        let frame = Frame::Offer {
+            id: 3,
+            entries: vec![ok],
+        };
+        assert_eq!(roundtrip(frame.clone()).await, frame);
+    }
+
+    #[tokio::test]
+    async fn texts_of_left_out_and_skip_are_cleaned() {
+        let long = "x\u{202e}y".repeat(5000);
+        let frame = Frame::Skip {
+            id: 1,
+            file: 0,
+            why: "gone".into(),
+            detail: long.clone(),
+        };
+        let Frame::Skip { detail, .. } = roundtrip(frame).await else {
+            panic!("not a skip");
+        };
+        assert_eq!(detail.chars().count(), MAX_TEXT);
+        assert!(!detail.contains('\u{202e}'));
+        let frame = Frame::OfferResumable {
+            id: 2,
+            key: "k".into(),
+            entries: vec![file("a", 1)],
+            continued: false,
+            automatic: false,
+            left_out: vec![LeftOut::new(long.clone(), "link", long)],
+        };
+        let Frame::OfferResumable { left_out, .. } = roundtrip(frame).await else {
+            panic!("not an offer");
+        };
+        assert_eq!(left_out[0].path.chars().count(), MAX_TEXT);
+        assert_eq!(left_out[0].detail.chars().count(), MAX_TEXT);
     }
 
     fn file(path: &str, size: u64) -> Entry {
