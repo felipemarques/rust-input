@@ -193,9 +193,11 @@ impl Service {
             if addrs.is_empty() {
                 continue;
             }
-            let (expected, name) = self.peer(handle);
+            let name = self.peer(handle).1;
+            let pinned = self.pinned_peer(handle, addrs.clone());
             let (cert, results) = (self.cert.clone(), self.arrange_results_tx.clone());
             tokio::task::spawn_local(async move {
+                let expected = pinned.await;
                 let result = arrangement::identify(cert, addrs, expected).await;
                 let _ = results.send(ArrangeResult::Identified(name, result));
             });
@@ -208,10 +210,12 @@ impl Service {
     pub(super) fn lock_screens(&mut self, clients: Vec<ClientHandle>, here: bool) {
         for handle in clients {
             let addrs = self.client_addrs(handle);
-            let (expected, name) = self.peer(handle);
+            let name = self.peer(handle).1;
             log::info!("asking {name} to lock its screen");
+            let pinned = self.pinned_peer(handle, addrs.clone());
             let (cert, results) = (self.cert.clone(), self.arrange_results_tx.clone());
             tokio::task::spawn_local(async move {
+                let expected = pinned.await;
                 let result = arrangement::lock(cert, addrs, expected).await;
                 let _ = results.send(ArrangeResult::Locked(name, result));
             });
@@ -245,6 +249,28 @@ impl Service {
         match self.descriptions.get(&handle) {
             Some(Ok((fingerprint, d))) => (Some(fingerprint.clone()), d.name.clone()),
             _ => (None, self.client_name(handle)),
+        }
+    }
+
+    /// The certificate a request that gives something away (locking,
+    /// identifying) must reach at `addrs`: the one the client described
+    /// itself with, else the one that describes itself now, and only if it
+    /// is authorized here. None: the request is refused without asking
+    /// (0.72.0), so whoever answers at that address learns nothing.
+    pub(super) fn pinned_peer(
+        &self,
+        handle: ClientHandle,
+        addrs: Vec<SocketAddr>,
+    ) -> impl std::future::Future<Output = Option<String>> + 'static {
+        let known = self.peer(handle).0;
+        let (cert, authorized) = (self.cert.clone(), self.authorized_keys.clone());
+        async move {
+            let fingerprint = match known {
+                Some(fingerprint) => fingerprint,
+                None => arrangement::describe(cert, addrs, None).await.ok()?.0,
+            };
+            let ok = authorized.read().expect("lock").contains_key(&fingerprint);
+            ok.then_some(fingerprint)
         }
     }
 
