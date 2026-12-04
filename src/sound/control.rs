@@ -213,10 +213,12 @@ impl SoundControl {
         let Some(sending) = self.sending.take() else {
             return false;
         };
-        let (stream, next) = sending.sender.finish();
-        self.numbers.retain(|(s, _)| *s != stream);
-        self.numbers.push_back((stream, next));
-        if self.numbers.len() > KEPT_NUMBERS {
+        let (streams, next) = sending.sender.finish();
+        for stream in streams {
+            self.numbers.retain(|(s, _)| *s != stream);
+            self.numbers.push_back((stream, next));
+        }
+        while self.numbers.len() > KEPT_NUMBERS {
             self.numbers.pop_front();
         }
         true
@@ -426,12 +428,13 @@ impl SoundControl {
         let to = SocketAddr::new(addr.ip(), port);
         let until = Instant::now() + OFFER_LIFETIME;
         let keep_speakers = self.keep_speakers || microphone;
+        let first = self.first_number(&stream);
         if let Some(sending) = &mut self.sending {
             if sending.listener != from && Instant::now() < sending.until {
                 return Err(format!("it sends its sound to {}", sending.name));
             }
             if sending.listener == from && sending.keep_speakers == keep_speakers {
-                sending.sender.retarget(to, stream, &key);
+                sending.sender.retarget(to, stream, &key, first);
                 sending.until = until;
                 sending.ip = addr.ip();
                 sending.microphone = microphone;
@@ -442,6 +445,7 @@ impl SoundControl {
         // same one with or without the speakers now
         self.stop_sending();
         let failures = self.failures_tx.clone();
+        // after stopping: what it got to under this key is kept now
         let first = self.first_number(&stream);
         let mut sender = Sender::start(to, stream, &key, first, keep_speakers, move |e| {
             let _ = failures.send(e);
@@ -657,6 +661,34 @@ mod tests {
         assert!(c.numbers.is_empty());
         let sending = c.sending.as_ref().unwrap();
         assert_eq!(sending.sender.target.lock().unwrap().stream[7], 2);
+    }
+
+    #[test]
+    fn every_stream_sent_under_keeps_its_numbers() {
+        // (macOS has no sound to share)
+        if !super::super::SUPPORTED {
+            return;
+        }
+        const OTHER: &str = "0000000000000002";
+        let mut c = sender_control(false);
+        // an earlier sending got to 500 under the first stream
+        c.numbers.push_back((from_hex::<8>(STREAM).unwrap(), 500));
+        incoming(&mut c, "a", OTHER, false).unwrap();
+        // back to the first stream: its numbers start where they got to
+        incoming(&mut c, "a", STREAM, false).unwrap();
+        let next = c
+            .sending
+            .as_ref()
+            .unwrap()
+            .sender
+            .next
+            .load(std::sync::atomic::Ordering::SeqCst);
+        assert!(next >= 500, "{next}");
+        // to the other one again and stopping: both are kept, not only the last
+        incoming(&mut c, "a", OTHER, false).unwrap();
+        c.set_send(false);
+        assert_eq!(c.first_number(&from_hex::<8>(STREAM).unwrap()), next);
+        assert_eq!(c.first_number(&from_hex::<8>(OTHER).unwrap()), next);
     }
 
     #[test]
