@@ -1087,6 +1087,23 @@ highest, only for datagrams that opened): before, a stream that went quiet
 took any number again, so datagrams recorded on the way could be played
 into the headphones after a short gap.
 
+Off the thread of the service (0.67.0). Stopping a `Sender` or a `Listener`
+joins its threads (and puts the speakers back) on a short-lived
+`sound-teardown` thread; the next `Sender::start` or `Listener::start`, and
+the drop of `SoundControl`, wait for it first (`await_teardowns`), so the
+speakers are back and the port free before anything starts again. Since
+`finish` no longer waits for the sending thread, the numbers are handed over
+in one step: the thread takes each one with a compare-exchange (`claim`) and
+`finish` swaps in `CLOSED`, so whatever is still sent was numbered below the
+number handed on. The playing thread waits on a `Condvar` the receiving
+thread notifies, not every 5 ms, while nothing plays; an output that fails
+(to open or to write) is asked again after 10 s (`Retry`), its failure told
+once per text and period (`Report`), and the error in the window goes once
+the sound plays again (`Listener::played_after`). A `Listener` that could
+not bind its port is tried again every 10 s from `tick`, and the `Sender`
+binds a socket of the other family when it is retargeted across IPv4 and
+IPv6.
+
 The window gets `FrontendEvent::Sound(SoundState)` and sends
 `SetSoundListen`, `SetSoundSend`, `SetSoundKeepSpeakers` and
 `SetSoundVolume { handle, volume, muted }`; the volumes are kept by
