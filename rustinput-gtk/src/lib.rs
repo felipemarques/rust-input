@@ -23,6 +23,13 @@ mod tray;
 mod whats_new;
 mod window;
 
+/// A text for a place that reads markup (the titles and subtitles of the
+/// rows, the toasts): what anyone else wrote (the name, the version, an
+/// error from the other computer) must show as it is, not as links or tags.
+pub(crate) fn plain(text: &str) -> glib::GString {
+    glib::markup_escape_text(text)
+}
+
 use std::{env, str, sync::OnceLock};
 
 use gtk::CssProvider;
@@ -726,6 +733,17 @@ fn build_window(app: &Application, (mut frontend_rx, frontend_tx): Connection) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn plain_text_is_not_markup() {
+        assert_eq!(
+            super::plain("<a href=\"http://a.co/\">x</a>").as_str(),
+            "&lt;a href=&quot;http://a.co/&quot;&gt;x&lt;/a&gt;"
+        );
+        assert_eq!(super::plain("a & b").as_str(), "a &amp; b");
+        assert_eq!(super::plain("sala 4").as_str(), "sala 4");
+        assert_eq!(super::plain("").as_str(), "");
+    }
+
     use super::*;
     use rustinput_ipc::IpcError;
 

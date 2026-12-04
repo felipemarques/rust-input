@@ -332,7 +332,7 @@ impl Window {
                     shown.rows.iter().zip(shown.links.iter_mut().zip(&links))
                 {
                     if old.whole != link.whole {
-                        row.set_subtitle(&link_subtitle(link));
+                        row.set_subtitle(&crate::plain(&link_subtitle(link)));
                         let active = link.whole && link.can_be_whole;
                         if switch.is_active() != active {
                             switch.block_signal(handler);
@@ -363,8 +363,8 @@ impl Window {
                 Position::Bottom => trf("Bottom edge: {name}", &[("name", name)]),
             };
             let row = adw::ActionRow::builder()
-                .title(title)
-                .subtitle(link_subtitle(link))
+                .title(crate::plain(&title).as_str())
+                .subtitle(crate::plain(&link_subtitle(link)).as_str())
                 .build();
             let switch = gtk::Switch::builder()
                 .valign(gtk::Align::Center)
