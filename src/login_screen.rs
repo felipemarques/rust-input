@@ -89,11 +89,26 @@ pub fn run(action: Action) -> i32 {
     }
 }
 
-/// In the daemon of the login screen: ends it when the X server goes away,
-/// and SIGTERM (what `login-session` sends) ends it like Ctrl+C does.
+/// Ends the daemon when the X server it works on goes away (a connection
+/// that worked and ended), and makes SIGTERM (what `login-session` and the
+/// end of a session send) end it like Ctrl+C does. In the daemon of the login
+/// screen a display that cannot be reached at the start ends it too; in the
+/// normal daemon that is only logged.
 #[cfg(target_os = "linux")]
-pub fn watch_display() {
-    linux::watch_display()
+pub fn watch_display(login_screen: bool) {
+    linux::watch_display(login_screen)
+}
+
+/// Whether the daemon runs in an X11 session, where it ends with its X
+/// display (a daemon left on a dead display would keep the port and be taken
+/// for the one of the next session). Never on Wayland: XWayland can come and go.
+#[cfg(target_os = "linux")]
+pub fn x11_session() -> bool {
+    linux::x11_session(
+        std::env::var("XDG_SESSION_TYPE").ok().as_deref(),
+        std::env::var_os("WAYLAND_DISPLAY").is_some(),
+        std::env::var_os("DISPLAY").is_some_and(|d| !d.is_empty()),
+    )
 }
 
 #[cfg(target_os = "linux")]
@@ -605,23 +620,42 @@ mod linux {
         }
     }
 
-    pub(super) fn watch_display() {
+    pub(super) fn x11_session(
+        session_type: Option<&str>,
+        wayland_display: bool,
+        display: bool,
+    ) -> bool {
+        if !display {
+            return false;
+        }
+        match session_type {
+            Some("x11") => true,
+            Some(t) if !t.is_empty() => false,
+            _ => !wayland_display,
+        }
+    }
+
+    pub(super) fn watch_display(login_screen: bool) {
         // SAFETY: the handler only calls async-signal-safe functions
         unsafe {
             libc::signal(libc::SIGTERM, on_term as *const () as libc::sighandler_t);
         }
-        std::thread::spawn(|| {
+        std::thread::spawn(move || {
             use x11rb::connection::Connection;
             let conn = match x11rb::connect(None) {
                 Ok((conn, _)) => conn,
-                Err(e) => {
+                Err(e) if login_screen => {
                     log::error!("login screen: no X display: {e}");
                     std::process::exit(1);
+                }
+                Err(e) => {
+                    log::warn!("not watching the X display: {e}");
+                    return;
                 }
             };
             // no events are asked for: this returns only when the connection ends
             while conn.wait_for_event().is_ok() {}
-            log::info!("login screen: the X display went away, ending");
+            log::info!("the X display went away, ending");
             // like Ctrl+C
             on_term(0);
             std::thread::sleep(std::time::Duration::from_secs(3));
@@ -892,6 +926,21 @@ mod linux {
             assert!(text.contains("Exec=env RUSTINPUT_HIDDEN=1 \"/opt/Rust Input/rustinput\"\n"));
             assert!(text.starts_with("[Desktop Entry]\n"));
             assert!(text.ends_with("X-GNOME-Autostart-enabled=true\n"));
+        }
+
+        #[test]
+        fn the_daemon_ends_with_an_x11_display_only() {
+            assert!(x11_session(Some("x11"), false, true));
+            assert!(x11_session(Some("x11"), true, true));
+            assert!(!x11_session(Some("wayland"), true, true));
+            assert!(!x11_session(Some("wayland"), false, true));
+            assert!(!x11_session(Some("x11"), false, false));
+            assert!(x11_session(None, false, true));
+            assert!(x11_session(Some(""), false, true));
+            assert!(!x11_session(None, true, true));
+            assert!(!x11_session(None, false, false));
+            // tty and the like: not an X session
+            assert!(!x11_session(Some("tty"), false, true));
         }
 
         #[test]

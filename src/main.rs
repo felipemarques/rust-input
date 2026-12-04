@@ -129,8 +129,8 @@ fn run() -> Result<(), RustInputError> {
             Command::WindowsService => windows_supervisor::run().map_err(io::Error::other)?,
             Command::Daemon { login_screen } => {
                 #[cfg(target_os = "linux")]
-                if login_screen {
-                    rustinput::login_screen::watch_display();
+                if login_screen || rustinput::login_screen::x11_session() {
+                    rustinput::login_screen::watch_display(login_screen);
                 }
                 #[cfg(not(target_os = "linux"))]
                 let _ = login_screen;
