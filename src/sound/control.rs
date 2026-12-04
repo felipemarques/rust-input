@@ -762,6 +762,9 @@ mod tests {
         // default on Windows, leaves IPv4 to take)
         let busy = super::super::bind(0).unwrap();
         let port = busy.local_addr().unwrap().port();
+        // Windows lets an IPv4 socket share the port of one for both
+        // families: hold that too (elsewhere it is taken already)
+        let busy4 = std::net::UdpSocket::bind(("0.0.0.0", port)).ok();
         let mut c = SoundControl::new(SoundSettings {
             listen: true,
             port,
@@ -774,7 +777,7 @@ mod tests {
         assert!(c.active(), "the service keeps ticking");
         assert!(!c.tick(), "not yet");
         // the port is free and the time came
-        drop(busy);
+        drop((busy, busy4));
         c.listen_retry = Some(Instant::now());
         assert!(c.tick());
         assert!(c.listener.is_some() && c.error.is_none());
