@@ -18,7 +18,7 @@ use super::{Content, LocalContent, local::Recorded};
 /// most bytes the copies kept take together
 const MAX_BYTES: usize = 64 * 1024 * 1024;
 /// a larger copy is not kept
-const MAX_ENTRY: usize = 32 * 1024 * 1024;
+pub(super) const MAX_ENTRY: usize = 32 * 1024 * 1024;
 
 /// what is kept of a copy, to bring it back
 #[derive(Clone, Debug)]

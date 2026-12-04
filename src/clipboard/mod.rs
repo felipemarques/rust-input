@@ -48,7 +48,7 @@ use history::{History, Kept};
 pub(crate) use local::Peeked;
 use local::{LocalClipboard, LocalContent};
 pub(crate) use transfer::MAX_CONTENT_SIZE;
-use transfer::{Incoming, Outgoing, Progress};
+use transfer::{Incoming, Outgoing, Progress, REPEATED_ACK_INTERVAL};
 
 /// interval at which running transfers are checked for resends and timeouts
 const TICK: Duration = Duration::from_millis(50);
@@ -273,6 +273,26 @@ impl PeerLinks {
     }
 }
 
+/// where the manager sends frames: the connections, or (tests) a list
+enum Links {
+    Peers(PeerLinks),
+    #[cfg(test)]
+    Recorded(Rc<std::cell::RefCell<Vec<(Peer, ClipboardFrame)>>>),
+}
+
+impl Links {
+    async fn send(&self, peer: Peer, frame: &ClipboardFrame) -> bool {
+        match self {
+            Self::Peers(links) => links.send(peer, frame).await,
+            #[cfg(test)]
+            Self::Recorded(sent) => {
+                sent.borrow_mut().push((peer, frame.clone()));
+                true
+            }
+        }
+    }
+}
+
 /// Starts the clipboard task, which runs until the service ends; with a
 /// history of `history` copies.
 pub(crate) fn spawn(
@@ -294,9 +314,9 @@ pub(crate) fn spawn(
         tx: handle.tx.clone(),
         send_copied: handle.send_copied.clone(),
         notices,
-        links,
+        links: Links::Peers(links),
         files,
-        local: LocalClipboard::new(),
+        local: LocalClipboard::new(watched),
         peers: HashMap::new(),
         pending: HashMap::new(),
         next_transfer: 0,
@@ -327,12 +347,42 @@ struct PeerState {
     html: bool,
     /// fingerprint of the certificate of the peer
     fingerprint: String,
+    /// the last transfer received whole, to answer what the sender repeats
+    /// when the last acknowledgement got lost
+    completed: Option<Completed>,
+}
+
+/// a transfer received whole
+struct Completed {
+    transfer: u32,
+    size: usize,
+    /// when it was last acknowledged again
+    acked: Option<Instant>,
+}
+
+impl Completed {
+    /// The acknowledgement of everything for a sender that repeats itself
+    /// after it, not more often than [`REPEATED_ACK_INTERVAL`]: a burst of
+    /// chunks gets one answer.
+    fn ack_again(&mut self, now: Instant) -> Option<ClipboardFrame> {
+        if self
+            .acked
+            .is_some_and(|t| now.duration_since(t) < REPEATED_ACK_INTERVAL)
+        {
+            return None;
+        }
+        self.acked = Some(now);
+        Some(ClipboardFrame::Ack {
+            transfer: self.transfer,
+            received: self.size as u32,
+        })
+    }
 }
 
 struct Manager {
     rx: Receiver<ClipboardMsg>,
     tx: Sender<ClipboardMsg>,
-    links: PeerLinks,
+    links: Links,
     /// file transfers, if enabled
     files: Option<FilesHandle>,
     send_copied: Rc<Cell<bool>>,
@@ -379,7 +429,10 @@ impl Manager {
                     Some(msg) => self.handle(msg).await,
                     None => break,
                 },
-                Some(()) = self.changes.recv() => self.start_record(),
+                Some(()) = self.changes.recv() => {
+                    self.local.changed();
+                    self.start_record();
+                }
                 _ = tick.tick(), if busy => self.on_tick().await,
             }
         }
@@ -785,6 +838,17 @@ impl Manager {
                 {
                     // a repeated offer, our answer got lost
                     incoming.ack()
+                } else if let Some(frame) = state
+                    .completed
+                    .as_mut()
+                    .filter(|c| c.transfer == transfer && c.size == size)
+                    .map(|c| c.ack_again(now))
+                {
+                    // it is all here already, the last answer got lost
+                    match frame {
+                        Some(frame) => frame,
+                        None => return,
+                    }
                 } else if size == 0 || size > MAX_CONTENT_SIZE || state.synced == Some(hash) {
                     // nothing we want, or nothing new
                     ClipboardFrame::Cancel { transfer }
@@ -792,6 +856,7 @@ impl Manager {
                     log::debug!("{peer} offers its clipboard: {kind:?}, {size} bytes");
                     let incoming = Incoming::new(transfer, kind, size, hash, now);
                     let ack = incoming.ack();
+                    state.completed = None;
                     state.incoming = Some(incoming);
                     ack
                 };
@@ -803,11 +868,25 @@ impl Manager {
                 data,
             } => {
                 let Some(incoming) = state.incoming.as_mut().filter(|i| i.id() == transfer) else {
+                    // the sender repeats what it was not told arrived
+                    let again = state
+                        .completed
+                        .as_mut()
+                        .filter(|c| c.transfer == transfer)
+                        .and_then(|c| c.ack_again(now));
+                    if let Some(ack) = again {
+                        self.links.send(peer, &ack).await;
+                    }
                     return;
                 };
                 let ack = incoming.on_data(offset, &data, now);
                 if incoming.is_complete() {
                     let content = state.incoming.take().expect("incoming").into_content();
+                    state.completed = Some(Completed {
+                        transfer,
+                        size: content.data.len(),
+                        acked: None,
+                    });
                     log::info!(
                         "received clipboard from {peer}: {:?}, {} bytes",
                         content.kind,
@@ -895,5 +974,293 @@ impl Manager {
         for peer in sending {
             self.pump(peer).await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{cell::RefCell, net::Ipv4Addr};
+
+    use tokio::task::LocalSet;
+
+    use super::*;
+
+    type Sent = Rc<RefCell<Vec<(Peer, ClipboardFrame)>>>;
+
+    struct Rig {
+        manager: Manager,
+        sent: Sent,
+        written: Box<dyn Fn() -> Vec<Content>>,
+    }
+
+    fn rig() -> Rig {
+        let sent = Sent::default();
+        let (tx, rx) = channel();
+        let (notices, _) = channel();
+        let (local, written) = LocalClipboard::detached();
+        let (_, changes) = tokio::sync::mpsc::unbounded_channel();
+        let manager = Manager {
+            rx,
+            tx,
+            links: Links::Recorded(sent.clone()),
+            files: None,
+            send_copied: Rc::new(Cell::new(false)),
+            notices,
+            local,
+            peers: HashMap::new(),
+            pending: HashMap::new(),
+            next_transfer: 0,
+            peek_waiting: Vec::new(),
+            peek_running: None,
+            history: History::new(0),
+            watched: false,
+            changes,
+            recording: false,
+            record_again: false,
+        };
+        Rig {
+            manager,
+            sent,
+            written: Box::new(written),
+        }
+    }
+
+    fn peer() -> Peer {
+        Peer::Incoming(SocketAddr::from((Ipv4Addr::LOCALHOST, 4242)))
+    }
+
+    fn text(text: &str, hash: u64) -> Content {
+        Content {
+            kind: ClipboardKind::Text,
+            data: text.as_bytes().to_vec(),
+            hash,
+        }
+    }
+
+    async fn announce(rig: &mut Rig) {
+        let flags = CAP_CLIPBOARD | CAP_CLIPBOARD_HTML;
+        rig.manager
+            .handle(ClipboardMsg::Capabilities {
+                peer: peer(),
+                flags,
+                fingerprint: "peer".into(),
+                connect_to: None,
+            })
+            .await;
+    }
+
+    fn offers(sent: &Sent) -> Vec<ClipboardFrame> {
+        sent.borrow()
+            .iter()
+            .map(|(_, f)| f.clone())
+            .filter(|f| matches!(f, ClipboardFrame::Offer { .. }))
+            .collect()
+    }
+
+    /// runs `test` where tasks can be spawned, as the service does
+    fn run<F: std::future::Future<Output = ()>>(test: F) {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .expect("runtime");
+        LocalSet::new().block_on(&runtime, test);
+    }
+
+    #[test]
+    fn the_same_content_is_not_sent_twice() {
+        run(async {
+            let mut rig = rig();
+            announce(&mut rig).await;
+            let local = |content| ClipboardMsg::Local {
+                peer: peer(),
+                content: Some(LocalContent::Data(content)),
+            };
+            rig.manager.handle(local(text("a", 1))).await;
+            assert_eq!(offers(&rig.sent).len(), 1);
+            assert_eq!(rig.manager.peers[&peer()].synced, Some(1));
+            // read again, nothing new
+            rig.manager.handle(local(text("a", 1))).await;
+            assert_eq!(offers(&rig.sent).len(), 1);
+            // something else goes
+            rig.manager.handle(local(text("b", 2))).await;
+            assert_eq!(offers(&rig.sent).len(), 2);
+            // empty content never goes
+            rig.manager.handle(local(text("", 3))).await;
+            assert_eq!(offers(&rig.sent).len(), 2);
+        });
+    }
+
+    #[test]
+    fn a_failed_transfer_lets_the_next_push_try_again() {
+        run(async {
+            let mut rig = rig();
+            announce(&mut rig).await;
+            rig.manager
+                .handle(ClipboardMsg::Local {
+                    peer: peer(),
+                    content: Some(LocalContent::Data(text("a", 1))),
+                })
+                .await;
+            // nobody answers for longer than the transfer waits
+            let state = rig.manager.peers.get_mut(&peer()).expect("peer");
+            state.outgoing.as_mut().expect("sending").give_up_for_test();
+            rig.manager.pump(peer()).await;
+            let state = &rig.manager.peers[&peer()];
+            assert!(state.outgoing.is_none());
+            assert_eq!(state.synced, None);
+        });
+    }
+
+    #[test]
+    fn a_new_transfer_cancels_the_one_in_flight() {
+        run(async {
+            let mut rig = rig();
+            announce(&mut rig).await;
+            for (data, hash) in [("a", 1), ("b", 2)] {
+                rig.manager
+                    .handle(ClipboardMsg::Local {
+                        peer: peer(),
+                        content: Some(LocalContent::Data(text(data, hash))),
+                    })
+                    .await;
+            }
+            let sent: Vec<_> = rig.sent.borrow().iter().map(|(_, f)| f.clone()).collect();
+            let first = match sent[0] {
+                ClipboardFrame::Offer { transfer, .. } => transfer,
+                ref other => panic!("unexpected {other:?}"),
+            };
+            let cancel = sent
+                .iter()
+                .position(|f| *f == ClipboardFrame::Cancel { transfer: first })
+                .expect("the first was cancelled");
+            // the second offer comes after the cancellation, with its own id
+            let second = match sent[cancel + 1] {
+                ClipboardFrame::Offer { transfer, .. } => transfer,
+                ref other => panic!("unexpected {other:?}"),
+            };
+            assert_ne!(first, second);
+            let outgoing = rig.manager.peers[&peer()]
+                .outgoing
+                .as_ref()
+                .expect("sending");
+            assert_eq!(outgoing.id(), second);
+            assert_eq!(rig.manager.peers[&peer()].synced, Some(2));
+        });
+    }
+
+    #[test]
+    fn a_push_waits_for_the_capabilities_only_a_little() {
+        run(async {
+            let mut rig = rig();
+            rig.manager
+                .handle(ClipboardMsg::Push { peer: peer() })
+                .await;
+            assert!(rig.manager.pending.contains_key(&peer()));
+            // the capabilities came in time: the clipboard is read for it
+            announce(&mut rig).await;
+            assert!(rig.manager.pending.is_empty());
+            assert!(rig.manager.peers[&peer()].reading);
+
+            // the same, too late
+            let mut rig = self::rig();
+            let long_ago = Instant::now() - PENDING_PUSH_TTL - Duration::from_secs(1);
+            rig.manager.pending.insert(peer(), long_ago);
+            announce(&mut rig).await;
+            assert!(rig.manager.pending.is_empty());
+            assert!(!rig.manager.peers[&peer()].reading, "the push expired");
+
+            // and the tick drops what nobody answered for
+            rig.manager.pending.insert(peer(), long_ago);
+            rig.manager.on_tick().await;
+            assert!(rig.manager.pending.is_empty());
+        });
+    }
+
+    fn frame(offset: u32, data: &[u8]) -> ClipboardFrame {
+        ClipboardFrame::Data {
+            transfer: 7,
+            offset,
+            data: data.to_vec(),
+        }
+    }
+
+    #[test]
+    fn a_lost_last_ack_is_answered_when_the_sender_repeats() {
+        run(async {
+            let mut rig = rig();
+            announce(&mut rig).await;
+            let offer = ClipboardFrame::Offer {
+                transfer: 7,
+                kind: ClipboardKind::Text,
+                size: 5,
+                hash: 99,
+            };
+            let feed = |frame| ClipboardMsg::Frame {
+                peer: peer(),
+                frame,
+            };
+            rig.manager.handle(feed(offer.clone())).await;
+            rig.manager.handle(feed(frame(0, b"hello"))).await;
+            assert_eq!((rig.written)().len(), 1, "written once");
+            let state = &rig.manager.peers[&peer()];
+            assert!(state.incoming.is_none() && state.synced == Some(99));
+            let acks = |sent: &Sent| {
+                sent.borrow()
+                    .iter()
+                    .filter(|(_, f)| {
+                        *f == ClipboardFrame::Ack {
+                            transfer: 7,
+                            received: 5,
+                        }
+                    })
+                    .count()
+            };
+            let before = acks(&rig.sent);
+            assert!(before >= 1, "the final ack");
+            // that ack got lost: the sender repeats the data, and the offer
+            rig.sent.borrow_mut().clear();
+            rig.manager.handle(feed(frame(0, b"hello"))).await;
+            assert_eq!(acks(&rig.sent), 1);
+            rig.manager
+                .peers
+                .get_mut(&peer())
+                .expect("peer")
+                .completed
+                .as_mut()
+                .expect("kept")
+                .acked = None;
+            rig.manager.handle(feed(offer)).await;
+            assert_eq!(acks(&rig.sent), 2);
+            assert!(
+                !rig.sent
+                    .borrow()
+                    .iter()
+                    .any(|(_, f)| matches!(f, ClipboardFrame::Cancel { .. })),
+                "not declined"
+            );
+            assert!((rig.written)().is_empty(), "not written again");
+            // another transfer is another matter
+            rig.manager
+                .handle(feed(ClipboardFrame::Data {
+                    transfer: 8,
+                    offset: 0,
+                    data: b"x".to_vec(),
+                }))
+                .await;
+            assert_eq!(rig.sent.borrow().len(), 2, "no answer for a stranger");
+        });
+    }
+
+    #[test]
+    fn a_burst_of_repeated_chunks_gets_one_ack() {
+        let mut completed = Completed {
+            transfer: 1,
+            size: 10,
+            acked: None,
+        };
+        let now = Instant::now();
+        assert!(completed.ack_again(now).is_some());
+        assert!(completed.ack_again(now).is_none());
+        assert!(completed.ack_again(now + REPEATED_ACK_INTERVAL).is_some());
     }
 }

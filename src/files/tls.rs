@@ -11,7 +11,7 @@
 
 use std::{
     collections::HashMap,
-    sync::{Arc, RwLock},
+    sync::{Arc, Mutex, RwLock},
 };
 
 use rustls::{
@@ -52,8 +52,44 @@ pub(crate) fn server_config(cert: &Certificate) -> Result<Arc<ServerConfig>, Err
     Ok(Arc::new(config))
 }
 
-/// configuration of the connecting side, talking to `fingerprint` only
+/// how many client configurations are kept, one per device talked to
+const CLIENT_CONFIGS: usize = 16;
+
+/// the certificate (its chain) and the fingerprint a configuration is for
+type ClientKey = (Vec<Vec<u8>>, String);
+
+static CLIENT_CACHE: Mutex<Vec<(ClientKey, Arc<ClientConfig>)>> = Mutex::new(Vec::new());
+
+/// Configuration of the connecting side, talking to `fingerprint` only.
+///
+/// One is kept per certificate and fingerprint: building it parses the key
+/// and starts a new store of sessions, which the next connection to the same
+/// device resumes (no new signature of the client certificate) as long as
+/// it is the same configuration. A new certificate drops the ones kept for
+/// the old.
 pub(crate) fn client_config(
+    cert: &Certificate,
+    fingerprint: String,
+) -> Result<Arc<ClientConfig>, Error> {
+    let chain: Vec<Vec<u8>> = cert.certificate.iter().map(|c| c.to_vec()).collect();
+    let mut cache = CLIENT_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, config)) = cache
+        .iter()
+        .find(|((c, f), _)| *c == chain && *f == fingerprint)
+    {
+        return Ok(config.clone());
+    }
+    let config = build_client_config(cert, fingerprint.clone())?;
+    // the certificate changed: nothing kept for the old one is of use
+    cache.retain(|((c, _), _)| *c == chain);
+    if cache.len() >= CLIENT_CONFIGS {
+        cache.remove(0);
+    }
+    cache.push(((chain, fingerprint), config.clone()));
+    Ok(config)
+}
+
+fn build_client_config(
     cert: &Certificate,
     fingerprint: String,
 ) -> Result<Arc<ClientConfig>, Error> {
@@ -324,5 +360,26 @@ mod tests {
     async fn a_different_server_is_refused() {
         let (server, client, expected) = (cert(), cert(), cert());
         assert!(handshake(&server, &client, &expected).await.is_err());
+    }
+
+    #[test]
+    fn the_client_configuration_is_kept_per_certificate_and_fingerprint() {
+        let (a, b, server) = (cert(), cert(), cert());
+        let fingerprint = crypto::certificate_fingerprint(&server);
+        let first = client_config(&a, fingerprint.clone()).expect("config");
+        assert!(Arc::ptr_eq(
+            &first,
+            &client_config(&a, fingerprint.clone()).expect("config")
+        ));
+        // another device to talk to: another configuration
+        let other = client_config(&a, crypto::certificate_fingerprint(&cert())).expect("config");
+        assert!(!Arc::ptr_eq(&first, &other));
+        // another certificate: new, and the old ones are dropped
+        let renewed = client_config(&b, fingerprint.clone()).expect("config");
+        assert!(!Arc::ptr_eq(&first, &renewed));
+        assert!(!Arc::ptr_eq(
+            &first,
+            &client_config(&a, fingerprint).expect("config")
+        ));
     }
 }

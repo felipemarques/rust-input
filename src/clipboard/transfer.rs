@@ -29,7 +29,7 @@ const RESEND_AFTER: Duration = Duration::from_millis(150);
 const ACK_EVERY: u32 = 16;
 
 /// shortest interval between acknowledgements of chunks that do not fit
-const REPEATED_ACK_INTERVAL: Duration = Duration::from_millis(20);
+pub(super) const REPEATED_ACK_INTERVAL: Duration = Duration::from_millis(20);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Progress {
@@ -69,6 +69,12 @@ impl Outgoing {
 
     pub(crate) fn id(&self) -> u32 {
         self.id
+    }
+
+    /// as if nothing had moved for longer than the transfer waits
+    #[cfg(test)]
+    pub(crate) fn give_up_for_test(&mut self) {
+        self.last_progress = Instant::now() - TRANSFER_TIMEOUT - Duration::from_secs(1);
     }
 
     pub(crate) fn size(&self) -> usize {
