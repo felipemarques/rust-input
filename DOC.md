@@ -1548,6 +1548,18 @@ the daemon, from the security audit:
   forgotten as it closes or after 30 s without a datagram.
   `a_stranger_that_never_finishes_keeps_nobody_out` connects while twenty
   handshakes hang from the same address.
+
+  Since 0.66.1 a forgotten connection only waits, and never returns an
+  error again: the reader task of `webrtc_dtls` (`conn/mod.rs`) reads again
+  at once after any error but a fatal alert, so the `ErrTimeout` /
+  `ErrClosedListener` of every read kept a core at 100% for as long as the
+  device that had connected stayed asleep or off (7 h 35 min of CPU in one
+  night on the Linux machine). `listen::read_loop` now closes a connection
+  that sent nothing for 10 s (`SILENT`; a connected device pings twice a
+  second), which ends that task, and removes only its own entry
+  (`Arc::ptr_eq`), not a newer connection from the same address.
+  `e2e-tests/peer-silent.sh` freezes the controlling instance with SIGSTOP:
+  100% before, 0% after.
 - **One connection per device.** A new DTLS connection with a certificate
   closes the older one of the same certificate: it is dead, or a way to hold
   one clipboard transfer (64 MiB) per connection.

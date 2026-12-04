@@ -17,6 +17,11 @@
 //! [`QUEUE`] datagrams wait for a connection to read them; and a connection
 //! is forgotten as it closes, or after [`IDLE`] without a datagram (a
 //! connected device pings twice a second).
+//!
+//! A connection forgotten that way only waits from then on, until it is
+//! closed, and gives no error (0.66.1): the reader of `webrtc_dtls` reads
+//! again at once after any error but a fatal alert, so an error each time
+//! kept a core busy for as long as the other device stayed asleep or off.
 
 use std::{
     collections::HashMap,
@@ -137,6 +142,15 @@ impl Peer {
             table.remove(self.addr, self.id);
         }
     }
+
+    /// A connection that is gone: forgotten, and nothing more to read, ever.
+    /// Never an error, which the reader of `webrtc_dtls` would answer by
+    /// reading again at once, in a loop; it stops when the connection is
+    /// closed (by `listen`, when nothing came for a while) or dropped.
+    async fn gone(&self) -> webrtc_util::Result<usize> {
+        self.forget();
+        std::future::pending().await
+    }
 }
 
 #[async_trait]
@@ -153,11 +167,12 @@ impl Conn for Peer {
                 buf[..n].copy_from_slice(&datagram[..n]);
                 Ok(n)
             }
-            Ok(None) => Err(webrtc_util::Error::ErrClosedListener),
+            // the slot was dropped (forgotten, or room made for another
+            // handshake)
+            Ok(None) => self.gone().await,
             Err(_) => {
                 log::debug!("{}: nothing for {} s, closed", self.addr, IDLE.as_secs());
-                self.forget();
-                Err(webrtc_util::Error::ErrTimeout)
+                self.gone().await
             }
         }
     }
@@ -318,6 +333,50 @@ async fn demux(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    async fn peer(rx: mpsc::Receiver<Vec<u8>>, table: &Arc<Table>) -> Peer {
+        Peer {
+            socket: Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap()),
+            addr: "127.0.0.1:9".parse().unwrap(),
+            id: 1,
+            datagrams: AsyncMutex::new(rx),
+            table: Arc::downgrade(table),
+        }
+    }
+
+    /// The reader of webrtc-dtls reads again at once after an error: a
+    /// closed connection returning one kept a core busy (0.66.1).
+    #[tokio::test]
+    async fn a_closed_connection_waits_instead_of_failing() {
+        let table = Arc::new(Table::default());
+        let (tx, rx) = mpsc::channel(1);
+        drop(tx);
+        let peer = peer(rx, &table).await;
+        let mut buf = [0u8; 16];
+        for _ in 0..3 {
+            let read = timeout(Duration::from_millis(30), peer.recv(&mut buf)).await;
+            assert!(read.is_err(), "a closed connection answered {read:?}");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_idle_connection_is_forgotten_and_waits() {
+        let table = Arc::new(Table::default());
+        let (tx, rx) = mpsc::channel(4);
+        let addr: SocketAddr = "127.0.0.1:9".parse().unwrap();
+        table.slots.lock().unwrap().insert(addr, slot(1, None));
+        let peer = peer(rx, &table).await;
+        let mut buf = [0u8; 16];
+        tx.try_send(vec![1, 2, 3]).unwrap();
+        assert_eq!(peer.recv(&mut buf).await.unwrap(), 3);
+        let read = timeout(IDLE * 3, peer.recv(&mut buf)).await;
+        assert!(read.is_err(), "an idle connection answered {read:?}");
+        assert!(
+            !table.slots.lock().unwrap().contains_key(&addr),
+            "not forgotten"
+        );
+        drop(tx);
+    }
 
     fn slot(id: u64, pending: Option<Instant>) -> Slot {
         let (datagrams, _) = mpsc::channel(1);
