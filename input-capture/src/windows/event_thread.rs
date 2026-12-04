@@ -549,6 +549,14 @@ fn start_routine(
     }
 }
 
+/// whether the point at `fraction` along an edge leads to a client: all of the
+/// edge does when no `spans` are given, an unknown position is let through
+fn span_allows(spans: Option<&Vec<Span>>, fraction: Option<f64>) -> bool {
+    spans
+        .filter(|spans| !spans.is_empty())
+        .is_none_or(|spans| fraction.is_none_or(|f| spans.iter().any(|s| s.contains(f))))
+}
+
 fn check_client_activation(wparam: WPARAM, lparam: LPARAM) -> bool {
     if wparam.0 != WM_MOUSEMOVE as usize {
         return ACTIVE_CLIENT.get().is_some();
@@ -589,12 +597,7 @@ fn check_client_activation(wparam: WPARAM, lparam: LPARAM) -> bool {
         desktop(displays).map(|d| d.fraction(Edge::from(pos), entry_point))
     });
     /* a part of the edge that leads nowhere: a wall */
-    let on_span = SPANS.with_borrow(|spans| {
-        spans
-            .get(&pos)
-            .filter(|spans| !spans.is_empty())
-            .is_none_or(|spans| fraction.is_none_or(|f| spans.iter().any(|s| s.contains(f))))
-    });
+    let on_span = SPANS.with_borrow(|spans| span_allows(spans.get(&pos), fraction));
     if !on_span {
         return ret;
     }
@@ -1389,5 +1392,15 @@ mod tests {
         assert!(!release(button(1)));
         assert!(!release(motion));
         assert!(!release(CaptureEvent::Begin));
+    }
+
+    #[test]
+    fn span_check() {
+        let spans = vec![Span::new(0.0, 0.5)];
+        assert!(span_allows(None, Some(0.9)));
+        assert!(span_allows(Some(&vec![]), Some(0.9)));
+        assert!(span_allows(Some(&spans), Some(0.25)));
+        assert!(!span_allows(Some(&spans), Some(0.75)));
+        assert!(span_allows(Some(&spans), None));
     }
 }
