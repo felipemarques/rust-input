@@ -1742,6 +1742,86 @@ administrator:
   `verify-release` refuses a forged signature (7f), and `-Uninstall` with a
   junction in the old folder of the user leaves what it led to (8).
 
+### The review of 0.72.0
+
+A security review of the whole program before 1.0.0, four reviewers (the
+file channel, the window, input and updates, the network), each finding
+checked in the code before it was fixed:
+
+- **What a peer sends is bounded where it is read.** An offer with a
+  modification time past the year 9999 (`wire::MAX_MODIFIED`; `SystemTime`
+  plus a larger one panics, and the release build aborts) or with no
+  entries is refused; `store::time` adds with `checked_add`. A `Skip` is
+  taken once per file and `left_out` stays at `MAX_LEFT_OUT`, its texts
+  through `text()`. A transfer folder is made with `create_dir`, `-1`, `-2`
+  after its name when it is there already. An `Arrange` has at most 32
+  machines, 4 addresses each, coordinates within a million and sizes within
+  100,000 (`Layout::check_bounds`, the geometry saturating); it adds
+  clients only for authorized fingerprints and never at loopback,
+  unspecified, multicast or broadcast addresses, and a revision more than a
+  million ahead is ignored (one at `u64::MAX` kept every later one out).
+  `InputEmulation::consume` drops a button state or an axis other than 0
+  and 1, keys above `KEY_MAX` (0x2ff) and what is not finite, and clamps a
+  scroll to 100 notches, for every backend; X11 also refuses a key whose
+  keycode would not fit in 8 bits (Xlib's own handler of the `BadValue`
+  ends the process), and wlroots logs an event it cannot convert instead of
+  panicking.
+- **Markup.** The rows of libadwaita read their titles and subtitles as
+  Pango markup: a name or version from the network put a link in the
+  window. What others wrote goes through `plain` (`markup_escape_text`),
+  and a peer's `Refused` reason through `plain_text(.., 200)`.
+- **Only to a known certificate.** `arrange`, `identify`, `lock` and
+  `introduce` need the pinned fingerprint of an authorized computer; without
+  one (a client that never described itself) they are refused without
+  connecting, so whoever answers at that address learns nothing and cannot
+  say the screen locked.
+- **Strangers.** New DTLS handshakes start at most 50 a second, 5 a second
+  from one address, checked before anything is allocated
+  (`dtls_listen::demux`). The lines about strangers are logged at info once
+  per address every 10 s (`ratelog`). The log of the Windows service
+  starts again at 10 MB, the one before kept as `.old.log`. A pairing try
+  counts only against a code that exists: 10 per device and 20 in all in 10
+  minutes, and with 32 codes waiting new strangers get none instead of
+  pushing out the oldest. The refused fingerprint travels with its failed
+  handshake instead of a queue matched by order. Discovery honours a `Bye`
+  and an address change only from where the entry was heard (or after it
+  expired), keeps 4 entries per address and reports at most twice a second.
+- **Windows.** A release (key or button up) refused by Windows in the 250 ms
+  after it refused input is kept, at most 64, and sent first next time; a
+  key that does not translate does not repeat. `update-rustinput.ps1`
+  protects the folder before installing the service, wherever it is
+  (`Protect-InstallFolder`, the same as `protect_folder`), and passes
+  `--release-version` to `verify-release`, which then wants the line of
+  `rustinput_<version>_amd64.deb` in the signed sums: an older release
+  signed for real can no longer be served as a new one. The self-update
+  refuses a chunk over 16 MiB or the size expected, and gives up after 30
+  minutes (3 for the sums).
+- **Sound.** A sender remembers every stream it sent under, not only the
+  last, and a stream it goes back to starts at the number kept for it; the
+  number is taken in the lock in which the stream changes, so no number is
+  sealed twice under a key.
+- **MCP.** `send_files` refuses a path with a hidden component (`.ssh`,
+  `.gnupg`, `.config`): a prompt read by an agent should not send keys.
+
+What stays as it is, on purpose:
+
+- On Windows the window talks to the daemon over the pipe of the session,
+  open to the user (medium integrity). With the service, the daemon runs as
+  SYSTEM and controls the secure desktop: a program of the user can
+  authorize a computer, which then also types into the windows of the
+  administrator and the prompts of UAC. Restricting it would ask for the
+  administrator at every authorization; it is the trust of a program that
+  already runs as the user.
+- "Copy here" in the Clipboards tab brings files from a computer even when
+  `send_copied_files` is off there: it is asked on this computer, from one
+  that shows its clipboard (`show_clipboard`) and is authorized.
+- Installing a `.deb` checks the signed sums and then hands the file to
+  `pkexec apt-get`: between the two the file sits in a folder of the user.
+- The numbers of the sound streams are kept in memory: after its service
+  starts again, a sender begins at 0, and a listener older than 0.56.0 hands
+  out the same stream and key again. Update such a listener.
+- The GitHub Actions are pinned by version, not by commit.
+
 ## The Windows installer
 
 `rustinput-windows-x86_64-setup.exe`, built with Inno Setup 6 from
