@@ -105,7 +105,14 @@ fn run() -> Result<(), RustInputError> {
                 signature,
                 file,
                 name,
-            } => match rustinput::self_update::verify_release(&sums, &signature, &file, &name) {
+                release_version,
+            } => match rustinput::self_update::verify_release(
+                &sums,
+                &signature,
+                &file,
+                &name,
+                release_version.as_deref(),
+            ) {
                 Ok(()) => println!("ok {name}: the signature and the checksum match"),
                 Err(e) => {
                     eprintln!("{name}: {e}");

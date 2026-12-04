@@ -289,6 +289,10 @@ pub enum Command {
         signature: PathBuf,
         file: PathBuf,
         name: String,
+        /// also require the signed checksums to be those of this release
+        /// (they must list its Debian package, whose name has the version)
+        #[arg(long = "release-version")]
+        release_version: Option<String>,
     },
     /// run as the Windows service "RustInput", which Windows starts: it keeps
     /// the daemon running in the session of the user at the screen, with the
