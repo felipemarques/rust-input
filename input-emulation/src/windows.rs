@@ -307,14 +307,57 @@ thread_local! {
     static REFUSED_LOGGED: Cell<Option<Instant>> = const { Cell::new(None) };
     /// when Windows last refused input, until one call succeeds again
     static REFUSED_AT: Cell<Option<Instant>> = const { Cell::new(None) };
+    /// releases Windows refused, sent again at the next attempt
+    static PENDING_RELEASES: Cell<Vec<INPUT>> = const { Cell::new(Vec::new()) };
+}
+
+/// how many refused releases are kept
+const MAX_PENDING_RELEASES: usize = 64;
+
+/// whether `input` lets go of a key or of a mouse button
+fn is_release(input: &INPUT) -> bool {
+    // SAFETY: the type says which member of the union is set
+    unsafe {
+        match input.r#type {
+            INPUT_KEYBOARD => input.Anonymous.ki.dwFlags.0 & KEYEVENTF_KEYUP.0 != 0,
+            INPUT_MOUSE => {
+                let up = MOUSEEVENTF_LEFTUP.0
+                    | MOUSEEVENTF_RIGHTUP.0
+                    | MOUSEEVENTF_MIDDLEUP.0
+                    | MOUSEEVENTF_XUP.0;
+                input.Anonymous.mi.dwFlags.0 & up != 0
+            }
+            _ => false,
+        }
+    }
+}
+
+/// adds the releases of `batch` to `pending`, dropping the oldest ones past `max`
+fn retain_releases<T: Copy>(
+    batch: &[T],
+    is_release: impl Fn(&T) -> bool,
+    pending: &mut Vec<T>,
+    max: usize,
+) {
+    for input in batch.iter().filter(|i| is_release(i)) {
+        if pending.len() >= max {
+            pending.remove(0);
+        }
+        pending.push(*input);
+    }
 }
 
 /// Windows refuses input sent to a desktop that does not get it: the input
 /// follows to the one that does (the lock screen, a prompt of User Account
 /// Control) when RustInput may open it. Otherwise it is dropped, and tried
 /// again at most every [`REFUSED_RETRY`] rather than at every event.
+///
+/// Releases (key up, button up) are not dropped with the rest: a key whose
+/// release is lost stays down. They wait in a short list and go out first at
+/// the next attempt.
 fn send_input_safe(inputs: &[INPUT]) {
-    if inputs.is_empty() {
+    let mut pending = PENDING_RELEASES.take();
+    if inputs.is_empty() && pending.is_empty() {
         return;
     }
     let now = Instant::now();
@@ -322,13 +365,19 @@ fn send_input_safe(inputs: &[INPUT]) {
         .get()
         .is_some_and(|at| now.duration_since(at) < REFUSED_RETRY)
     {
+        retain_releases(inputs, is_release, &mut pending, MAX_PENDING_RELEASES);
+        PENDING_RELEASES.set(pending);
         return;
     }
-    let send = || unsafe { SendInput(inputs, std::mem::size_of::<INPUT>() as i32) } > 0;
+    let mut all = std::mem::take(&mut pending);
+    all.extend_from_slice(inputs);
+    let send = || unsafe { SendInput(&all, std::mem::size_of::<INPUT>() as i32) } > 0;
     if send() || (follow_input_desktop() && send()) {
         REFUSED_AT.set(None);
         return;
     }
+    retain_releases(&all, is_release, &mut pending, MAX_PENDING_RELEASES);
+    PENDING_RELEASES.set(pending);
     let error = std::io::Error::last_os_error();
     REFUSED_AT.set(Some(now));
     let due = REFUSED_LOGGED
@@ -451,12 +500,16 @@ fn key_event(key: u32, state: u8) {
 /// opening the task view again and again would not help
 fn repeats(key: u32) -> bool {
     let Ok(linux) = scancode::Linux::try_from(key) else {
-        return true;
+        // unknown to us: nothing is sent, so nothing to repeat
+        return false;
     };
     match linux {
         scancode::Linux::KeyVolumeUp | scancode::Linux::KeyVolumeDown => true,
         scancode::Linux::KeyScale => false,
-        _ => scancode::windows_virtual_key(linux).is_none(),
+        _ => {
+            scancode::windows_virtual_key(linux).is_none()
+                && scancode::Windows::try_from(linux).is_ok()
+        }
     }
 }
 
@@ -511,4 +564,26 @@ fn linux_keycode_to_windows_scancode(linux_scancode: scancode::Linux) -> Option<
     };
     log::trace!("windows code: {windows_scancode:?}");
     Some(windows_scancode as u16)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unknown_keys_do_not_repeat() {
+        assert!(!repeats(0x2ff));
+        assert!(!repeats(u32::MAX));
+    }
+
+    #[test]
+    fn refused_releases_are_kept_and_bounded() {
+        // 0 and 1 stand for a press and a release
+        let mut pending = Vec::new();
+        retain_releases(&[1, 0, 1, 1], |i| *i == 1, &mut pending, 2);
+        assert_eq!(pending, vec![1, 1]);
+        let mut pending = vec![7];
+        retain_releases(&[0, 7, 0], |i| *i == 7, &mut pending, 8);
+        assert_eq!(pending, vec![7, 7]);
+    }
 }
