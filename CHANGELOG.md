@@ -7,6 +7,11 @@ Writing an entry: a `- ` line per change people will notice, in plain words, und
 between backticks. Each change is translated like the texts of the program: `cargo run -p rustinput-i18n --example
 update-po` puts it in `po/` (context `changelog`), and the window shows it in the language of the windows.
 
+## 1.1.0
+
+- Linux with LightDM, such as Linux Mint: RustInput can now work at the screen to log on. Turn on "Also at the login screen" in Preferences, which asks for the administrator password once: after a restart, the other computers move the pointer and type the password here before anyone logs on. There only the mouse and the keyboard are shared, and your own RustInput takes over when you log on.
+- Linux on X11: RustInput now ends with the session, so logging on again, or the screen to log on, starts it afresh instead of finding the old one still running.
+
 ## 1.0.0
 
 - RustInput 1.0.0, the first stable version: the whole program was reviewed for bugs, performance and security, and fixed in versions 0.67.0 to 0.72.0.
