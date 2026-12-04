@@ -350,7 +350,10 @@ impl Service {
         let tray_icon = config.tray_icon();
         clipboard.set_send_copied(file_options.available && file_options.send_copied);
         file_channel.set_ask_above(file_options.ask_above_mb.saturating_mul(1024 * 1024));
-        files::menu::install(file_options.available && file_options.file_manager_menu);
+        // not at the screen to log on: it is the menu of the user's file manager
+        if !config.login_screen() {
+            files::menu::install(file_options.available && file_options.file_manager_menu);
+        }
 
         // input capture + emulation
         let capture_backend = config.capture_backend().map(|b| b.into());
@@ -376,7 +379,9 @@ impl Service {
         let (install_progress_tx, install_progress) = tokio::sync::mpsc::unbounded_channel();
         // what an earlier RustInput left of the shared sound (the speakers
         // it silenced), before this one shares it
-        std::thread::spawn(crate::sound::clean_up);
+        if !config.login_screen() {
+            std::thread::spawn(crate::sound::clean_up);
+        }
         let sound =
             crate::sound::control::SoundControl::new(crate::sound::control::SoundSettings {
                 listen: config.sound_listen(),

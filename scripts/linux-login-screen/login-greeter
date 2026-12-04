@@ -1,0 +1,202 @@
+#!/bin/sh
+# RustInput at the screen to log on (LightDM, X11). Installed by
+# `rustinput login-screen enable` as the greeter-setup-script of LightDM.
+#
+# LightDM runs this as root every time it starts a greeter, with DISPLAY and
+# XAUTHORITY of the X server of the greeter, and it does not start the greeter
+# if this fails or hangs: a failure here would lock everybody out of the
+# computer. So this script has no `set -e`, guards every command, puts a
+# time limit on everything that can block, and always exits 0, or with the
+# exit code of the script that was set before it (PREVIOUS_GREETER).
+#
+# What it does: starts `rustinput daemon --login-screen` as the user named in
+# /etc/rustinput/login-screen.conf, on the display of the greeter, so that the
+# other computers can move the pointer and type here before anybody logs in.
+# The script login-session stops it when the session starts.
+#
+# Not as root (tests), the configuration and the runtime folder come from
+# RUSTINPUT_LOGIN_CONF and RUSTINPUT_LOGIN_RUN, nothing is switched to
+# another user, and xhost is not used. As root those variables are ignored.
+
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+unset ENV BASH_ENV CDPATH 2>/dev/null
+
+if [ "$(id -u 2>/dev/null)" = 0 ]; then
+    ROOT=1
+    CONF=/etc/rustinput/login-screen.conf
+    RUN=/run/rustinput-login
+    LOG=/var/log/rustinput-login.log
+else
+    ROOT=0
+    CONF=${RUSTINPUT_LOGIN_CONF:-}
+    RUN=${RUSTINPUT_LOGIN_RUN:-}
+    LOG=${RUN:+$RUN.log}
+fi
+PIDFILE=${RUN:+$RUN.pid}
+[ -n "$LOG" ] || LOG=/dev/null
+TIMEOUT=$(command -v timeout 2>/dev/null)
+
+log() {
+    printf '%s login-greeter: %s\n' "$(date '+%F %T' 2>/dev/null)" "$*" >>"$LOG" 2>/dev/null
+}
+
+# a command with a time limit (seconds first); not run at all without `timeout`
+tmo() {
+    [ -n "$TIMEOUT" ] || return 127
+    "$TIMEOUT" "$@"
+}
+
+alive() {
+    [ -d "/proc/$1" ] || return 1
+    grep -q '^State:[[:space:]]*Z' "/proc/$1/status" 2>/dev/null && return 1
+    return 0
+}
+
+# whether the process $1 is a rustinput of the user whose uid is $2
+is_rustinput_of() {
+    alive "$1" || return 1
+    [ "$(stat -c %u "/proc/$1" 2>/dev/null)" = "$2" ] || return 1
+    exe=$(readlink "/proc/$1/exe" 2>/dev/null) || return 1
+    exe=${exe% (deleted)}
+    case ${exe##*/} in
+    [Rr][Uu][Ss][Tt][Ii][Nn][Pp][Uu][Tt]*) return 0 ;;
+    esac
+    return 1
+}
+
+# the pids of the daemons (rustinput ... daemon ...) of the uid $1
+running_daemons() {
+    if command -v pgrep >/dev/null 2>&1; then
+        candidates=$(tmo 3 pgrep -u "$1" -f 'rustinput.* daemon( |$)' 2>/dev/null)
+    else
+        candidates=$(ls /proc 2>/dev/null | grep '^[0-9][0-9]*$')
+    fi
+    for pid in $candidates; do
+        is_rustinput_of "$pid" "$1" || continue
+        args=" $(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null)"
+        case $args in
+        *" daemon "*) ;;
+        *) continue ;;
+        esac
+        # tests: only the daemons that were started with these arguments
+        if [ "$ROOT" = 0 ] && [ -n "$RUSTINPUT_LOGIN_ARGS" ]; then
+            case $args in
+            *" $RUSTINPUT_LOGIN_ARGS "*) ;;
+            *) continue ;;
+            esac
+        fi
+        echo "$pid"
+    done
+}
+
+start() {
+    [ -n "$CONF" ] && [ -r "$CONF" ] || { log "no configuration, doing nothing"; return; }
+
+    RI_USER= RI_EXE= PREV=
+    while IFS= read -r line || [ -n "$line" ]; do
+        case $line in
+        USER=*) RI_USER=${line#USER=} ;;
+        EXE=*) RI_EXE=${line#EXE=} ;;
+        esac
+    done <"$CONF"
+
+    case $RI_USER in
+    '' | [!A-Za-z_]* | *[!A-Za-z0-9_.-]*) log "no valid user in the configuration"; return ;;
+    esac
+    uid=$(id -u "$RI_USER" 2>/dev/null)
+    case $uid in
+    '' | *[!0-9]*) log "the user $RI_USER does not exist"; return ;;
+    esac
+    if [ "$ROOT" = 1 ] && [ "$uid" = 0 ]; then
+        log "not for root"
+        return
+    fi
+    case $RI_EXE in
+    /*) ;;
+    *) log "the program is not an absolute path"; return ;;
+    esac
+    case ${RI_EXE##*/} in
+    [Rr][Uu][Ss][Tt][Ii][Nn][Pp][Uu][Tt]*) ;;
+    *) log "the program is not named rustinput*"; return ;;
+    esac
+    tmo 3 test -f "$RI_EXE" && tmo 3 test -x "$RI_EXE" || { log "no program $RI_EXE"; return; }
+
+    if [ "$ROOT" = 1 ]; then
+        home=$(getent passwd "$RI_USER" 2>/dev/null | cut -d: -f6)
+        gid=$(id -g "$RI_USER" 2>/dev/null)
+    else
+        home=$HOME
+    fi
+    [ -n "$home" ] || { log "no home folder of $RI_USER"; return; }
+    # an encrypted home that is not unlocked yet has no configuration: nothing to do
+    if [ "$ROOT" = 1 ]; then
+        cfg=$home/.config/rustinput/config.toml
+    else
+        cfg=${XDG_CONFIG_HOME:-$home/.config}/rustinput/config.toml
+    fi
+    tmo 3 test -f "$cfg" || { log "no configuration of $RI_USER ($cfg), doing nothing"; return; }
+
+    [ -n "$DISPLAY" ] || { log "no DISPLAY"; return; }
+    [ -n "$RUN" ] || { log "no runtime folder"; return; }
+
+    if [ -n "$(running_daemons "$uid")" ]; then
+        log "a daemon of $RI_USER runs already, doing nothing"
+        return
+    fi
+
+    if [ "$ROOT" = 1 ]; then
+        if ! tmo 5 xhost "+SI:localuser:$RI_USER" >>"$LOG" 2>&1; then
+            log "xhost could not give $RI_USER the display $DISPLAY, doing nothing"
+            return
+        fi
+        rm -rf -- "$RUN" 2>/dev/null
+        mkdir -m 700 "$RUN" 2>/dev/null && chown "$uid:$gid" "$RUN" 2>/dev/null \
+            || { log "could not make $RUN"; return; }
+    else
+        mkdir -p "$RUN" 2>/dev/null && chmod 700 "$RUN" 2>/dev/null \
+            || { log "could not make $RUN"; return; }
+    fi
+
+    lang=${LANG:-C.UTF-8}
+    if [ "$ROOT" = 1 ]; then
+        env -i DISPLAY="$DISPLAY" HOME="$home" USER="$RI_USER" LOGNAME="$RI_USER" \
+            PATH="$PATH" XDG_RUNTIME_DIR="$RUN" LANG="$lang" \
+            runuser -u "$RI_USER" -- setsid "$RI_EXE" daemon --login-screen \
+            >>"$LOG" 2>&1 </dev/null &
+    else
+        # shellcheck disable=SC2086  # the arguments for a test: split on purpose
+        env -i DISPLAY="$DISPLAY" HOME="$home" USER="$RI_USER" LOGNAME="$RI_USER" \
+            PATH="$PATH" XDG_RUNTIME_DIR="$RUN" LANG="$lang" \
+            XDG_CONFIG_HOME="$XDG_CONFIG_HOME" XDG_DATA_HOME="$XDG_DATA_HOME" \
+            XDG_CACHE_HOME="$XDG_CACHE_HOME" XDG_STATE_HOME="$XDG_STATE_HOME" \
+            RUSTINPUT_LOG_LEVEL="$RUSTINPUT_LOG_LEVEL" \
+            RUSTINPUT_DISCOVERY_PORT="$RUSTINPUT_DISCOVERY_PORT" \
+            setsid "$RI_EXE" $RUSTINPUT_LOGIN_ARGS daemon --login-screen \
+            >>"$LOG" 2>&1 </dev/null &
+    fi
+    echo "$!" >"$PIDFILE" 2>/dev/null
+    log "started the daemon of $RI_USER on $DISPLAY (pid $!)"
+}
+
+# a script that was the greeter-setup-script before this one: it runs first
+# and its exit code is the one of this script
+RC=0
+PREVIOUS=
+if [ -n "$CONF" ] && [ -r "$CONF" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+        case $line in
+        PREVIOUS_GREETER=*) PREVIOUS=${line#PREVIOUS_GREETER=} ;;
+        esac
+    done <"$CONF"
+fi
+if [ -n "$PREVIOUS" ]; then
+    sh -c "$PREVIOUS" </dev/null
+    RC=$?
+fi
+
+if [ -f "$LOG" ] && [ "$(wc -c <"$LOG" 2>/dev/null)" -gt 200000 ] 2>/dev/null; then
+    : >"$LOG" 2>/dev/null
+fi
+start </dev/null
+exit "$RC"

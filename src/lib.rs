@@ -17,6 +17,7 @@ pub(crate) mod hotkeys;
 mod identify;
 mod listen;
 mod lock;
+pub mod login_screen;
 mod netstats;
 mod pairing;
 mod radial;
