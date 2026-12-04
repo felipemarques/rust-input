@@ -241,7 +241,56 @@ pub(crate) enum ArrangementEvent {
 
 /// the monitors of this device, from the top left corner of its desktop,
 /// and the size of the desktop; none when they can not be read here
+///
+/// Reading them asks the display server, which holds up the thread of the
+/// service: the answer is kept for [`MONITORS_KEPT`], and read again when
+/// the window asks for the arrangement ([`forget_monitors`]).
 pub(crate) fn own_monitors() -> Option<(Vec<Monitor>, i32, i32)> {
+    let mut cache = MONITORS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(kept) = cache.get(std::time::Instant::now(), MONITORS_KEPT) {
+        return kept.clone();
+    }
+    let read = read_monitors();
+    cache.set(std::time::Instant::now(), read.clone());
+    read
+}
+
+/// the monitors are read again at the next question
+pub(crate) fn forget_monitors() {
+    MONITORS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
+
+const MONITORS_KEPT: Duration = Duration::from_secs(5);
+
+type OwnMonitors = Option<(Vec<Monitor>, i32, i32)>;
+
+static MONITORS: std::sync::Mutex<Kept<OwnMonitors>> = std::sync::Mutex::new(Kept::new());
+
+/// a value and when it was taken, valid for a limited time
+struct Kept<T>(Option<(std::time::Instant, T)>);
+
+impl<T> Kept<T> {
+    const fn new() -> Self {
+        Self(None)
+    }
+
+    fn get(&self, now: std::time::Instant, ttl: Duration) -> Option<&T> {
+        self.0
+            .as_ref()
+            .filter(|(at, _)| now.saturating_duration_since(*at) < ttl)
+            .map(|(_, value)| value)
+    }
+
+    fn set(&mut self, now: std::time::Instant, value: T) {
+        self.0 = Some((now, value));
+    }
+
+    fn clear(&mut self) {
+        self.0 = None;
+    }
+}
+
+fn read_monitors() -> OwnMonitors {
     let areas = input_capture::desktop::monitors()?;
     let left = areas.iter().map(|a| a.x).min()?;
     let top = areas.iter().map(|a| a.y).min()?;
@@ -903,6 +952,20 @@ async fn read_at_most<S: AsyncRead + Unpin>(stream: &mut S, max: u32) -> io::Res
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn kept_values_expire() {
+        use std::time::{Duration, Instant};
+        let ttl = Duration::from_secs(5);
+        let t0 = Instant::now();
+        let mut kept = super::Kept::new();
+        assert_eq!(kept.get(t0, ttl), None::<&u8>);
+        kept.set(t0, 7u8);
+        assert_eq!(kept.get(t0 + Duration::from_secs(4), ttl), Some(&7));
+        assert_eq!(kept.get(t0 + Duration::from_secs(5), ttl), None);
+        kept.clear();
+        assert_eq!(kept.get(t0, ttl), None);
+    }
+
     use super::*;
     use local_channel::mpsc::channel;
     use rustinput_ipc::layout::Machine;
