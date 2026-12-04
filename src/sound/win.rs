@@ -175,6 +175,24 @@ fn floats(data: &Data) -> Vec<f32> {
     .unwrap_or_default()
 }
 
+/// what the input callbacks of cpal do: the sound of `data` goes into
+/// `ring` at 48 kHz stereo
+fn record_into(ring: &Ring, resampler: &mut Resampler, channels: usize, data: &Data) {
+    let input = floats(data);
+    let mut samples = ring.samples.lock().expect("lock");
+    for frame in input.chunks_exact(channels) {
+        let stereo = [frame[0], frame[if channels > 1 { 1 } else { 0 }]];
+        resampler.push(stereo, &mut |[l, r]| {
+            samples.push_back(to_i16(l));
+            samples.push_back(to_i16(r));
+        });
+    }
+    while samples.len() > MOST {
+        samples.pop_front();
+    }
+    ring.more.notify_one();
+}
+
 fn to_i16(v: f32) -> i16 {
     (v * 32767.0).clamp(-32768.0, 32767.0) as i16
 }
@@ -206,19 +224,7 @@ impl Capture {
                     config,
                     format,
                     move |data: &Data, _: &_| {
-                        let input = floats(data);
-                        let mut samples = ring.samples.lock().expect("lock");
-                        for frame in input.chunks_exact(channels) {
-                            let stereo = [frame[0], frame[if channels > 1 { 1 } else { 0 }]];
-                            resampler.push(stereo, &mut |[l, r]| {
-                                samples.push_back(to_i16(l));
-                                samples.push_back(to_i16(r));
-                            });
-                        }
-                        while samples.len() > MOST {
-                            samples.pop_front();
-                        }
-                        ring.more.notify_one();
+                        record_into(&ring, &mut resampler, channels, data);
                     },
                     |e| log::warn!("sound: recording: {e}"),
                     None,
@@ -373,19 +379,7 @@ impl Voice {
                     config,
                     format,
                     move |data: &Data, _: &_| {
-                        let input = floats(data);
-                        let mut samples = ring.samples.lock().expect("lock");
-                        for frame in input.chunks_exact(channels) {
-                            let stereo = [frame[0], frame[if channels > 1 { 1 } else { 0 }]];
-                            resampler.push(stereo, &mut |[l, r]| {
-                                samples.push_back(to_i16(l));
-                                samples.push_back(to_i16(r));
-                            });
-                        }
-                        while samples.len() > MOST {
-                            samples.pop_front();
-                        }
-                        ring.more.notify_one();
+                        record_into(&ring, &mut resampler, channels, data);
                     },
                     move |e| {
                         log::warn!("sound: microphone {label}: {e}");
@@ -509,6 +503,8 @@ impl Player {
                                 resampler.push(frame, &mut |f| pending.push_back(f));
                             }
                         }
+                        // the writer waits for room
+                        ring.more.notify_one();
                         let mut write = |i: usize, v: f32| match data.sample_format() {
                             SampleFormat::F32 => {
                                 if let Some(out) = data.as_slice_mut::<f32>() {
@@ -558,20 +554,25 @@ impl Player {
     /// plays 5 ms; waits while the output holds 20 ms
     pub(crate) fn write(&mut self, pcm: &[u8; PCM_BYTES]) -> Result<(), String> {
         let started = Instant::now();
+        let mut samples = self.ring.samples.lock().expect("lock");
         loop {
-            {
-                let mut samples = self.ring.samples.lock().expect("lock");
-                if samples.len() < 4 * SAMPLES {
-                    for pair in pcm.as_chunks::<2>().0 {
-                        samples.push_back(i16::from_le_bytes(*pair));
-                    }
-                    return Ok(());
+            if samples.len() < 4 * SAMPLES {
+                for pair in pcm.as_chunks::<2>().0 {
+                    samples.push_back(i16::from_le_bytes(*pair));
                 }
+                return Ok(());
             }
-            if started.elapsed() > Duration::from_secs(1) {
-                return Err("the output does not play".into());
-            }
-            std::thread::sleep(Duration::from_millis(1));
+            let left = Duration::from_secs(1)
+                .checked_sub(started.elapsed())
+                .filter(|left| !left.is_zero())
+                .ok_or("the output does not play")?;
+            // woken by the callback of the output when it takes sound
+            samples = self
+                .ring
+                .more
+                .wait_timeout(samples, left.min(Duration::from_millis(50)))
+                .expect("lock")
+                .0;
         }
     }
 }
