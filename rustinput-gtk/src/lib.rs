@@ -23,7 +23,7 @@ mod tray;
 mod whats_new;
 mod window;
 
-use std::{env, process, str, sync::OnceLock};
+use std::{env, str, sync::OnceLock};
 
 use gtk::CssProvider;
 pub use i18n::restart_requested;
@@ -309,54 +309,106 @@ fn daemon_of_the_windows_service() -> Option<(
     None
 }
 
+/// how long the window waits for the daemon to come online
+const DAEMON_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// whether a wait for the daemon is under way, so a second activation does
+/// not start another
+static CONNECTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+type Connection = (
+    rustinput_ipc::FrontendEventReader,
+    rustinput_ipc::FrontendRequestWriter,
+);
+
+/// Waits for the daemon (`main` started it or found it running) on the
+/// calling thread, never the main loop.
+fn connect_to_daemon() -> Result<Connection, rustinput_ipc::ConnectionError> {
+    let connection = rustinput_ipc::try_connect();
+    #[cfg(windows)]
+    let connection = connection.or_else(|e| daemon_of_the_windows_service().ok_or(e));
+    match connection {
+        Ok(conn) => Ok(conn),
+        Err(e) => {
+            log::debug!("the daemon is not up yet ({e}), waiting for it");
+            rustinput_ipc::connect_timeout(DAEMON_WAIT)
+        }
+    }
+}
+
 fn build_ui(app: &Application) {
     // If a window already exists (re-activation), just present it
     if let Some(window) = app.windows().first() {
         window.present();
         return;
     }
+    if CONNECTING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
 
     log::debug!("connecting to rustinput-socket");
-    let connection = rustinput_ipc::try_connect();
-    #[cfg(windows)]
-    let connection = connection.or_else(|e| daemon_of_the_windows_service().ok_or(e));
-    let (mut frontend_rx, frontend_tx) = match connection {
-        Ok(conn) => conn,
-        Err(e) => {
-            log::warn!("could not connect to daemon ({e}), spawning a new one");
-            if let Err(spawn_err) = process::Command::new(
-                env::current_exe().expect("could not determine executable path"),
-            )
-            .args(env::args().skip(1))
-            .arg("daemon")
-            .spawn()
-            {
-                log::error!("failed to spawn daemon: {spawn_err}");
-                process::exit(1);
-            }
-            match rustinput_ipc::connect() {
-                Ok(conn) => conn,
-                Err(e) => {
-                    log::error!("{e}");
-                    process::exit(1);
+    // the application stays up while there is no window yet
+    let hold = app.hold();
+    let (done_tx, done_rx) = async_channel::bounded(1);
+    std::thread::spawn(move || {
+        let _ = done_tx.send_blocking(connect_to_daemon());
+    });
+    glib::spawn_future_local(clone!(
+        #[weak]
+        app,
+        async move {
+            let result = done_rx.recv().await;
+            CONNECTING.store(false, std::sync::atomic::Ordering::SeqCst);
+            match result {
+                Ok(Ok(connection)) => {
+                    log::debug!("connected to rustinput-socket");
+                    build_window(&app, connection);
                 }
+                Ok(Err(e)) => {
+                    log::error!("could not connect to the daemon: {e}");
+                    app.quit();
+                }
+                Err(_) => app.quit(),
             }
+            drop(hold);
         }
-    };
-    log::debug!("connected to rustinput-socket");
+    ));
+}
 
-    let (sender, receiver) = async_channel::bounded(10);
-
-    gio::spawn_blocking(move || {
-        while let Some(e) = frontend_rx.next_event() {
-            match e {
-                Ok(e) => sender.send_blocking(e).unwrap(),
-                Err(e) => {
-                    log::error!("{e}");
+/// What the reader thread does with what the daemon sends: events go to
+/// `send` (which says whether anyone still listens). An event that does not
+/// parse (a newer daemon, say) is skipped; only the end of the connection
+/// or an I/O error stops it.
+fn pump_events(
+    mut next: impl FnMut() -> Option<Result<FrontendEvent, rustinput_ipc::IpcError>>,
+    mut send: impl FnMut(FrontendEvent) -> bool,
+) {
+    while let Some(e) = next() {
+        match e {
+            Ok(e) => {
+                if !send(e) {
                     break;
                 }
             }
+            Err(rustinput_ipc::IpcError::Json(e)) => {
+                log::warn!("skipping an event that does not parse: {e}");
+            }
+            Err(e) => {
+                log::error!("{e}");
+                break;
+            }
         }
+    }
+}
+
+fn build_window(app: &Application, (mut frontend_rx, frontend_tx): Connection) {
+    let (sender, receiver) = async_channel::bounded(10);
+
+    gio::spawn_blocking(move || {
+        pump_events(
+            || frontend_rx.next_event(),
+            |e| sender.send_blocking(e).is_ok(),
+        );
     });
 
     let window = Window::new(app, frontend_tx);
@@ -438,6 +490,8 @@ fn build_ui(app: &Application) {
     glib::spawn_future_local(clone!(
         #[weak]
         window,
+        #[weak]
+        app,
         async move {
             // received transfers already announced in the window
             let mut announced = std::collections::HashSet::new();
@@ -446,7 +500,13 @@ fn build_ui(app: &Application) {
             // the arrangement, with the monitors of the other computers
             window.request(FrontendRequest::Arrangement);
             loop {
-                let notify = receiver.recv().await.unwrap_or_else(|_| process::exit(1));
+                let Ok(notify) = receiver.recv().await else {
+                    // the daemon went away: quit the way the user would, so
+                    // that what `main` cleans up after runs
+                    log::error!("the connection to the daemon ended, quitting");
+                    app.quit();
+                    break;
+                };
                 // the active clients go to the menu of the tray icon
                 let clients_changed = matches!(
                     notify,
@@ -661,5 +721,66 @@ fn build_ui(app: &Application) {
     // would be no other way to reach it.
     if !in_tray || env::var_os("RUSTINPUT_HIDDEN").is_none() {
         window.present();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rustinput_ipc::IpcError;
+
+    fn json_error() -> IpcError {
+        IpcError::Json(serde_json::from_str::<FrontendEvent>("{").unwrap_err())
+    }
+
+    #[test]
+    fn a_bad_event_is_skipped_not_fatal() {
+        let mut items = vec![
+            Some(Ok(FrontendEvent::ShowWindow)),
+            Some(Err(json_error())),
+            Some(Ok(FrontendEvent::ShowWindow)),
+            None,
+        ]
+        .into_iter();
+        let mut got = 0;
+        pump_events(
+            || items.next().flatten(),
+            |_| {
+                got += 1;
+                true
+            },
+        );
+        assert_eq!(got, 2);
+    }
+
+    #[test]
+    fn an_io_error_stops_the_reader() {
+        let mut items = vec![
+            Some(Err(IpcError::Io(std::io::Error::other("gone")))),
+            Some(Ok(FrontendEvent::ShowWindow)),
+        ]
+        .into_iter();
+        let mut got = 0;
+        pump_events(
+            || items.next().flatten(),
+            |_| {
+                got += 1;
+                true
+            },
+        );
+        assert_eq!(got, 0);
+    }
+
+    #[test]
+    fn nobody_listening_stops_the_reader() {
+        let mut n = 0;
+        pump_events(
+            || Some(Ok(FrontendEvent::ShowWindow)),
+            |_| {
+                n += 1;
+                false
+            },
+        );
+        assert_eq!(n, 1);
     }
 }

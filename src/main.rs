@@ -164,8 +164,9 @@ fn run() -> Result<(), RustInputError> {
                         unsafe {
                             libc::kill(pid, libc::SIGINT);
                         }
-                        service.wait()?;
+                        wait_or_kill(service)?;
                     }
+                    #[cfg(not(unix))]
                     service.kill()?;
                 }
                 res?;
@@ -186,6 +187,23 @@ fn run() -> Result<(), RustInputError> {
         }
     }
 
+    Ok(())
+}
+
+/// Waits up to 5 s for the daemon to end after the SIGINT, then kills it,
+/// so that shutting down never hangs on it.
+#[cfg(all(feature = "gtk", unix))]
+fn wait_or_kill(service: &mut Child) -> io::Result<()> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while std::time::Instant::now() < deadline {
+        if service.try_wait()?.is_some() {
+            return Ok(());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    log::warn!("the daemon did not stop in time, killing it");
+    service.kill()?;
+    service.wait()?;
     Ok(())
 }
 
