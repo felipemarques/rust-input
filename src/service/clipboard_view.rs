@@ -51,6 +51,37 @@ pub(super) enum ClipboardResult {
     },
 }
 
+/// What an answer to a question about a clipboard comes to: what to show
+/// of it, its history, and the fingerprint to remember for the client
+/// (`handle`: `None` for this computer, which is not a client). Not
+/// believed from a certificate that is not `authorized` here; a client
+/// that answers without a history (and does not hide its clipboard) is an
+/// older one.
+fn judge_peek(
+    handle: Option<ClientHandle>,
+    result: Result<Peeked3, ArrangeError>,
+    authorized: impl Fn(&str) -> bool,
+) -> (Option<ClipboardSeen>, Option<HistoryAnswer>, Option<String>) {
+    match result {
+        Ok((Some(peer), ..)) if !authorized(&peer) => (
+            Some(ClipboardSeen::Unavailable(
+                "its certificate is not authorized here".into(),
+            )),
+            None,
+            None,
+        ),
+        Ok((peer, seen, history)) => {
+            let older = handle.is_some() && seen != Some(ClipboardSeen::Hidden);
+            let history = match history {
+                None if older => Some(HistoryAnswer::Older),
+                history => history,
+            };
+            (seen, history, peer)
+        }
+        Err(e) => (Some(ClipboardSeen::Unavailable(e.to_string())), None, None),
+    }
+}
+
 /// the fingerprint that answered, what the clipboard holds and its history
 type Peeked3 = (Option<String>, Option<ClipboardSeen>, Option<HistoryAnswer>);
 
@@ -267,27 +298,11 @@ impl Service {
                         return;
                     }
                 }
-                let (seen, history) = match result {
-                    Ok((Some(peer), ..)) if !self.is_authorized(&peer) => (
-                        Some(ClipboardSeen::Unavailable(
-                            "its certificate is not authorized here".into(),
-                        )),
-                        None,
-                    ),
-                    Ok((peer, seen, history)) => {
-                        if let (Some(handle), Some(peer)) = (handle, peer) {
-                            self.clipboard_fingerprints.insert(handle, peer);
-                        }
-                        // a client that answered without it is older
-                        let older = handle.is_some() && seen != Some(ClipboardSeen::Hidden);
-                        let history = match history {
-                            None if older => Some(HistoryAnswer::Older),
-                            history => history,
-                        };
-                        (seen, history)
-                    }
-                    Err(e) => (Some(ClipboardSeen::Unavailable(e.to_string())), None),
-                };
+                let (seen, history, fingerprint) =
+                    judge_peek(handle, result, |peer| self.is_authorized(peer));
+                if let (Some(handle), Some(peer)) = (handle, fingerprint) {
+                    self.clipboard_fingerprints.insert(handle, peer);
+                }
                 if let Some(seen) = seen {
                     self.clipboard_seen_now(handle, name, seen);
                 }
@@ -479,5 +494,88 @@ impl Service {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HANDLE: Option<ClientHandle> = Some(1);
+
+    fn answer(
+        peer: Option<&str>,
+        seen: Option<ClipboardSeen>,
+        history: Option<HistoryAnswer>,
+    ) -> Result<Peeked3, ArrangeError> {
+        Ok((peer.map(str::to_owned), seen, history))
+    }
+
+    #[test]
+    fn a_client_without_history_is_an_older_one() {
+        let (seen, history, peer) = judge_peek(
+            HANDLE,
+            answer(
+                Some("aa"),
+                Some(ClipboardSeen::Unavailable("x".into())),
+                None,
+            ),
+            |_| true,
+        );
+        assert!(seen.is_some());
+        assert!(matches!(history, Some(HistoryAnswer::Older)));
+        assert_eq!(peer.as_deref(), Some("aa"));
+        // an unchanged clipboard of an older client is older all the same
+        let (seen, history, _) = judge_peek(HANDLE, answer(Some("aa"), None, None), |_| true);
+        assert!(seen.is_none());
+        assert!(matches!(history, Some(HistoryAnswer::Older)));
+    }
+
+    #[test]
+    fn a_hidden_clipboard_has_no_history_to_miss() {
+        let (seen, history, _) = judge_peek(
+            HANDLE,
+            answer(Some("aa"), Some(ClipboardSeen::Hidden), None),
+            |_| true,
+        );
+        assert_eq!(seen, Some(ClipboardSeen::Hidden));
+        assert!(history.is_none());
+    }
+
+    #[test]
+    fn this_computer_is_never_an_older_one() {
+        let (_, history, peer) = judge_peek(None, answer(None, None, None), |_| true);
+        assert!(history.is_none());
+        assert!(peer.is_none());
+        let (_, history, _) =
+            judge_peek(None, answer(None, None, Some(HistoryAnswer::Off)), |_| true);
+        assert!(matches!(history, Some(HistoryAnswer::Off)));
+    }
+
+    #[test]
+    fn a_certificate_not_authorized_is_not_believed() {
+        let (seen, history, peer) = judge_peek(
+            HANDLE,
+            answer(
+                Some("bb"),
+                Some(ClipboardSeen::Hidden),
+                Some(HistoryAnswer::Off),
+            ),
+            |_| false,
+        );
+        assert!(matches!(seen, Some(ClipboardSeen::Unavailable(_))));
+        assert!(history.is_none());
+        assert!(peer.is_none(), "its fingerprint is not remembered");
+    }
+
+    #[test]
+    fn a_failed_question_is_shown_as_unavailable() {
+        let (seen, history, peer) = judge_peek(
+            HANDLE,
+            Err(ArrangeError::Unreachable("no route".into())),
+            |_| true,
+        );
+        assert!(matches!(seen, Some(ClipboardSeen::Unavailable(_))));
+        assert!(history.is_none() && peer.is_none());
     }
 }

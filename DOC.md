@@ -131,6 +131,14 @@ contiguous bytes it holds. The sender keeps a window of unacknowledged data in
 flight and goes back to the last acknowledged byte when the receiver repeats an
 acknowledgement or stays silent. A receiver that already has the offered
 content (same hash) answers with `Cancel`.
+A receiver remembers the last transfer it completed per peer and answers a
+repeated `Data` or `Offer` of it with `Ack(transfer, size)`, so a lost final
+acknowledgement does not make the sender time out.
+
+The local clipboard is read once per change: the thread keeps its snapshot
+(files, HTML, text or image, in that order) with its hash and shortened peek
+until the watcher reports a copy (without a watcher it reads every time), and
+`read`, `peek` and `record` are all derived from it.
 
 Text is sent as UTF-8, images as PNG (8 bit RGBA). The hash of an image is taken
 over its pixels, so an image read back from the clipboard is recognized no
