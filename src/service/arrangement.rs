@@ -1,4 +1,5 @@
 use super::*;
+use rustinput_ipc::layout::MAX_REVISION_JUMP;
 
 /// The arrangement of the computers (see [`crate::arrangement`] and
 /// `rustinput_ipc::layout`): shown and changed in the window, sent to the
@@ -340,6 +341,15 @@ impl Service {
                 return;
             }
         };
+        // a revision far ahead would make every later arrangement "older"
+        if layout.revision > self.layout.revision.saturating_add(MAX_REVISION_JUMP) {
+            log::warn!(
+                "arrangement {} from {addr} is too far ahead of this one ({}), ignored",
+                layout.revision,
+                self.layout.revision
+            );
+            return;
+        }
         if layout.revision < self.layout.revision {
             log::info!(
                 "arrangement {} from {addr} is older than this one ({}), kept this one",
@@ -487,10 +497,30 @@ impl Service {
             match (handle, neighbor) {
                 (Some(handle), Some(n)) => self.place_client(handle, n.pos, n.link),
                 (None, Some(n)) => {
+                    // only a computer whose certificate is authorized here
+                    // becomes a client: not whatever an arrangement names
+                    let authorized = is_fingerprint(&machine.id)
+                        && self
+                            .authorized_keys
+                            .read()
+                            .expect("lock")
+                            .contains_key(&machine.id);
+                    if !authorized {
+                        log::info!(
+                            "arrangement: {} is not an authorized computer, not added",
+                            machine.name
+                        );
+                        continue;
+                    }
                     // a computer this one did not know: reached at its name,
                     // its addresses, or where the arrangement came from
                     let handle = self.client_manager.add_client();
-                    let mut ips: Vec<IpAddr> = machine.ips.clone();
+                    let mut ips: Vec<IpAddr> = machine
+                        .ips
+                        .iter()
+                        .copied()
+                        .filter(|ip| usable_ip(*ip))
+                        .collect();
                     if let Some((fp, addr)) = &sender {
                         if *fp == machine.id && !ips.contains(&addr.ip()) {
                             ips.push(addr.ip());
@@ -588,10 +618,48 @@ pub(super) fn bounds(monitors: &[Monitor]) -> Option<(i32, i32)> {
     Some((width, height))
 }
 
+/// whether a peer may send this computer to `ip`: not loopback, unspecified,
+/// multicast or broadcast
+pub(super) fn usable_ip(ip: IpAddr) -> bool {
+    if ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() {
+        return false;
+    }
+    !matches!(ip, IpAddr::V4(v4) if v4.is_broadcast())
+}
+
 /// whether `id` is a certificate fingerprint (32 bytes in hex, with colons)
 pub(super) fn is_fingerprint(id: &str) -> bool {
     id.len() == 95
         && id
             .split(':')
             .all(|b| b.len() == 2 && b.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn addresses_a_peer_may_not_point_this_computer_to() {
+        for ip in [
+            "127.0.0.1",
+            "::1",
+            "0.0.0.0",
+            "::",
+            "224.0.0.1",
+            "255.255.255.255",
+        ] {
+            assert!(!usable_ip(ip.parse().unwrap()), "{ip}");
+        }
+        for ip in ["192.168.1.5", "10.0.0.2", "fe80::1"] {
+            assert!(usable_ip(ip.parse().unwrap()), "{ip}");
+        }
+    }
+
+    #[test]
+    fn only_fingerprints_are_ids_of_authorized_computers() {
+        let fp = vec!["ab"; 32].join(":");
+        assert!(is_fingerprint(&fp));
+        assert!(!is_fingerprint("192.168.1.5"));
+    }
 }

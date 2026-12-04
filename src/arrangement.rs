@@ -367,6 +367,12 @@ impl Arrangement {
         let answer = match message {
             Message::Describe => Message::Description(self.describe()),
             Message::Arrange { mut layout, you } => {
+                // few computers, addresses and edges, sane numbers (0.72.0)
+                if let Err(why) = layout.check_bounds() {
+                    log::warn!("arrangement from {addr} refused: {why}");
+                    let reason = why.to_owned();
+                    return write(stream, &Message::Refused { reason }).await;
+                }
                 // the names and addresses reach the window, the terminal
                 // (`rustinput status`) and agents (`rustinput mcp`)
                 for machine in &mut layout.machines {

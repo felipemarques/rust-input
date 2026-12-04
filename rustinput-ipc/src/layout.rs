@@ -32,8 +32,8 @@ pub struct Monitor {
 /// numbers in the arrangement, and each computer shows them on its monitors
 /// when asked to identify them.
 pub fn monitor_numbers(monitors: &[Monitor]) -> Vec<usize> {
-    let middle = |m: &Monitor| m.y + m.height / 2;
-    let within = |p: i32, m: &Monitor| p >= m.y && p < m.y + m.height;
+    let middle = |m: &Monitor| m.y.saturating_add(m.height / 2);
+    let within = |p: i32, m: &Monitor| p >= m.y && p < m.y.saturating_add(m.height);
     let mut by_height: Vec<usize> = (0..monitors.len()).collect();
     by_height.sort_by_key(|&i| (middle(&monitors[i]), monitors[i].x));
     let mut rows: Vec<Vec<usize>> = Vec::new();
@@ -99,11 +99,11 @@ fn default_port() -> u16 {
 
 impl Machine {
     fn right(&self) -> i32 {
-        self.x + self.width
+        self.x.saturating_add(self.width)
     }
 
     fn bottom(&self) -> i32 {
-        self.y + self.height
+        self.y.saturating_add(self.height)
     }
 }
 
@@ -180,7 +180,7 @@ struct Touch {
 }
 
 fn touch(a: &Machine, b: &Machine) -> Option<Touch> {
-    let near = |p: i32, q: i32| (p - q).abs() <= TOUCHING;
+    let near = |p: i32, q: i32| p.abs_diff(q) <= TOUCHING as u32;
     let (from_y, to_y) = (a.y.max(b.y), a.bottom().min(b.bottom()));
     let (from_x, to_x) = (a.x.max(b.x), a.right().min(b.right()));
     let pos = if to_y > from_y && near(a.right(), b.x) {
@@ -210,11 +210,60 @@ fn span(m: &Machine, pos: Position, from: i32, to: i32) -> Span {
     if length <= 0 {
         return Span::FULL;
     }
-    let at = |p: i32| (p - start) as f64 / length as f64;
+    let at = |p: i32| (p as f64 - start as f64) / length as f64;
     Span::new(at(from), at(to))
 }
 
+/// the most computers an arrangement received may have
+pub const MAX_MACHINES: usize = 32;
+/// the most addresses a computer of an arrangement received may have
+pub const MAX_MACHINE_IPS: usize = 4;
+/// the largest distance of a coordinate from 0, in pixels
+pub const MAX_COORDINATE: i32 = 1_000_000;
+/// the largest size of a desktop, in pixels
+pub const MAX_SIZE: i32 = 100_000;
+/// how far ahead of the one this computer has the revision of an
+/// arrangement received may be
+pub const MAX_REVISION_JUMP: u64 = 1_000_000;
+
 impl Layout {
+    /// Whether an arrangement received from another computer is within
+    /// bounds: few computers, addresses and edges, and coordinates and sizes
+    /// that cannot overflow the arithmetic of the geometry.
+    pub fn check_bounds(&self) -> Result<(), &'static str> {
+        if self.machines.len() > MAX_MACHINES {
+            return Err("too many computers in the arrangement");
+        }
+        if self.whole_edges.len() > self.machines.len() * self.machines.len() {
+            return Err("too many whole edges in the arrangement");
+        }
+        for m in &self.machines {
+            if m.ips.len() > MAX_MACHINE_IPS {
+                return Err("too many addresses for a computer");
+            }
+            if m.x.unsigned_abs() > MAX_COORDINATE as u32
+                || m.y.unsigned_abs() > MAX_COORDINATE as u32
+                || !(0..=MAX_SIZE).contains(&m.width)
+                || !(0..=MAX_SIZE).contains(&m.height)
+            {
+                return Err("a computer of the arrangement is out of bounds");
+            }
+            if m.monitors.len() > MAX_MACHINES {
+                return Err("too many monitors for a computer");
+            }
+            for mon in &m.monitors {
+                if mon.x.unsigned_abs() > MAX_COORDINATE as u32
+                    || mon.y.unsigned_abs() > MAX_COORDINATE as u32
+                    || !(1..=MAX_SIZE).contains(&mon.width)
+                    || !(1..=MAX_SIZE).contains(&mon.height)
+                {
+                    return Err("a monitor of the arrangement is out of bounds");
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn machine(&self, id: &str) -> Option<&Machine> {
         self.machines.iter().find(|m| m.id == id)
     }
@@ -300,6 +349,74 @@ mod tests {
             width,
             height,
         }
+    }
+
+    #[test]
+    fn a_received_arrangement_is_bounded() {
+        let machine = |id: &str, x: i32, width: i32| Machine {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            x,
+            y: 0,
+            width,
+            height: 1080,
+            monitors: Vec::new(),
+            os: String::new(),
+            hostname: None,
+            ips: Vec::new(),
+            port: DEFAULT_PORT,
+        };
+        let layout = |machines: Vec<Machine>| Layout {
+            revision: 1,
+            machines,
+            whole_edges: Vec::new(),
+        };
+        assert!(layout(vec![machine("a", 0, 1920)]).check_bounds().is_ok());
+        let many = (0..=MAX_MACHINES).map(|i| machine(&i.to_string(), 0, 10));
+        assert!(layout(many.collect()).check_bounds().is_err());
+        assert!(
+            layout(vec![machine("a", i32::MAX, 1920)])
+                .check_bounds()
+                .is_err()
+        );
+        assert!(
+            layout(vec![machine("a", 0, i32::MAX)])
+                .check_bounds()
+                .is_err()
+        );
+        let mut ips = machine("a", 0, 10);
+        ips.ips = vec!["10.0.0.1".parse().unwrap(); MAX_MACHINE_IPS + 1];
+        assert!(layout(vec![ips]).check_bounds().is_err());
+        let mut edges = layout(vec![machine("a", 0, 10)]);
+        edges.whole_edges = vec![["a".into(), "a".into()]; 2];
+        assert!(edges.check_bounds().is_err());
+    }
+
+    #[test]
+    fn extreme_values_do_not_overflow() {
+        let huge = Machine {
+            id: "a".into(),
+            name: "a".into(),
+            x: i32::MAX,
+            y: i32::MAX,
+            width: i32::MAX,
+            height: i32::MAX,
+            monitors: Vec::new(),
+            os: String::new(),
+            hostname: None,
+            ips: Vec::new(),
+            port: DEFAULT_PORT,
+        };
+        let mut other = huge.clone();
+        other.id = "b".into();
+        other.x = i32::MIN;
+        let layout = Layout {
+            revision: 1,
+            machines: vec![huge, other],
+            whole_edges: Vec::new(),
+        };
+        let _ = layout.neighbors("a");
+        let _ = monitor_numbers(&[monitor(i32::MAX, i32::MAX, i32::MAX, i32::MAX)]);
     }
 
     #[test]
