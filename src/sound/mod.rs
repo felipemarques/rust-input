@@ -866,13 +866,12 @@ impl Sender {
     /// sending started again under that key goes on from there (a listening
     /// computer older than 0.56.0 hands out the same stream again).
     ///
-    /// The thread ends away from the caller ([`await_teardowns`]); a datagram
-    /// in flight at that moment may have used the number `next` holds, so
-    /// the one after it is given: a number skipped is harmless, one repeated
-    /// is not.
+    /// The thread ends away from the caller ([`await_teardowns`]): the
+    /// numbers are closed here at once ([`claim`]), so whatever it still
+    /// sends was numbered before the one given, and no number comes twice.
     pub(crate) fn finish(self) -> (StreamId, u32) {
         let stream = self.target.lock().expect("lock").stream;
-        let next = self.next.load(Ordering::Relaxed).saturating_add(1);
+        let next = self.next.swap(CLOSED, Ordering::SeqCst);
         drop(self);
         (stream, next)
     }
@@ -907,6 +906,25 @@ impl Drop for Sender {
     }
 }
 
+/// [`Sender::next`] once [`Sender::finish`] took the numbers: none is
+/// handed out any more (nor this one: a stream that got this far ran out)
+const CLOSED: u32 = u32::MAX;
+
+/// The number for the next datagram, taken in one step with the finishing
+/// ([`Sender::finish`]), which takes what is left: `None` once it did.
+fn claim(next: &AtomicU32) -> Option<u32> {
+    let mut n = next.load(Ordering::SeqCst);
+    loop {
+        if n == CLOSED {
+            return None;
+        }
+        match next.compare_exchange_weak(n, n + 1, Ordering::SeqCst, Ordering::SeqCst) {
+            Ok(_) => return Some(n),
+            Err(now) => n = now,
+        }
+    }
+}
+
 /// a UDP socket of the family of `to`
 fn socket_for(to: &SocketAddr) -> std::io::Result<UdpSocket> {
     UdpSocket::bind(if to.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" })
@@ -930,11 +948,14 @@ fn send(
         let mut to = target.lock().expect("lock").to;
         let mut socket = socket_for(&to).map_err(|e| e.to_string())?;
         let mut pcm = [0u8; PCM_BYTES];
-        let mut number = next.load(Ordering::Relaxed);
         let mut warned = false;
         while !stop.load(Ordering::Relaxed) {
             capture.read(&mut pcm)?;
             feed.lock().expect("lock").mix_into(&mut pcm);
+            // a key is for one stream, whose numbers never come back
+            let Some(number) = claim(&next) else {
+                break;
+            };
             let (now_to, datagram) = {
                 let target = target.lock().expect("lock");
                 (target.to, target.seal.seal(number, &pcm))
@@ -953,11 +974,6 @@ fn send(
                     warned = true;
                 }
             }
-            // a key is for one stream, whose numbers never come back
-            number = number
-                .checked_add(1)
-                .ok_or("the stream ran out of numbers")?;
-            next.store(number, Ordering::Relaxed);
         }
         Ok(())
     }
@@ -1053,6 +1069,20 @@ mod tests {
         sources.clear();
         collect_turn(&mut sources, &mut turn);
         assert!(turn.is_empty());
+    }
+
+    #[test]
+    fn no_number_is_handed_out_twice_across_a_finish() {
+        let next = AtomicU32::new(7);
+        assert_eq!(claim(&next), Some(7));
+        assert_eq!(claim(&next), Some(8));
+        // finishing takes what is left: the sending thread gets no more
+        assert_eq!(next.swap(CLOSED, Ordering::SeqCst), 9);
+        assert_eq!(claim(&next), None);
+        // a stream at the end of its numbers stops instead of wrapping
+        let next = AtomicU32::new(CLOSED - 1);
+        assert_eq!(claim(&next), Some(CLOSED - 1));
+        assert_eq!(claim(&next), None);
     }
 
     #[test]
