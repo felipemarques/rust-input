@@ -45,7 +45,7 @@ Version 1.0.0 (December 2026) is the first stable one, after a review of the who
 | 🧭 The tray icon shows where the mouse and keyboard are, and its menu moves them to any computer | ✅ ²⁵ | ✅ ²⁵ | ✅ ²⁵ | — |
 | ⏸️ Pause from the tray icon, the window or the radial menu; the other computers see it paused | ✅ ¹² | ✅ ¹² | ✅ ² | ✅ ² |
 | 🔐 Lock the screen of another computer, or of all of them at once, from the radial menu | ✅ ¹³ | ✅ ¹³ | ✅ ¹⁴ | ✅ ¹⁴ |
-| 🔓 Type the password on the lock screen and the screen to log on, answer the prompts of User Account Control | ✅ ¹⁵ | — | — | — |
+| 🔓 Type the password on the lock screen and the screen to log on, answer the prompts of User Account Control | ✅ ¹⁵ | ✅ ³⁰ | — | — |
 | 🌗 Light or dark windows, or as the system (`theme`) | ✅ ⁸ | ✅ ⁸ | ✅ ² | ✅ ² |
 | 🌍 In English, Español, Français, Italiano, Português (Brasil), Русский, العربية, 中文 and 日本語 | ✅ ¹⁰ | ✅ ¹⁰ | ✅ ² | ✅ ² |
 | ⬆️ Tells of new versions, if you want it to: a sign on the tray icon and a notification; on Windows it updates with one click | ✅ ¹⁰ | ✅ ¹⁰ | ✅ ² | ✅ ² |
@@ -102,6 +102,8 @@ menu.
 ²⁷ New in 0.45.0: tested in automated runs on Linux (X11), not yet by hand.
 ²⁸ New in 0.46.0: tested in automated runs between two Linux (X11) computers, not yet by hand.
 ²⁹ New in 0.62.0: tested in automated runs on Linux (X11), not yet by hand; on Windows only built by CI.
+³⁰ New in 1.1.0, the screen to log on with LightDM (Linux Mint, for one), see [Screen to log on (Linux)](#screen-to-log-on-linux):
+tested in automated runs with a stand-in for LightDM, not yet by hand.
 
 <p align="center">
   <img src="screenshots/main-window.png" width="820" alt="The Computers page of RustInput: this computer, its status and a connection">
@@ -408,6 +410,22 @@ computer, as Synergy and Mouse Without Borders do.
 
 Only the computers you authorized can type there, as they already can while Windows is unlocked, and they still need
 the password. RustInput installed without the service (`-NoService`, or by hand) does not reach those screens.
+
+## Screen to log on (Linux)
+
+On Linux with LightDM (the screen to log on of Linux Mint, among others) and X11, turn on **Also at the login screen**
+in **Preferences** (or run `rustinput login-screen enable`). It asks for the administrator password once. After a
+restart, or after logging off, RustInput already runs at the screen to log on, with your settings and your
+certificate: the other computers find it, move the pointer and type the password there, and the mouse and keyboard
+of this computer go to them.
+
+- There only the mouse and the keyboard are shared: no clipboard, files, sound or commands of the configuration.
+- When you log on, it stops and your own RustInput takes over: turning this on also starts RustInput with the session.
+- Only one user of the computer can have it, and only an administrator can turn it on. While the screen to log on is
+  shown, programs of that user could read what is typed there, so on a computer shared with other people leave it off.
+- Not with GDM or SDDM, nor on Wayland, yet; with an encrypted home folder it does nothing (the settings are not
+  readable before logging on).
+- `rustinput login-screen disable` (or the switch) removes it; `rustinput login-screen status` says whether it is on.
 
 ## Pausing
 
