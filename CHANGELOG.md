@@ -7,6 +7,10 @@ Writing an entry: a `- ` line per change people will notice, in plain words, und
 between backticks. Each change is translated like the texts of the program: `cargo run -p rustinput-i18n --example
 update-po` puts it in `po/` (context `changelog`), and the window shows it in the language of the windows.
 
+## 1.0.0
+
+- RustInput 1.0.0, the first stable version: the whole program was reviewed for bugs, performance and security, and fixed in versions 0.67.0 to 0.72.0.
+
 ## 0.72.0
 
 - Security review: a file offered with an impossible date no longer stops the service; what a transfer left out is limited and shown as plain text; an empty offer is refused; and two transfers that arrive at the same moment with the same number get folders of their own.

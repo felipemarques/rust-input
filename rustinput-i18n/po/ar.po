@@ -1617,390 +1617,395 @@ msgstr "أشر إلى إجراء ثم أفلِت"
 
 #: CHANGELOG.md:12
 msgctxt "changelog"
+msgid "RustInput 1.0.0, the first stable version: the whole program was reviewed for bugs, performance and security, and fixed in versions 0.67.0 to 0.72.0."
+msgstr "RustInput 1.0.0، أول إصدار مستقر: رُوجع البرنامج كله بحثًا عن الأخطاء ومن حيث الأداء والأمان، وأُصلح في الإصدارات من 0.67.0 إلى 0.72.0."
+
+#: CHANGELOG.md:16
+msgctxt "changelog"
 msgid "Security review: a file offered with an impossible date no longer stops the service; what a transfer left out is limited and shown as plain text; an empty offer is refused; and two transfers that arrive at the same moment with the same number get folders of their own."
 msgstr "مراجعة أمنية: لم يعد ملف يُعرض بتاريخ مستحيل يوقف الخدمة؛ وما تركه النقل خارجه محدود ويُعرض نصًا عاديًا؛ ويُرفض العرض الفارغ؛ ولكل نقلين يصلان في اللحظة نفسها بالرقم نفسه مجلداهما الخاصان."
 
-#: CHANGELOG.md:13
+#: CHANGELOG.md:17
 msgctxt "changelog"
 msgid "Names, versions and messages that come from other computers, including those listed under \"On this network\", are shown as plain text and can no longer put links or formatting in the window."
 msgstr "تُعرض الأسماء والإصدارات والرسائل القادمة من أجهزة كمبيوتر أخرى، بما فيها المدرجة تحت «على هذه الشبكة»، نصًا عاديًا، ولم يعد بإمكانها وضع روابط أو تنسيق في النافذة."
 
-#: CHANGELOG.md:14
+#: CHANGELOG.md:18
 msgctxt "changelog"
 msgid "A key, a button or a scroll out of range sent by another computer is ignored instead of stopping the service on Wayland or X11; very large scrolls are limited."
 msgstr "يُتجاهل مفتاح أو زر أو تمرير خارج النطاق يرسله جهاز كمبيوتر آخر بدل أن يوقف الخدمة على Wayland أو X11؛ وتُحدَّد عمليات التمرير الكبيرة جدًا."
 
-#: CHANGELOG.md:15
+#: CHANGELOG.md:19
 msgctxt "changelog"
 msgid "Windows: a key let go right after Windows refused the input (as when a window of the administrator opens) is no longer lost, and an unknown key no longer fills the log."
 msgstr "Windows: لم يعد المفتاح الذي يُترك مباشرة بعد أن ترفض Windows الإدخال (كما عند فتح نافذة المسؤول) يضيع، ولم يعد مفتاح غير معروف يملأ السجل."
 
-#: CHANGELOG.md:16
+#: CHANGELOG.md:20
 msgctxt "changelog"
 msgid "An arrangement received from another computer has at most 32 computers and adds only computers already authorized here; locking, identifying and arranging go only to a computer whose certificate is known."
 msgstr "الترتيب الذي يصل من جهاز كمبيوتر آخر يضم 32 جهازًا على الأكثر، ولا يضيف إلا أجهزة مخوّلة هنا مسبقًا؛ ولا يصل القفل والتعريف والترتيب إلا إلى جهاز شهادته معروفة."
 
-#: CHANGELOG.md:17
+#: CHANGELOG.md:21
 msgctxt "changelog"
 msgid "A flood of connection attempts from strangers no longer slows the mouse and the keyboard nor fills the log; on Windows the log of the service starts a new file at 10 MB."
 msgstr "لم يعد سيل من محاولات الاتصال من غرباء يبطئ الماوس ولوحة المفاتيح ولا يملأ السجل؛ وفي Windows يبدأ سجل الخدمة ملفًا جديدًا عند 10 MB."
 
-#: CHANGELOG.md:18
+#: CHANGELOG.md:22
 msgctxt "changelog"
 msgid "Strangers can no longer use up the pairing code attempts of everyone, nor take over or hide a computer listed under \"On this network\"."
 msgstr "لم يعد بإمكان الغرباء استنفاد محاولات رمز الاقتران للجميع، ولا الاستيلاء على جهاز مدرج تحت «على هذه الشبكة» أو إخفائه."
 
-#: CHANGELOG.md:19
+#: CHANGELOG.md:23
 msgctxt "changelog"
 msgid "Updating on Windows protects the folder of the program before installing the service and checks that the signature is of the version being installed; the self-update refuses oversized answers and gives up after 30 minutes."
 msgstr "يحمي التحديث على Windows مجلد البرنامج قبل تثبيت الخدمة ويتحقق من أن التوقيع يخص الإصدار الذي يجري تثبيته؛ ويرفض التحديث الذاتي الردود كبيرة الحجم ويتوقف بعد 30 دقيقة."
 
-#: CHANGELOG.md:20
+#: CHANGELOG.md:24
 msgctxt "changelog"
 msgid "The `send_files` tool of the MCP server refuses hidden files and folders, such as `.ssh`."
 msgstr "ترفض الأداة `send_files` في خادم MCP الملفات والمجلدات المخفية، مثل `.ssh`."
 
-#: CHANGELOG.md:24
+#: CHANGELOG.md:28
 msgctxt "changelog"
 msgid "Scrolling from Windows into Linux follows the touchpad and the wheel: a light touchpad scroll no longer jumps a whole notch at every move, and a fast spin of the wheel scrolls as far as it should."
 msgstr "التمرير من Windows إلى Linux يتبع لوحة اللمس والعجلة: لم يعد تمرير خفيف بلوحة اللمس يقفز درجة كاملة عند كل حركة، ودوران سريع للعجلة يمرّر بالقدر الذي ينبغي."
 
-#: CHANGELOG.md:25
+#: CHANGELOG.md:29
 msgctxt "changelog"
 msgid "Scrolling with a touchpad from a Mac or from Wayland into Windows goes as far as it should; it went about 8 times too little."
 msgstr "التمرير بلوحة اللمس من Mac أو من Wayland إلى Windows يصل إلى حيث ينبغي؛ وكان يصل إلى نحو ثُمن ذلك."
 
-#: CHANGELOG.md:26
+#: CHANGELOG.md:30
 msgctxt "changelog"
 msgid "Windows: a key or a button let go while many movements are coming at once is no longer lost, which left it held on the other computer."
 msgstr "Windows: لم يعد مفتاح أو زر يُفلت أثناء وصول حركات كثيرة دفعة واحدة يضيع، وكان ذلك يتركه مضغوطًا على الحاسوب الآخر."
 
-#: CHANGELOG.md:27
+#: CHANGELOG.md:31
 msgctxt "changelog"
 msgid "`rustinput status --waybar` no longer prints without end when the service is newer than the command."
 msgstr "لم يعد `rustinput status --waybar` يطبع بلا نهاية عندما تكون الخدمة أحدث من الأمر."
 
-#: CHANGELOG.md:28
+#: CHANGELOG.md:32
 msgctxt "changelog"
 msgid "The configuration file is written in one step, so whoever reads it at that moment never finds it empty, and a change saved by an editor that replaces the file is noticed too."
 msgstr "يُكتب ملف الإعدادات دفعة واحدة، فمن يقرؤه في تلك اللحظة لا يجده فارغًا أبدًا، ويُلاحَظ أيضًا التغيير الذي يحفظه محرر يستبدل الملف."
 
-#: CHANGELOG.md:29
+#: CHANGELOG.md:33
 msgctxt "changelog"
 msgid "Less processor while the mouse moves: on Linux the raw movements are read only while the pointer can leave for another computer, and on Windows the movements of the other computer are injected together."
 msgstr "معالج أقل أثناء تحريك الفأرة: في Linux لا تُقرأ الحركات الخام إلا ما دام المؤشر يستطيع الانتقال إلى حاسوب آخر، وفي Windows تُحقن حركات الحاسوب الآخر معًا."
 
-#: CHANGELOG.md:33
+#: CHANGELOG.md:37
 msgctxt "changelog"
 msgid "When sending to another computer fails and a new connection to it is made right away, the end of the old connection no longer closes the new one, which made the mouse come back and the connection start over."
 msgstr "عندما يخفق الإرسال إلى حاسوب آخر ويُفتح اتصال جديد به فورًا، لم تعد نهاية الاتصال القديم تُغلق الجديد، وكان ذلك يُعيد الفأرة ويبدأ الاتصال من جديد."
 
-#: CHANGELOG.md:34
+#: CHANGELOG.md:38
 msgctxt "changelog"
 msgid "A short stall of the network, up to 3 seconds, no longer lets go of the keys held and drops the other computer; before, 1 second was enough."
 msgstr "توقف الشبكة لمدة قصيرة، حتى 3 ثوانٍ، لم يعد يُفلت المفاتيح المضغوطة ولا يقطع الحاسوب الآخر؛ ومن قبل كانت ثانية واحدة تكفي."
 
-#: CHANGELOG.md:35
+#: CHANGELOG.md:39
 msgctxt "changelog"
 msgid "Finding the computers on the network no longer keeps a processor core busy after an error of the network."
 msgstr "لم يعد البحث عن الحواسيب في الشبكة يُبقي نواة من المعالج مشغولة بعد خطأ في الشبكة."
 
-#: CHANGELOG.md:36
+#: CHANGELOG.md:40
 msgctxt "changelog"
 msgid "An event that arrives late for a computer just removed from the list no longer stops the RustInput service."
 msgstr "لم يعد حدث يصل متأخرًا لحاسوب أُزيل للتو من القائمة يوقف خدمة RustInput."
 
-#: CHANGELOG.md:37
+#: CHANGELOG.md:41
 msgctxt "changelog"
 msgid "The monitors of this computer are read at most every 5 seconds, and when the window shows the arrangement, instead of at every question of another computer."
 msgstr "تُقرأ شاشات هذا الحاسوب مرة كل 5 ثوانٍ على الأكثر، وعندما تعرض النافذة الترتيب، بدلًا من قراءتها عند كل سؤال من حاسوب آخر."
 
-#: CHANGELOG.md:41
+#: CHANGELOG.md:45
 msgctxt "changelog"
 msgid "When the RustInput service does not start, the window gives up after 10 seconds; before, an invisible RustInput could stay waiting forever, and opening RustInput again showed nothing."
 msgstr "عندما لا تبدأ خدمة RustInput، تستسلم النافذة بعد 10 ثوانٍ؛ ومن قبل كان RustInput غير مرئي قد يبقى منتظرًا إلى الأبد، ولم يكن فتح RustInput من جديد يُظهر شيئًا."
 
-#: CHANGELOG.md:42
+#: CHANGELOG.md:46
 msgctxt "changelog"
 msgid "The window keeps working when the service sends something it does not know (right after an update, say); before, it closed."
 msgstr "تستمر النافذة في العمل عندما ترسل الخدمة شيئًا لا تعرفه (بعد تحديث مباشرةً مثلًا)؛ ومن قبل كانت تُغلق."
 
-#: CHANGELOG.md:43
+#: CHANGELOG.md:47
 msgctxt "changelog"
 msgid "Quitting RustInput no longer hangs on a service that does not stop: after 5 seconds it is ended."
 msgstr "لم يعد الخروج من RustInput يتعلق بخدمة لا تتوقف: بعد 5 ثوانٍ تُنهى."
 
-#: CHANGELOG.md:44
+#: CHANGELOG.md:48
 msgctxt "changelog"
 msgid "The switches \"The whole edge\" of the arrangement are no longer rebuilt under the pointer while they are clicked."
 msgstr "لم تعد مفاتيح \"الحافة بأكملها\" في الترتيب يُعاد بناؤها تحت المؤشر أثناء النقر عليها."
 
-#: CHANGELOG.md:45
+#: CHANGELOG.md:49
 msgctxt "changelog"
 msgid "The window uses less processor while it is hidden or minimized, and the clipboard history shows its images without decoding them again at every change."
 msgstr "تستهلك النافذة معالجًا أقل وهي مخفية أو مصغّرة، ويعرض سجل الحافظة صوره دون فك ترميزها من جديد عند كل تغيير."
 
-#: CHANGELOG.md:49
+#: CHANGELOG.md:53
 msgctxt "changelog"
 msgid "Files: deleting a large received folder, or canceling a transfer, no longer holds up the mouse and the keyboard while the files are removed."
 msgstr "الملفات: حذف مجلد كبير مُستلم، أو إلغاء نقل، لم يعد يوقف الفأرة ولوحة المفاتيح أثناء إزالة الملفات."
 
-#: CHANGELOG.md:50
+#: CHANGELOG.md:54
 msgctxt "changelog"
 msgid "Files: with nothing being transferred, RustInput no longer goes through the list of past transfers four times a second, which used processor with a long list."
 msgstr "الملفات: حين لا يُنقل شيء، لم يعد RustInput يمرّ على قائمة عمليات النقل السابقة أربع مرات في الثانية، وكان ذلك يستهلك المعالج مع قائمة طويلة."
 
-#: CHANGELOG.md:51
+#: CHANGELOG.md:55
 msgctxt "changelog"
 msgid "Files: sending more than a million items stops right away with the same message, instead of after going through all of them."
 msgstr "الملفات: إرسال أكثر من مليون عنصر يتوقف فورًا بالرسالة نفسها، بدلًا من التوقف بعد المرور عليها كلها."
 
-#: CHANGELOG.md:52
+#: CHANGELOG.md:56
 msgctxt "changelog"
 msgid "Clipboard: what was copied is read again only after a new copy, not every 2 seconds for the Clipboards tab and for each other computer; an image too large for the history is no longer converted just to be left out."
 msgstr "الحافظة: ما نُسخ لا يُقرأ من جديد إلا بعد نسخ جديد، لا كل ثانيتين من أجل تبويب الحوافظ ومن أجل كل حاسوب آخر؛ ولم تعد الصورة الأكبر من أن تُحفظ في السجل تُحوَّل لمجرد أن تُستبعد."
 
-#: CHANGELOG.md:53
+#: CHANGELOG.md:57
 msgctxt "changelog"
 msgid "Clipboard: when the last confirmation of a copy is lost on the way, the other computer no longer reports a failure after 5 seconds."
 msgstr "الحافظة: عندما يضيع آخر تأكيد لنسخة في الطريق، لم يعد الحاسوب الآخر يبلغ عن إخفاق بعد 5 ثوانٍ."
 
-#: CHANGELOG.md:57
+#: CHANGELOG.md:61
 msgctxt "changelog"
 msgid "Sound: when the speakers or the microphone of the computer that listens stop working, RustInput tries them again every 10 seconds instead of hundreds of times a second, and the message about it goes away once the sound plays again."
 msgstr "الصوت: عندما تتوقف مكبرات الصوت أو الميكروفون في الحاسوب الذي يستمع عن العمل، يعيد RustInput المحاولة كل 10 ثوانٍ بدلًا من مئات المرات في الثانية، وتختفي الرسالة عن ذلك بمجرد أن يعود الصوت."
 
-#: CHANGELOG.md:58
+#: CHANGELOG.md:62
 msgctxt "changelog"
 msgid "Sound: when another program holds the port for listening, RustInput tries again every 10 seconds; before, it gave up until it was restarted."
 msgstr "الصوت: عندما يشغل برنامج آخر منفذ الاستماع، يعيد RustInput المحاولة كل 10 ثوانٍ؛ وكان من قبل يتوقف حتى تتم إعادة تشغيله."
 
-#: CHANGELOG.md:59
+#: CHANGELOG.md:63
 msgctxt "changelog"
 msgid "Sound: the sending goes on when the address of the computer that listens changes between IPv4 and IPv6."
 msgstr "الصوت: يستمر الإرسال عندما يتغير عنوان الحاسوب الذي يستمع بين IPv4 وIPv6."
 
-#: CHANGELOG.md:60
+#: CHANGELOG.md:64
 msgctxt "changelog"
 msgid "Sound: listening uses less processor while nothing plays."
 msgstr "الصوت: يستهلك الاستماع معالجًا أقل حين لا يُشغَّل شيء."
 
-#: CHANGELOG.md:61
+#: CHANGELOG.md:65
 msgctxt "changelog"
 msgid "\"Identify monitors\" works again after a failure while showing the numbers; before, it did nothing until RustInput was restarted."
 msgstr "يعمل \"تعريف الشاشات\" من جديد بعد إخفاق في عرض الأرقام؛ وكان من قبل لا يفعل شيئًا حتى تتم إعادة تشغيل RustInput."
 
-#: CHANGELOG.md:65
+#: CHANGELOG.md:69
 msgctxt "changelog"
 msgid "When the other computer goes to sleep or is switched off, RustInput no longer keeps a processor core busy until it comes back; the connection is closed after 10 seconds."
 msgstr "عندما ينام الحاسوب الآخر أو يُطفأ، لم يعد RustInput يُبقي نواة من المعالج مشغولة حتى يعود؛ إذ يُغلق الاتصال بعد 10 ثوانٍ."
 
-#: CHANGELOG.md:69
+#: CHANGELOG.md:73
 msgctxt "changelog"
 msgid "Windows: the windows of RustInput open centered on the screen with the mouse pointer, as on Linux; before, they opened near the top left corner of the main screen."
 msgstr "ويندوز: تُفتح نوافذ RustInput في وسط الشاشة التي فيها مؤشر الفأرة، كما في لينكس؛ وكانت تُفتح من قبل قرب الزاوية العلوية اليسرى من الشاشة الرئيسية."
 
-#: CHANGELOG.md:73
+#: CHANGELOG.md:77
 msgctxt "changelog"
 msgid "Linux: the first time a window of RustInput opens it is centered too; with 0.65.0 it could open off center, toward the bottom right of the screen."
 msgstr "لينكس: تُفتح نافذة RustInput في المنتصف في المرة الأولى أيضًا؛ ومع الإصدار 0.65.0 كان يمكن أن تُفتح بعيدًا عن المنتصف، نحو أسفل يمين الشاشة."
 
-#: CHANGELOG.md:77
+#: CHANGELOG.md:81
 msgctxt "changelog"
 msgid "Linux: the windows of RustInput open centered on the screen with the mouse pointer; with Cinnamon, a window shown again from the system tray no longer opens with its title bar under a panel."
 msgstr "لينكس: تُفتح نوافذ RustInput في وسط الشاشة التي فيها مؤشر الفأرة؛ وفي Cinnamon لم تعد النافذة التي تُعرض من جديد من صينية النظام تُفتح وشريط عنوانها تحت لوحة."
 
-#: CHANGELOG.md:81
+#: CHANGELOG.md:85
 msgctxt "changelog"
 msgid "Shared sound: the computer that sends can send its microphone too (Preferences > Sound > Send my microphone too), mixed with its sound: with the other computer putting the sound into a microphone, an AI, a call or a recording there hears the sound and the voice of this computer. Off by default."
 msgstr "الصوت المشترك: يمكن للحاسوب الذي يرسل أن يرسل ميكروفونه أيضاً (التفضيلات > الصوت > إرسال الميكروفون الخاص بي أيضاً)، ممزوجاً بصوته: وعندما يُدخل الحاسوب الآخر الصوت في ميكروفون، يسمع الذكاء الاصطناعي أو المكالمة أو التسجيل هناك صوت هذا الحاسوب وصوتك. متوقف افتراضياً."
 
-#: CHANGELOG.md:85
+#: CHANGELOG.md:89
 msgctxt "changelog"
 msgid "Shared sound: the computer that listens can put the sound of the others into a microphone of its own instead of its speakers (Preferences > Sound > Put their sound into a microphone here), for calls, streams and recordings in other programs, and the computers that send keep playing it. Linux makes the microphone \"RustInput\" by itself; Windows needs the free virtual audio cable VB-CABLE, whose \"CABLE Output\" is then the microphone."
 msgstr "الصوت المشترك: يمكن للحاسوب الذي يستمع أن يُدخل صوت الحواسيب الأخرى في ميكروفون خاص به بدلاً من مكبرات الصوت (التفضيلات > الصوت > إدخال صوتها في ميكروفون هنا)، للمكالمات والبث والتسجيلات في البرامج الأخرى، وتواصل الحواسيب المُرسِلة تشغيله. ينشئ Linux الميكروفون \"RustInput\" بنفسه؛ أما Windows فيحتاج إلى كابل الصوت الافتراضي المجاني VB-CABLE، ويصبح \"CABLE Output\" فيه هو الميكروفون."
 
-#: CHANGELOG.md:89
+#: CHANGELOG.md:93
 msgctxt "changelog"
 msgid "The icon in the system tray can be hidden (Preferences > Appearance > Show the icon in the system tray): RustInput keeps running, closing its window only hides it, and opening RustInput again from the applications menu or the Start menu shows the window."
 msgstr "يمكن إخفاء الأيقونة في صينية النظام (التفضيلات > المظهر > إظهار الأيقونة في صينية النظام): يبقى RustInput قيد التشغيل، وإغلاق نافذته يخفيها فقط، وفتح RustInput مرة أخرى من قائمة التطبيقات أو من قائمة ابدأ يُظهر النافذة."
 
-#: CHANGELOG.md:93
+#: CHANGELOG.md:97
 msgctxt "changelog"
 msgid "Windows: \"Update now\" installs only files whose signature the installed RustInput checked, as on Linux; before, it trusted the checksum that GitHub tells, which does not show files replaced in a release."
 msgstr "ويندوز: «حدِّث الآن» لا يثبّت إلا ملفات تحقّق RustInput المثبّت من توقيعها، كما في لينكس؛ في السابق كان يثق بالمجموع الذي يذكره GitHub، وهو لا يكشف الملفات المستبدلة في إصدار."
 
-#: CHANGELOG.md:97
+#: CHANGELOG.md:101
 msgctxt "changelog"
 msgid "Windows: with `login_screen = false` in the configuration, RustInput runs for an administrator without administrator rights, like the other programs of the user, so windows of programs run as administrator are out of its reach then (by default, working at the lock screen, they are not)."
 msgstr "ويندوز: مع `login_screen = false` في الإعدادات، يعمل RustInput للمسؤول دون صلاحيات المسؤول، مثل باقي برامج المستخدم، فتصبح نوافذ البرامج المشغّلة كمسؤول خارج متناوله (في الوضع الافتراضي، عند العمل في شاشة القفل، لا تكون كذلك)."
 
-#: CHANGELOG.md:98
+#: CHANGELOG.md:102
 msgctxt "changelog"
 msgid "Windows: the installer always installs into Program Files, and the folder of RustInput can only be changed by the administrators (the service runs what is in it)."
 msgstr "ويندوز: يثبّت المثبّت دائمًا في Program Files، ولا يستطيع تغيير مجلد RustInput إلا المسؤولون (فالخدمة تشغّل ما فيه)."
 
-#: CHANGELOG.md:102
+#: CHANGELOG.md:106
 msgctxt "changelog"
 msgid "Someone on the network without authorization can no longer keep your computers from connecting by starting connections and never finishing them, nor fill the memory of RustInput or the list of computers found on the network."
 msgstr "لم يعد بإمكان شخص على الشبكة بلا تفويض منع حواسيبك من الاتصال ببدء اتصالات لا يُكملها أبدًا، ولا ملء ذاكرة RustInput أو قائمة الحواسيب المكتشفة على الشبكة."
 
-#: CHANGELOG.md:106
+#: CHANGELOG.md:110
 msgctxt "changelog"
 msgid "Files: an offer whose sizes do not add up, or of more than a million items, is refused; before, one could get past the check of the free space and fill the disk, or freeze RustInput for hours."
 msgstr "الملفات: يُرفض العرض الذي لا تتطابق أحجامه أو الذي يضم أكثر من مليون عنصر؛ في السابق كان قادرًا على تجاوز فحص المساحة الحرة وملء القرص، أو تجميد RustInput لساعات."
 
-#: CHANGELOG.md:107
+#: CHANGELOG.md:111
 msgctxt "changelog"
 msgid "Files: inside a folder you send, a link to a file outside that folder is left out (and said so); a link you pick yourself is still sent."
 msgstr "الملفات: داخل مجلد ترسله، يُستبعد الرابط إلى ملف خارج ذلك المجلد (ويُذكر ذلك)؛ أما الرابط الذي تختاره بنفسك فلا يزال يُرسل."
 
-#: CHANGELOG.md:108
+#: CHANGELOG.md:112
 msgctxt "changelog"
 msgid "Files: a transfer kept to go on with, put aside by a new one, shows up as interrupted, so you can remove it."
 msgstr "الملفات: يظهر النقل المحفوظ للمتابعة، الذي أزاحه نقل جديد، على أنه متوقف، كي تتمكن من إزالته."
 
-#: CHANGELOG.md:112
+#: CHANGELOG.md:116
 msgctxt "changelog"
 msgid "A computer switched off in the list can no longer switch itself back on by sending an arrangement, nor look at or take the clipboard of this one, lock its screen or show the numbers of its monitors."
 msgstr "لم يعد الحاسوب المعطَّل في القائمة قادرًا على إعادة تفعيل نفسه بإرسال ترتيب، ولا على رؤية حافظة هذا الحاسوب أو أخذها، ولا على قفل شاشته أو إظهار أرقام شاشاته."
 
-#: CHANGELOG.md:113
+#: CHANGELOG.md:117
 msgctxt "changelog"
 msgid "Removing the authorization of a computer now ends its connections at once: before, the connections it already had went on (mouse, keyboard, clipboard and files) until it disconnected by itself."
 msgstr "إلغاء تفويض حاسوب يُنهي الآن اتصالاته فورًا: في السابق كانت الاتصالات التي لديه تستمر (الفأرة ولوحة المفاتيح والحافظة والملفات) إلى أن ينقطع من تلقاء نفسه."
 
-#: CHANGELOG.md:117
+#: CHANGELOG.md:121
 msgctxt "changelog"
 msgid "Shared sound: the computer with the headphones hands out a new key every few seconds, so a computer that starts sending again never reuses one. Before, someone capturing the network could decode or forge parts of the sound in that case; a sound recorded on the way can no longer be played again either."
 msgstr "الصوت المشترك: الحاسوب المتصل بسماعات الرأس يسلّم مفتاحًا جديدًا كل بضع ثوانٍ، فلا يعيد حاسوب يستأنف إرسال الصوت استخدام مفتاح أبدًا. في السابق، كان من يلتقط الشبكة قادرًا في هذه الحالة على فك أجزاء من الصوت أو تزويرها؛ ولم يعد ممكنًا أيضًا إعادة تشغيل صوت سُجِّل في الطريق."
 
-#: CHANGELOG.md:121
+#: CHANGELOG.md:125
 msgctxt "changelog"
 msgid "Linux: \"Update now\" installs only the signed files of the version it announces, newer than the running one: the signed files of an older version can no longer be put in their place to bring that version back."
 msgstr "لينكس: «حدِّث الآن» يثبّت فقط الملفات الموقّعة للإصدار الذي يعلنه، الأحدث من الإصدار العامل: لم يعد ممكنًا وضع الملفات الموقّعة لإصدار أقدم مكانها لإعادة ذلك الإصدار."
 
-#: CHANGELOG.md:122
+#: CHANGELOG.md:126
 msgctxt "changelog"
 msgid "Linux: RustInput started from the terminal of another AppImage no longer takes that AppImage for its own (an update could have replaced it)."
 msgstr "لينكس: لم يعد RustInput الذي يُشغَّل من طرفية AppImage آخر يعدّ ذلك الـ AppImage ملكه (كان التحديث قد يستبدله)."
 
-#: CHANGELOG.md:126
+#: CHANGELOG.md:130
 msgctxt "changelog"
 msgid "The connection for mouse, keyboard and clipboard now takes only its modern encryption (AES-GCM): an older and weaker kind it still allowed, never used in practice, is refused. Lan Mouse and older versions of RustInput still connect."
 msgstr "اتصال الفأرة ولوحة المفاتيح والحافظة يقبل الآن تشفيره الحديث فقط (AES-GCM): نوع أقدم وأضعف كان لا يزال يسمح به، ولم يُستخدم عمليًا قط، صار مرفوضًا. ولا يزال Lan Mouse والإصدارات السابقة من RustInput تتصل."
 
-#: CHANGELOG.md:130
+#: CHANGELOG.md:134
 msgctxt "changelog"
 msgid "A computer switched off in the list of connections can no longer control this one either (it could before): switched off, neither controls the other, and it does not fill the clipboard of this one or get its sound. Its window says that this computer switched it off."
 msgstr "الحاسوب المعطَّل في قائمة الاتصالات لم يعد يتحكم في هذا الحاسوب أيضًا (كان يستطيع ذلك من قبل): عند تعطيله لا يتحكم أيٌّ منهما في الآخر، ولا يملأ حافظة هذا الحاسوب ولا يتلقى صوته. وتُظهر نافذته أن هذا الحاسوب عطَّله."
 
-#: CHANGELOG.md:134
+#: CHANGELOG.md:138
 msgctxt "changelog"
 msgid "The sound of every computer in the headphones of one: switch on \"Hear the other computers here\" in Preferences on the computer with the headphones. The others send it their sound, encrypted, with their speakers silent meanwhile; each one has its volume and mute there."
 msgstr "صوت كل الحواسيب في سماعات حاسوب واحد: فعِّل «الاستماع إلى الحواسيب الأخرى هنا» في «التفضيلات» على الحاسوب الذي فيه السماعات. ترسل الحواسيب الأخرى صوتها إليه مشفَّرًا، وتصمت مكبرات صوتها في أثناء ذلك؛ ولكل منها مستوى صوته وكتمه هناك."
 
-#: CHANGELOG.md:138
+#: CHANGELOG.md:142
 msgctxt "changelog"
 msgid "Linux: \"Update now\" downloads the new version, checks the signature of its release and installs it in place of this one; it runs after \"Restart now\". AI agents can do it too (apply_update)."
 msgstr "Linux: «التحديث الآن» ينزّل الإصدار الجديد ويتحقق من توقيع إصداره ويثبّته مكان هذا؛ ويعمل بعد «إعادة التشغيل الآن». ويمكن لوكلاء الذكاء الاصطناعي فعل ذلك أيضًا (apply_update)."
 
-#: CHANGELOG.md:142
+#: CHANGELOG.md:146
 msgctxt "changelog"
 msgid "An AI agent (Claude Code, Claude Desktop or any MCP client) can see where the mouse and keyboard are, move them, send files and look for a new version: `claude mcp add rustinput -- rustinput mcp`. It can never authorize a computer, type or read a clipboard."
 msgstr "يمكن لوكيل ذكاء اصطناعي (Claude Code أو Claude Desktop أو أي عميل MCP) أن يرى أين الماوس ولوحة المفاتيح، وينقلهما إلى حاسوب آخر، ويرسل الملفات، ويبحث عن إصدار جديد: `claude mcp add rustinput -- rustinput mcp`. لا يمكنه أبدًا تخويل حاسوب أو الكتابة أو قراءة الحافظة."
 
-#: CHANGELOG.md:146
+#: CHANGELOG.md:150
 msgctxt "changelog"
 msgid "Português (Portugal): the windows, the menus, what is new and the installer for Windows also speak the Portuguese of Portugal."
 msgstr "Português (Portugal): النوافذ والقوائم وما الجديد ومثبّت Windows تتحدث أيضًا البرتغالية الأوروبية."
 
-#: CHANGELOG.md:150
+#: CHANGELOG.md:154
 msgctxt "changelog"
 msgid "After an update, the window shows what is new, once."
 msgstr "بعد التحديث، تعرض النافذة ما الجديد مرة واحدة."
 
-#: CHANGELOG.md:151
+#: CHANGELOG.md:155
 msgctxt "changelog"
 msgid "The list of computers shows the version of RustInput each one runs, and says when one is older than this one."
 msgstr "تعرض قائمة أجهزة الكمبيوتر إصدار RustInput الذي يعمل على كل جهاز، وتنبّه عندما يكون أحدها أقدم من هذا."
 
-#: CHANGELOG.md:155
+#: CHANGELOG.md:159
 msgctxt "changelog"
 msgid "Linux: \"Start RustInput with the session\" in Preferences starts it without its window when you log in."
 msgstr "Linux: خيار «تشغيل RustInput مع الجلسة» في «التفضيلات» يشغّله دون نافذته عند تسجيل الدخول."
 
-#: CHANGELOG.md:159
+#: CHANGELOG.md:163
 msgctxt "changelog"
 msgid "`rustinput status`, `rustinput go <computer>` and `rustinput home` from a terminal, and `rustinput status --waybar` for a module of Waybar."
 msgstr "`rustinput status` و `rustinput go <computer>` و `rustinput home` من الطرفية، و `rustinput status --waybar` لوحدة في Waybar."
 
-#: CHANGELOG.md:164
+#: CHANGELOG.md:168
 msgctxt "changelog"
 msgid "Search the copies: above the cards of the Clipboards tab, it looks into the history of every computer at once."
 msgstr "البحث في النسخ: فوق بطاقات تبويب «الحوافظ»، يبحث في سجل كل أجهزة الكمبيوتر دفعة واحدة."
 
-#: CHANGELOG.md:168
+#: CHANGELOG.md:172
 msgctxt "changelog"
 msgid "The clipboard only when you ask: switch off \"Bring the clipboard along with the pointer\" in Preferences, then AltGr + right Shift + C takes it to the computer the pointer is on, or brings the one of the computer it came from."
 msgstr "الحافظة عند الطلب فقط: عطّل «نقل الحافظة مع المؤشر» في «التفضيلات»، وعندها ينقل AltGr + Shift الأيمن + C الحافظة إلى الكمبيوتر الذي عليه المؤشر، أو يجلب حافظة الكمبيوتر الذي جاء منه."
 
-#: CHANGELOG.md:173
+#: CHANGELOG.md:177
 msgctxt "changelog"
 msgid "The tray icon shows where the mouse and keyboard are (a blue sign while they are on another computer), and its menu moves them to any computer."
 msgstr "تُظهر أيقونة شريط النظام مكان الماوس ولوحة المفاتيح (علامة زرقاء ما داما على كمبيوتر آخر)، وتنقلهما قائمتها إلى أي كمبيوتر."
 
-#: CHANGELOG.md:178
+#: CHANGELOG.md:182
 msgctxt "changelog"
 msgid "Keyboard shortcuts: AltGr + right Shift + 1 … 9 goes to that computer, + 0 back here; the right Shift held for 3 seconds always brings the pointer back. They are in Preferences."
 msgstr "اختصارات لوحة المفاتيح: AltGr + Shift الأيمن + 1 … 9 ينتقل إلى ذلك الكمبيوتر، و + 0 يعود إلى هنا؛ والضغط على Shift الأيمن 3 ثوانٍ يعيد المؤشر دائمًا. تجدها في «التفضيلات»."
 
-#: CHANGELOG.md:183
+#: CHANGELOG.md:187
 msgctxt "changelog"
 msgid "A computer paired with one of yours is offered to the others, which ask once whether to authorize it too."
 msgstr "الكمبيوتر الذي اقترن بأحد أجهزتك يُعرض على الأجهزة الأخرى، فتسأل مرة واحدة هل تخوّله هي أيضًا."
 
-#: CHANGELOG.md:184
+#: CHANGELOG.md:188
 msgctxt "changelog"
 msgid "Names of other computers can no longer hide characters that turn the text around."
 msgstr "لم يعد بإمكان أسماء أجهزة الكمبيوتر الأخرى إخفاء محارف تقلب اتجاه النص."
 
-#: CHANGELOG.md:188
+#: CHANGELOG.md:192
 msgctxt "changelog"
 msgid "On this network: the Computers tab finds the other computers running RustInput nearby and adds them with one click. Off until you switch on \"Show this computer to the others\", on each computer."
 msgstr "قسم «على هذه الشبكة» في تبويب «أجهزة الكمبيوتر» يجد أجهزة الكمبيوتر الأخرى القريبة التي تعمل بـ RustInput ويضيفها بنقرة واحدة. يبقى معطّلًا حتى تفعّل «إظهار هذا الكمبيوتر للآخرين» على كل كمبيوتر."
 
-#: CHANGELOG.md:193
+#: CHANGELOG.md:197
 msgctxt "changelog"
 msgid "The transfers window says what did not go or come, and why: links to folders, files that changed or went away while they were sent (the rest goes on), names not allowed on the other system."
 msgstr "تُبيّن نافذة عمليات النقل ما لم يُرسل أو لم يصل، والسبب: روابط إلى مجلدات، وملفات تغيّرت أو حُذفت أثناء إرسالها (ويستمر الباقي)، وأسماء غير مسموح بها على النظام الآخر."
 
-#: CHANGELOG.md:198
+#: CHANGELOG.md:202
 msgctxt "changelog"
 msgid "Large copies that come along with the pointer ask first (over 1 GB, in Preferences)."
 msgstr "النسخ الكبيرة التي تأتي مع المؤشر تطلب التأكيد أولًا (أكثر من 1 GB، عبر «السؤال قبل استلام أكثر من» في «التفضيلات»)."
 
-#: CHANGELOG.md:199
+#: CHANGELOG.md:203
 msgctxt "changelog"
 msgid "A transfer that does not fit on the other computer is refused before it starts, with the sizes."
 msgstr "يُرفض النقل الذي لا يتسع له الكمبيوتر الآخر قبل أن يبدأ، مع ذكر الأحجام."
 
-#: CHANGELOG.md:203
+#: CHANGELOG.md:207
 msgctxt "changelog"
 msgid "A transfer cut off by the network, a restart or a computer turned off goes on from the byte where it stopped."
 msgstr "النقل الذي يقطعه انقطاع الشبكة أو إعادة التشغيل أو إطفاء الكمبيوتر يُستكمل من البايت الذي توقف عنده."
 
-#: CHANGELOG.md:207
+#: CHANGELOG.md:211
 msgctxt "changelog"
 msgid "\"Clipboards\" in the radial menu opens the Clipboards tab."
 msgstr "«الحوافظ» في القائمة الدائرية يفتح تبويب «الحوافظ»."
 
-#: CHANGELOG.md:211
+#: CHANGELOG.md:215
 msgctxt "changelog"
 msgid "The history of the clipboard of every computer, in memory only: bring back any copy of any computer."
 msgstr "سجل حافظة كل كمبيوتر، في الذاكرة فقط: استرجع أي نسخة من أي كمبيوتر."
 
-#: CHANGELOG.md:215
+#: CHANGELOG.md:219
 msgctxt "changelog"
 msgid "The Clipboards tab shows what every computer copied, and \"Copy here\" brings it."
 msgstr "يعرض تبويب «الحوافظ» ما نسخه كل كمبيوتر، ويجلبه «انسخ هنا»."

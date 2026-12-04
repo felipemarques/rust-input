@@ -13,6 +13,7 @@
 
 **One mouse, one keyboard and one clipboard for all your computers on the local network.**
 Move the pointer past the edge of the screen and keep working on the next computer, copy on one and paste on the other.
+Version 1.0.0 (December 2026) is the first stable one, after a review of the whole program for bugs, performance and security.
 
 ## Features
 
