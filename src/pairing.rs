@@ -52,6 +52,11 @@ const MAX_ATTEMPTS: u32 = 3;
 /// without a code, or with its own, does not use up the tries of the others
 /// (0.72.0; they were all together, and ten requests locked everyone out).
 const MAX_TRIES: usize = 10;
+/// Codes tried by all devices together in [`TRIES_WINDOW`]. A stranger
+/// gets a code for every certificate it connects with, so with only the
+/// limit of each device many certificates would multiply the guesses; only
+/// tries at a code that exists count here too.
+const MAX_TRIES_ALL: usize = 20;
 const TRIES_WINDOW: Duration = Duration::from_secs(10 * 60);
 /// codes kept for devices that tried to connect; with that many, new
 /// strangers get none, so the code of the device of the user stays
@@ -188,12 +193,15 @@ impl Pairing {
         }
         let waits = {
             let mut all = self.tries.borrow_mut();
-            all.retain(|_, t| t.back().is_some_and(|t| t.elapsed() < TRIES_WINDOW));
-            let tries = all.entry(peer.to_owned()).or_default();
-            while tries.front().is_some_and(|t| t.elapsed() >= TRIES_WINDOW) {
-                tries.pop_front();
+            for tries in all.values_mut() {
+                while tries.front().is_some_and(|t| t.elapsed() >= TRIES_WINDOW) {
+                    tries.pop_front();
+                }
             }
-            let waits = tries.len() >= MAX_TRIES;
+            all.retain(|_, t| !t.is_empty());
+            let total: usize = all.values().map(VecDeque::len).sum();
+            let tries = all.entry(peer.to_owned()).or_default();
+            let waits = tries.len() >= MAX_TRIES || total >= MAX_TRIES_ALL;
             if !waits {
                 tries.push_back(Instant::now());
             }
@@ -608,6 +616,33 @@ mod tests {
         let (connected, _) =
             exchange(&pairing, &code, ("fp-real", "fp-b"), ("fp-real", "fp-b")).await;
         connected.expect("paired");
+    }
+
+    #[tokio::test]
+    async fn many_certificates_do_not_multiply_the_guesses() {
+        let (pairing, _events) = pairing();
+        // every certificate has a code and tries it wrong
+        for n in 0..MAX_TRIES_ALL {
+            let stranger = format!("fp-stranger-{}", n % 4);
+            let code = pairing.code_for(&stranger).unwrap();
+            let wrong = if code == "000000" { "000001" } else { "000000" };
+            let (connected, _) =
+                exchange(&pairing, wrong, (&stranger, "fp-b"), (&stranger, "fp-b")).await;
+            assert!(connected.is_err());
+        }
+        // a fifth one, with its own code, now waits too
+        let code = pairing.code_for("fp-stranger-5").unwrap();
+        let (connected, _) = exchange(
+            &pairing,
+            &code,
+            ("fp-stranger-5", "fp-b"),
+            ("fp-stranger-5", "fp-b"),
+        )
+        .await;
+        match connected {
+            Err(PairError::Refused(reason)) => assert!(reason.contains("too many"), "{reason}"),
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]
