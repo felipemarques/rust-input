@@ -146,7 +146,12 @@ async fn where_now_with(
     let mut listed = false;
     let _ = tokio::time::timeout(Duration::from_secs(2), async {
         while let Some(event) = rx.next().await {
-            let Ok(event) = event else { break };
+            let event = match event {
+                Ok(event) => event,
+                // an event of a newer service: nothing to learn from it
+                Err(IpcError::Json(_)) => continue,
+                Err(_) => break,
+            };
             listed |= matches!(event, FrontendEvent::Enumerate(_));
             now.event(&event);
             also(&event);
@@ -158,6 +163,26 @@ async fn where_now_with(
     })
     .await;
     Ok(now)
+}
+
+/// Applies what the service sends to `now` until the connection ends, calling
+/// `changed` whenever something shown changed. An event that can not be
+/// understood (a newer service) is skipped, it does not end the connection.
+async fn follow<S>(rx: &mut S, now: &mut Where, mut changed: impl FnMut(&Where))
+where
+    S: futures::Stream<Item = Result<FrontendEvent, IpcError>> + Unpin,
+{
+    while let Some(event) = rx.next().await {
+        match event {
+            Ok(event) => {
+                if now.event(&event) {
+                    changed(now);
+                }
+            }
+            Err(IpcError::Json(_)) => {}
+            Err(_) => break,
+        }
+    }
 }
 
 /// `rustinput status`: where the mouse and keyboard are and which computers
@@ -175,11 +200,9 @@ pub async fn status(waybar: bool) -> Result<(), CliError> {
             Ok((mut rx, _tx)) => {
                 let mut now = where_now(&mut rx).await?;
                 println!("{}", now.waybar());
-                while let Some(Ok(event)) = rx.next().await {
-                    if now.event(&event) {
-                        println!("{}", now.waybar());
-                    }
-                }
+                follow(&mut rx, &mut now, |now| println!("{}", now.waybar())).await;
+                // the service went away: do not reconnect in a tight loop
+                tokio::time::sleep(Duration::from_secs(1)).await;
             }
             Err(_) => {
                 println!(
@@ -492,5 +515,34 @@ mod tests {
         assert!(w.waybar().contains(r#""class":"paused""#));
         assert!(w.event(&FrontendEvent::Deleted(2)));
         assert_eq!(w.numbered().len(), 1);
+    }
+
+    fn unknown_event() -> IpcError {
+        serde_json::from_str::<FrontendEvent>(r#"{"FromTheFuture":1}"#)
+            .unwrap_err()
+            .into()
+    }
+
+    #[tokio::test]
+    async fn an_unknown_event_does_not_end_the_connection() {
+        let mut rx = futures::stream::iter(vec![
+            Ok(FrontendEvent::Paused(true)),
+            Err(unknown_event()),
+            Ok(FrontendEvent::Paused(false)),
+        ]);
+        let mut now = Where::default();
+        let mut shown = 0;
+        follow(&mut rx, &mut now, |_| shown += 1).await;
+        assert_eq!(shown, 2, "both changes after and before the unknown event");
+        assert!(!now.paused);
+    }
+
+    #[tokio::test]
+    async fn an_io_error_ends_the_connection() {
+        let broken = IpcError::Io(std::io::Error::other("gone"));
+        let mut rx = futures::stream::iter(vec![Err(broken), Ok(FrontendEvent::Paused(true))]);
+        let mut now = Where::default();
+        follow(&mut rx, &mut now, |_| {}).await;
+        assert!(!now.paused);
     }
 }
