@@ -28,6 +28,12 @@ impl Journal {
         Self { file }
     }
 
+    /// a journal that writes nowhere, for tests
+    #[cfg(test)]
+    pub(crate) fn none() -> Self {
+        Self { file: None }
+    }
+
     /// a line about a transfer, with the time
     pub(crate) fn write(&mut self, text: &str) {
         self.write_with_files(text, &[]);

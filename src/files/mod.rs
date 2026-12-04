@@ -47,7 +47,7 @@ use rustinput_ipc::{
     human_size,
 };
 use tokio::{
-    io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt, ReadHalf, WriteHalf},
+    io::{AsyncWriteExt, ReadHalf, WriteHalf},
     net::{TcpListener, TcpStream},
     sync::{mpsc, oneshot},
     task::{JoinHandle, spawn_local},
@@ -283,7 +283,9 @@ pub(crate) fn spawn(
         next_transfer: 0,
         next_uid: 1,
         next_conn: 0,
-        last_report: None,
+        last_live: None,
+        history_cache: Vec::new(),
+        dirty: true,
     };
     task.listen(port);
     spawn_local(task.run());
@@ -312,6 +314,40 @@ struct Receive {
     progress: Progress,
     /// resumable: "<fingerprint>/<key>", and the folder kept to go on with
     kept: Option<(String, PathBuf)>,
+}
+
+/// The last [`Recent::CAP`] tags noted, the oldest forgotten first: what is
+/// kept per transfer for the whole run would only grow.
+#[derive(Default)]
+struct Recent {
+    set: HashSet<String>,
+    order: std::collections::VecDeque<String>,
+}
+
+impl Recent {
+    const CAP: usize = 1024;
+
+    fn insert(&mut self, tag: String) {
+        if !self.set.insert(tag.clone()) {
+            return;
+        }
+        self.order.push_back(tag);
+        while self.order.len() > Self::CAP {
+            if let Some(oldest) = self.order.pop_front() {
+                self.set.remove(&oldest);
+            }
+        }
+    }
+
+    fn contains(&self, tag: &str) -> bool {
+        self.set.contains(tag)
+    }
+
+    fn remove(&mut self, tag: &str) {
+        if self.set.remove(tag) {
+            self.order.retain(|t| t != tag);
+        }
+    }
 }
 
 /// Keys of resumable transfers being received right now, "<fingerprint of
@@ -487,6 +523,12 @@ enum Internal {
         conn: u64,
         tag: String,
     },
+    /// Files were removed on a thread that may block (see
+    /// [`Task::remove_blocking`]); `error` if they could not be.
+    Removed {
+        what: String,
+        error: Option<String>,
+    },
     /// A transfer kept to go on with was put aside by a new offer on its
     /// connection: it is told like one interrupted (0.58.0), so the user
     /// sees it and can remove it, rather than its folder staying unseen.
@@ -531,9 +573,9 @@ struct Task {
     busy: Rc<RefCell<HashSet<String>>>,
     /// resumable transfers cancelled here, "<fingerprint>/<key>": offered
     /// again, they are refused
-    refused: Rc<RefCell<HashSet<String>>>,
+    refused: Rc<RefCell<Recent>>,
     /// resumable transfers received in this run
-    received_tags: Rc<RefCell<HashSet<String>>>,
+    received_tags: Rc<RefCell<Recent>>,
     history: Vec<Record>,
     /// chosen in a file manager, waiting for the rest of the selection
     explicit: Vec<PathBuf>,
@@ -541,7 +583,13 @@ struct Task {
     next_transfer: u32,
     next_uid: u64,
     next_conn: u64,
-    last_report: Option<Vec<TransferInfo>>,
+    /// the transfers under way as last reported
+    last_live: Option<Vec<TransferInfo>>,
+    /// the finished ones as last reported, kept so that they are not copied
+    /// again while they do not change
+    history_cache: Vec<TransferInfo>,
+    /// something changed since the history was last looked at
+    dirty: bool,
 }
 
 impl Task {
@@ -554,11 +602,18 @@ impl Task {
             let merge = self.explicit_at;
             tokio::select! {
                 request = self.requests.recv() => match request {
-                    Some(request) => self.request(request),
+                    Some(request) => {
+                        self.dirty = true;
+                        self.request(request)
+                    }
                     None => break,
                 },
-                Some(event) = self.internal_rx.recv() => self.internal(event).await,
+                Some(event) = self.internal_rx.recv() => {
+                    self.dirty = true;
+                    self.internal(event).await
+                }
                 _ = tokio::time::sleep_until(merge.unwrap_or_else(tokio::time::Instant::now)), if merge.is_some() => {
+                    self.dirty = true;
                     self.send_explicit();
                 }
                 _ = watch.tick() => self.watch_received(),
@@ -771,9 +826,14 @@ impl Task {
             }
             Internal::Scanned { id, manifest } => match manifest {
                 Ok(manifest) => {
-                    let names: HashMap<String, String> =
-                        self.authorized.read().expect("lock").clone();
-                    if let Some(o) = self.outgoing.iter_mut().find(|o| o.id == id) {
+                    let peer = self
+                        .outgoing
+                        .iter()
+                        .find(|o| o.id == id)
+                        .map(|o| self.name(&o.fingerprint));
+                    if let (Some(peer), Some(o)) =
+                        (peer, self.outgoing.iter_mut().find(|o| o.id == id))
+                    {
                         *o.progress.borrow_mut() = Progress {
                             files: manifest.files() as u32,
                             bytes: manifest.bytes(),
@@ -781,10 +841,6 @@ impl Task {
                             ..Default::default()
                         };
                         o.listing = listing(&manifest.entries);
-                        let peer = names
-                            .get(&o.fingerprint)
-                            .cloned()
-                            .unwrap_or_else(|| o.fingerprint.chars().take(11).collect());
                         let text = format!(
                             "↑ to {peer}: sending {}, {}",
                             files(manifest.files() as u32),
@@ -908,6 +964,11 @@ impl Task {
                 };
                 // without the service the answer is no
                 let _ = self.asks.send(ask);
+            }
+            Internal::Removed { what, error } => {
+                if let Some(error) = error {
+                    log::warn!("could not remove {what}: {error}");
+                }
             }
             Internal::Replaced { conn, receive } => {
                 if let Some(kept) = receive.kept {
@@ -1310,6 +1371,11 @@ impl Task {
             if busy.contains(&conn) || !started.insert(conn) {
                 continue;
             }
+            // room in the queue first: the offer is a copy of the whole
+            // list of entries, not made for nothing
+            let Ok(permit) = c.writer.try_reserve() else {
+                continue;
+            };
             let Some(manifest) = &outgoing.manifest else {
                 continue;
             };
@@ -1328,11 +1394,10 @@ impl Task {
                 },
             };
             // the queue has room: nothing else is offered on this connection
-            if c.writer.try_send(offer).is_ok() {
-                outgoing.state = OutState::Offered(conn);
-                if let Some(key) = &outgoing.key {
-                    moving.insert((outgoing.fingerprint.clone(), key.clone()));
-                }
+            permit.send(offer);
+            outgoing.state = OutState::Offered(conn);
+            if let Some(key) = &outgoing.key {
+                moving.insert((outgoing.fingerprint.clone(), key.clone()));
             }
         }
     }
@@ -1361,10 +1426,7 @@ impl Task {
             .position(|r| r.info.id == uid && r.info.state == TransferState::Interrupted);
         if let Some(index) = interrupted {
             let record = &mut self.history[index];
-            if let Some((tag, root)) = record.kept.take() {
-                store::remove_partial(&root);
-                self.refused.borrow_mut().insert(tag);
-            }
+            let kept = record.kept.take();
             record.info.state = TransferState::Failed("cancelled".into());
             record.info.finished_ms = Some(now_ms());
             let text = format!(
@@ -1373,7 +1435,38 @@ impl Task {
                 files(record.info.files)
             );
             self.journal.write(&text);
+            if let Some((tag, root)) = kept {
+                self.remove_partial_blocking(root);
+                self.refused.borrow_mut().insert(tag);
+            }
         }
+    }
+
+    /// Removes what was kept of a transfer, on a thread that may block: the
+    /// folder can hold a million files, and this one also forwards the input.
+    fn remove_partial_blocking(&self, root: PathBuf) {
+        let what = format!("{root:?}");
+        self.remove_blocking(what, move || {
+            store::remove_partial(&root);
+            None
+        });
+    }
+
+    /// Runs `work`, which removes files, on a thread that may block, and
+    /// tells the result with [`Internal::Removed`]: `Some` is the error.
+    fn remove_blocking(
+        &self,
+        what: String,
+        work: impl FnOnce() -> Option<String> + Send + 'static,
+    ) {
+        let internal = self.internal_tx.clone();
+        spawn_local(async move {
+            let error = match tokio::task::spawn_blocking(work).await {
+                Ok(error) => error,
+                Err(e) => Some(e.to_string()),
+            };
+            let _ = internal.send(Internal::Removed { what, error });
+        });
     }
 
     /// A resumable transfer this device sends lost its connection: it waits
@@ -1616,6 +1709,10 @@ impl Task {
     /// received files that were pasted (moved away) are done with, and so are
     /// those that left the clipboard a while ago
     fn watch_received(&mut self) {
+        // nothing waits to be pasted: nothing to look at
+        if !self.history.iter().any(Record::ready) {
+            return;
+        }
         let mut retire = Vec::new();
         for (index, record) in self.history.iter().enumerate() {
             if !record.ready() {
@@ -1634,6 +1731,7 @@ impl Task {
                 retire.push((index, TransferState::Removed));
             }
         }
+        self.dirty |= !retire.is_empty();
         for (index, state) in retire {
             self.retire(index, state);
         }
@@ -1648,27 +1746,26 @@ impl Task {
         for index in ready {
             self.retire(index, TransferState::Removed);
         }
+        let mut partial = Vec::new();
         for record in &mut self.history {
             if let Some((tag, root)) = record.kept.take() {
-                store::remove_partial(&root);
+                partial.push(root);
                 // not taken when it comes back by itself
                 self.refused.borrow_mut().insert(tag);
                 record.info.state = TransferState::Removed;
                 record.info.finished_ms = Some(now_ms());
             }
         }
+        for root in partial {
+            self.remove_partial_blocking(root);
+        }
     }
 
-    /// removes the temporary folder of a received transfer
+    /// The received transfer is done with: its state changes first, its
+    /// temporary folder is removed afterwards, on a thread that may block.
     fn retire(&mut self, index: usize, state: TransferState) {
         let record = &mut self.history[index];
-        if let Some(dir) = record.dir.take() {
-            if let Err(e) = as_user(|| fs::remove_dir_all(&dir)) {
-                if e.kind() != io::ErrorKind::NotFound {
-                    log::warn!("could not remove the received files in {dir:?}: {e}");
-                }
-            }
-        }
+        let dir = record.dir.take();
         let what = match state {
             TransferState::Pasted => "pasted, the temporary folder is removed",
             _ => "not pasted, removed from the temporary folder",
@@ -1682,10 +1779,40 @@ impl Task {
         record.info.state = state;
         record.info.location = None;
         self.journal.write(&text);
+        if let Some(dir) = dir {
+            let name = format!("the received files in {dir:?}");
+            self.remove_blocking(name, move || match as_user(|| fs::remove_dir_all(&dir)) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => Some(e.to_string()),
+                _ => None,
+            });
+        }
+    }
+
+    /// A transfer moving data changes with nothing else happening: its
+    /// progress is read every time.
+    fn moving(&self) -> bool {
+        self.outgoing
+            .iter()
+            .any(|o| matches!(o.state, OutState::Streaming(..)))
+            || self.conns.values().any(|c| c.receiving.borrow().is_some())
     }
 
     /// sends the state of the transfers if it changed
     fn report(&mut self) {
+        // what is finished only changes with events; the live part is looked
+        // at while there is one (names, progress), it is small
+        if !self.dirty && self.last_live.is_some() && self.outgoing.is_empty() && !self.moving() {
+            return;
+        }
+        let mut history_changed = false;
+        if self.dirty {
+            self.dirty = false;
+            let fresh: Vec<TransferInfo> = self.history.iter().map(|r| r.info.clone()).collect();
+            if fresh != self.history_cache {
+                self.history_cache = fresh;
+                history_changed = true;
+            }
+        }
         let mut transfers: Vec<TransferInfo> = Vec::new();
         for outgoing in &self.outgoing {
             let state = match outgoing.state {
@@ -1721,11 +1848,12 @@ impl Task {
                 receive.started_ms,
             ));
         }
-        transfers.extend(self.history.iter().map(|r| r.info.clone()));
-        if self.last_report.as_ref() != Some(&transfers) {
-            let _ = self.reports.send(transfers.clone());
-            self.last_report = Some(transfers);
+        if !history_changed && self.last_live.as_ref() == Some(&transfers) {
+            return;
         }
+        self.last_live = Some(transfers.clone());
+        transfers.extend(self.history_cache.iter().cloned());
+        let _ = self.reports.send(transfers);
     }
 }
 
@@ -1889,11 +2017,16 @@ async fn listen(port: u16, accept: Accept) {
     };
     log::info!("file channel listening on TCP port {port}");
     let open: Rc<RefCell<HashMap<IpAddr, usize>>> = Default::default();
+    let mut last_warned: Option<Instant> = None;
     loop {
         let (tcp, addr) = match listener.accept().await {
             Ok(accepted) => accepted,
             Err(e) => {
-                log::warn!("file channel: {e}");
+                // a failure that stays would log ten times a second
+                if last_warned.is_none_or(|at| at.elapsed() >= ACCEPT_WARN_EVERY) {
+                    log::warn!("file channel: {e}");
+                    last_warned = Some(Instant::now());
+                }
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 continue;
             }
@@ -1929,6 +2062,9 @@ async fn listen(port: u16, accept: Accept) {
         });
     }
 }
+
+/// how often an accept error is logged, when it persists
+const ACCEPT_WARN_EVERY: Duration = Duration::from_secs(10);
 
 /// connections open at once on the TCP port from one address, and in all
 const MAX_OPEN_FROM: usize = 16;
@@ -2055,11 +2191,51 @@ fn why_not(e: &io::Error) -> (&'static str, String) {
 }
 
 /// whether `file` is still what `entry` says: its size and modification time
-async fn unchanged(file: &tokio::fs::File, entry: &Entry) -> bool {
-    file.metadata().await.is_ok_and(|m| {
+fn unchanged(file: &std::fs::File, entry: &Entry) -> bool {
+    file.metadata().is_ok_and(|m| {
         m.len() == entry.size
             && (entry.modified.is_none() || manifest::modified(&m) == entry.modified)
     })
+}
+
+/// What one blocking read of a chunk gives back.
+struct Chunk {
+    file: std::fs::File,
+    bytes: io::Result<Vec<u8>>,
+    /// the file is not what it was when copied (only asked for the last chunk)
+    changed: bool,
+}
+
+/// Reads `length` bytes straight into the buffer of the frame, on a thread
+/// that may block. With `check`, also whether the file changed.
+async fn read_chunk(
+    mut file: std::fs::File,
+    length: usize,
+    check: Option<Entry>,
+) -> Result<Chunk, String> {
+    tokio::task::spawn_blocking(move || {
+        use std::io::Read;
+        // no zeroing: the bytes are read into spare capacity
+        let mut bytes = Vec::with_capacity(length);
+        let read = (&mut file)
+            .take(length as u64)
+            .read_to_end(&mut bytes)
+            .and_then(|n| {
+                if n == length {
+                    Ok(())
+                } else {
+                    Err(io::ErrorKind::UnexpectedEof.into())
+                }
+            });
+        let changed = read.is_ok() && check.is_some_and(|entry| !unchanged(&file, &entry));
+        Chunk {
+            file,
+            bytes: read.map(|()| bytes),
+            changed,
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// Sends the contents of the files of a transfer, one file after the
@@ -2133,7 +2309,7 @@ async fn stream(
             .await
             .map_err(|e| e.to_string())?;
         let mut file = match opened {
-            Ok(file) => tokio::fs::File::from_std(file),
+            Ok(file) => file,
             Err(e) if resumable => {
                 let (why, detail) = why_not(&e);
                 skipped(why, detail, remaining).await?;
@@ -2142,30 +2318,39 @@ async fn stream(
             Err(e) => return Err(format!("{name}: {e}")),
         };
         if skip > 0 {
+            use std::io::Seek;
             file.seek(io::SeekFrom::Start(skip))
-                .await
                 .map_err(|e| format!("{name}: {e}"))?;
         }
         let mut gave_up = false;
         while remaining > 0 {
-            let mut chunk = vec![0; remaining.min(CHUNK_SIZE as u64) as usize];
-            if let Err(e) = file.read_exact(&mut chunk).await {
-                if resumable {
-                    let (why, detail) = why_not(&e);
-                    skipped(why, detail, remaining).await?;
-                    gave_up = true;
-                    break;
-                }
-                return Err(if e.kind() == io::ErrorKind::UnexpectedEof {
-                    format!("{name} got smaller while it was sent")
-                } else {
-                    format!("{name}: {e}")
-                });
-            }
-            let length = chunk.len() as u64;
+            let length = remaining.min(CHUNK_SIZE as u64);
             // before its last bytes: a file that changed meanwhile is not
             // sent as if it had not
-            if resumable && length == remaining && !unchanged(&file, entry).await {
+            let check = (resumable && length == remaining).then(|| entry.clone());
+            let Chunk {
+                file: back,
+                bytes,
+                changed,
+            } = read_chunk(file, length as usize, check).await?;
+            file = back;
+            let chunk = match bytes {
+                Ok(chunk) => chunk,
+                Err(e) => {
+                    if resumable {
+                        let (why, detail) = why_not(&e);
+                        skipped(why, detail, remaining).await?;
+                        gave_up = true;
+                        break;
+                    }
+                    return Err(if e.kind() == io::ErrorKind::UnexpectedEof {
+                        format!("{name} got smaller while it was sent")
+                    } else {
+                        format!("{name}: {e}")
+                    });
+                }
+            };
+            if changed {
                 skipped(LEFT_OUT_CHANGED, String::new(), remaining).await?;
                 gave_up = true;
                 break;
@@ -2241,6 +2426,21 @@ impl Incoming {
         }
     }
 
+    /// Brings the counters of `receive` up to date after data came in, with
+    /// no copy of the lists in it (those only change with other frames).
+    /// False when it is another transfer, which needs the whole snapshot.
+    fn update_counters(&self, receive: &mut Receive) -> bool {
+        if receive.id != self.id {
+            return false;
+        }
+        let r = &self.receiving;
+        let progress = &mut receive.progress;
+        progress.files_done = r.files_done as u32;
+        progress.bytes_done = r.bytes_done;
+        progress.current = r.current_name();
+        true
+    }
+
     /// gives the transfer up: removes what arrived
     async fn discard(self) {
         self.receiving.discard().await;
@@ -2260,9 +2460,9 @@ struct Reader {
     received_dir: Option<PathBuf>,
     internal: Sender<Internal>,
     busy: Rc<RefCell<HashSet<String>>>,
-    refused: Rc<RefCell<HashSet<String>>>,
+    refused: Rc<RefCell<Recent>>,
     /// resumable transfers received in this run, see [`ALREADY_RECEIVED`]
-    received: Rc<RefCell<HashSet<String>>>,
+    received: Rc<RefCell<Recent>>,
     /// see [`FilesHandle::set_ask_above`]
     ask_above: Rc<Cell<u64>>,
 }
@@ -2558,6 +2758,7 @@ async fn read_loop(r: Reader, mut reader: ReadHalf<Stream>) {
                 continue;
             }
         };
+        let only_data = matches!(frame, Frame::Data { .. });
         match frame {
             Frame::Offer { id, entries } => {
                 pending = None;
@@ -2682,7 +2883,7 @@ async fn read_loop(r: Reader, mut reader: ReadHalf<Stream>) {
             if let Some(busy) = &c.busy {
                 r.received.borrow_mut().insert(busy.tag.clone());
             }
-            let paths = c.receiving.finish();
+            let paths = c.receiving.finish().await;
             // here before the answer: also when it does not get there, and
             // before this task can be stopped while it waits to send it
             *r.receiving.borrow_mut() = None;
@@ -2696,7 +2897,15 @@ async fn read_loop(r: Reader, mut reader: ReadHalf<Stream>) {
                 break;
             }
         }
-        *r.receiving.borrow_mut() = current.as_ref().map(Incoming::progress);
+        // data only moves the counters
+        let updated = only_data
+            && match (&current, r.receiving.borrow_mut().as_mut()) {
+                (Some(c), Some(receive)) => c.update_counters(receive),
+                _ => false,
+            };
+        if !updated {
+            *r.receiving.borrow_mut() = current.as_ref().map(Incoming::progress);
+        }
     }
     // a resumable transfer stays for when it goes on
     if let Some(c) = current.take() {
@@ -2733,6 +2942,9 @@ fn as_user<T>(f: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
         f()
     }
 }
+
+#[cfg(test)]
+mod task_tests;
 
 #[cfg(test)]
 mod tests {
