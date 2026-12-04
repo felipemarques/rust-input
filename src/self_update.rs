@@ -20,7 +20,6 @@
 use std::{
     io::Write,
     path::{Path, PathBuf},
-    sync::Arc,
     time::Duration,
 };
 
@@ -316,13 +315,10 @@ async fn get(url_text: &str, max: u64, sink: &mut Sink<'_>) -> Result<(), String
             let config = crate::update::tls_config()?;
             let server = ServerName::try_from(target.host.clone()).map_err(|e| e.to_string())?;
             let tcp = connect(&target).await?;
-            let tls = timeout(
-                IDLE,
-                TlsConnector::from(Arc::new(config)).connect(server, tcp),
-            )
-            .await
-            .map_err(|_| format!("{}: no answer", target.host))?
-            .map_err(|e| format!("{}: {e}", target.host))?;
+            let tls = timeout(IDLE, TlsConnector::from(config).connect(server, tcp))
+                .await
+                .map_err(|_| format!("{}: no answer", target.host))?
+                .map_err(|e| format!("{}: {e}", target.host))?;
             exchange(tls, &target, max, sink).await?
         } else {
             exchange(connect(&target).await?, &target, max, sink).await?
@@ -584,7 +580,9 @@ async fn download(
     expected: &[u8],
     progress: &impl Fn(Install),
 ) -> Result<(), String> {
-    let mut out = std::fs::File::create(part).map_err(|e| format!("{}: {e}", part.display()))?;
+    let file = std::fs::File::create(part).map_err(|e| format!("{}: {e}", part.display()))?;
+    // written in big pieces, not one write for every read of the network
+    let mut out = std::io::BufWriter::with_capacity(256 * 1024, file);
     let mut hasher = Sha256::new();
     let mut done = 0u64;
     let mut told = 0u64;
@@ -600,7 +598,8 @@ async fn download(
         Ok(())
     })
     .await?;
-    out.sync_all().map_err(|e| e.to_string())?;
+    out.flush().map_err(|e| e.to_string())?;
+    out.get_ref().sync_all().map_err(|e| e.to_string())?;
     if hasher.finalize().as_slice() != expected {
         return Err("the download does not match the signed checksum".into());
     }

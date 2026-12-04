@@ -42,7 +42,18 @@ pub(crate) async fn latest() -> Result<String, String> {
 
 /// TLS with the certificates of the system, for GitHub (also for
 /// downloading a new version, see [`crate::self_update`])
-pub(crate) fn tls_config() -> Result<rustls::ClientConfig, String> {
+///
+/// Built once: reading the certificates of the system is not cheap.
+pub(crate) fn tls_config() -> Result<Arc<rustls::ClientConfig>, String> {
+    static CONFIG: std::sync::OnceLock<Arc<rustls::ClientConfig>> = std::sync::OnceLock::new();
+    if let Some(config) = CONFIG.get() {
+        return Ok(config.clone());
+    }
+    let config = Arc::new(build_tls_config()?);
+    Ok(CONFIG.get_or_init(|| config).clone())
+}
+
+fn build_tls_config() -> Result<rustls::ClientConfig, String> {
     let mut roots = rustls::RootCertStore::empty();
     let native = rustls_native_certs::load_native_certs();
     for error in &native.errors {
@@ -68,7 +79,7 @@ async fn ask() -> Result<String, String> {
     let tcp = TcpStream::connect((HOST, 443))
         .await
         .map_err(|e| format!("{HOST}: {e}"))?;
-    let mut tls = TlsConnector::from(Arc::new(config))
+    let mut tls = TlsConnector::from(config)
         .connect(server, tcp)
         .await
         .map_err(|e| format!("{HOST}: {e}"))?;
