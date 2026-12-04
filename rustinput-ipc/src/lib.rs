@@ -80,7 +80,9 @@ mod windows_pipe;
 #[cfg(windows)]
 pub use windows_pipe::{pipe_exists_in, pipe_name, pipe_name_in};
 
-pub use connect::{FrontendEventReader, FrontendRequestWriter, connect, try_connect};
+pub use connect::{
+    FrontendEventReader, FrontendRequestWriter, connect, connect_timeout, try_connect,
+};
 pub use connect_async::{AsyncFrontendEventReader, AsyncFrontendRequestWriter, connect_async};
 pub use listen::AsyncFrontendListener;
 

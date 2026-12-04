@@ -3289,6 +3289,7 @@ dependencies = [
  "png",
  "rustinput-i18n",
  "rustinput-ipc",
+ "serde_json",
  "thiserror 2.0.18",
  "tray-icon",
  "windows-sys 0.61.2",
