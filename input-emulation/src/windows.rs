@@ -43,6 +43,16 @@ use super::{Emulation, EmulationHandle};
 const DEFAULT_REPEAT_DELAY: Duration = Duration::from_millis(500);
 const DEFAULT_REPEAT_INTERVAL: Duration = Duration::from_millis(32);
 
+/// continuous scroll values (`Axis`) are in pixels, 15 of them make a wheel
+/// click of 120 units
+const UNITS_PER_PIXEL: f64 = 120.0 / 15.0;
+
+/// the most inputs handed to Windows with one call
+const MAX_BATCH: usize = 128;
+
+/// how long input is dropped after Windows refused it, before it is tried again
+const REFUSED_RETRY: Duration = Duration::from_millis(250);
+
 pub(crate) struct WindowsEmulation {
     repeat_task: Option<AbortHandle>,
 }
@@ -70,7 +80,7 @@ impl Emulation for WindowsEmulation {
                     time: _,
                     axis,
                     value,
-                } => scroll(axis, value as i32),
+                } => scroll(axis, (value * UNITS_PER_PIXEL) as i32),
                 PointerEvent::AxisDiscrete120 { axis, value } => scroll(axis, value),
             },
             Event::Keyboard(keyboard_event) => match keyboard_event {
@@ -160,12 +170,54 @@ fn inject(injection: Injection) {
 }
 
 fn run_injector(rx: Receiver<Injection>) {
-    for injection in rx {
-        match injection {
-            Injection::Input(input) => send_input_safe(input),
-            Injection::Warp(edge, fraction) => warp_now(edge, fraction),
+    let mut batch: Vec<INPUT> = Vec::with_capacity(MAX_BATCH);
+    while let Ok(first) = rx.recv() {
+        // what is queued already goes out with one call; the order stays
+        let mut next = Some(first);
+        while let Some(injection) = next.take() {
+            match injection {
+                Injection::Input(input) => {
+                    push_merged(&mut batch, input);
+                    if batch.len() >= MAX_BATCH {
+                        send_input_safe(&batch);
+                        batch.clear();
+                    }
+                }
+                Injection::Warp(edge, fraction) => {
+                    send_input_safe(&batch);
+                    batch.clear();
+                    warp_now(edge, fraction);
+                }
+            }
+            next = rx.try_recv().ok();
         }
+        send_input_safe(&batch);
+        batch.clear();
     }
+}
+
+/// the relative motion of `input`, if it is nothing but that
+fn plain_motion(input: &INPUT) -> Option<(i32, i32)> {
+    if input.r#type != INPUT_MOUSE {
+        return None;
+    }
+    // SAFETY: the type says the union holds a mouse input
+    let mi = unsafe { input.Anonymous.mi };
+    (mi.dwFlags == MOUSEEVENTF_MOVE && mi.mouseData == 0).then_some((mi.dx, mi.dy))
+}
+
+/// appends `input`, adding it to the last one when both are relative motion
+fn push_merged(batch: &mut Vec<INPUT>, input: INPUT) {
+    let merged = plain_motion(&input).zip(batch.last_mut().and_then(|last| {
+        let (lx, ly) = plain_motion(last)?;
+        Some((last, lx, ly))
+    }));
+    if let Some(((dx, dy), (last, lx, ly))) = merged {
+        last.Anonymous.mi.dx = lx.saturating_add(dx);
+        last.Anonymous.mi.dy = ly.saturating_add(dy);
+        return;
+    }
+    batch.push(input);
 }
 
 thread_local! {
@@ -253,19 +305,32 @@ impl WindowsEmulation {
 thread_local! {
     /// when it was last logged that Windows refused input
     static REFUSED_LOGGED: Cell<Option<Instant>> = const { Cell::new(None) };
+    /// when Windows last refused input, until one call succeeds again
+    static REFUSED_AT: Cell<Option<Instant>> = const { Cell::new(None) };
 }
 
 /// Windows refuses input sent to a desktop that does not get it: the input
 /// follows to the one that does (the lock screen, a prompt of User Account
-/// Control) when RustInput may open it, and is dropped otherwise, after a
-/// few tries, rather than tried again forever.
-fn send_input_safe(input: INPUT) {
-    let send = || unsafe { SendInput(&[input], std::mem::size_of::<INPUT>() as i32) } > 0;
-    if send() || (follow_input_desktop() && send()) || send() {
+/// Control) when RustInput may open it. Otherwise it is dropped, and tried
+/// again at most every [`REFUSED_RETRY`] rather than at every event.
+fn send_input_safe(inputs: &[INPUT]) {
+    if inputs.is_empty() {
+        return;
+    }
+    let now = Instant::now();
+    if REFUSED_AT
+        .get()
+        .is_some_and(|at| now.duration_since(at) < REFUSED_RETRY)
+    {
+        return;
+    }
+    let send = || unsafe { SendInput(inputs, std::mem::size_of::<INPUT>() as i32) } > 0;
+    if send() || (follow_input_desktop() && send()) {
+        REFUSED_AT.set(None);
         return;
     }
     let error = std::io::Error::last_os_error();
-    let now = Instant::now();
+    REFUSED_AT.set(Some(now));
     let due = REFUSED_LOGGED
         .get()
         .is_none_or(|last| now.duration_since(last) >= Duration::from_secs(10));
