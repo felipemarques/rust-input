@@ -516,35 +516,35 @@ msgstr "暂不"
 msgid "Authorize a computer?"
 msgstr "授权一台电脑？"
 
-#: rustinput-gtk/src/lib.rs:282
+#: rustinput-gtk/src/lib.rs:284
 msgid "Quit"
 msgstr "退出"
 
-#: rustinput-gtk/src/lib.rs:283
+#: rustinput-gtk/src/lib.rs:285
 msgid "_File"
 msgstr "文件(_F)"
 
-#: rustinput-gtk/src/lib.rs:576
+#: rustinput-gtk/src/lib.rs:578
 msgid "{name} and this computer authorized each other"
 msgstr "{name} 与本机已相互授权"
 
-#: rustinput-gtk/src/lib.rs:581
+#: rustinput-gtk/src/lib.rs:583
 msgid "Not authorized: {error}"
 msgstr "未授权：{error}"
 
-#: rustinput-gtk/src/lib.rs:588
+#: rustinput-gtk/src/lib.rs:590
 msgid "{address} connected"
 msgstr "{address} 已连接"
 
-#: rustinput-gtk/src/lib.rs:595
+#: rustinput-gtk/src/lib.rs:597
 msgid "The mouse came from {address}"
 msgstr "鼠标来自 {address}"
 
-#: rustinput-gtk/src/lib.rs:601
+#: rustinput-gtk/src/lib.rs:603
 msgid "{address} disconnected"
 msgstr "{address} 已断开连接"
 
-#: rustinput-gtk/src/lib.rs:704
+#: rustinput-gtk/src/lib.rs:706
 msgid "Files received from {name}: {count}, ready to paste"
 msgstr "已收到来自 {name} 的 {count} 个文件，可以粘贴"
 
@@ -1236,6 +1236,14 @@ msgstr "登录时启动 RustInput"
 #: rustinput-gtk/src/window/shortcuts.rs:103
 msgid "Without its window, in the tray. Off: start it from the menu of applications"
 msgstr "不显示窗口，在托盘中。关闭时：从应用程序菜单启动"
+
+#: rustinput-gtk/src/window/shortcuts.rs:144
+msgid "Also at the login screen"
+msgstr "也在登录界面使用"
+
+#: rustinput-gtk/src/window/shortcuts.rs:145
+msgid "After a restart, the other computers can control this one before anyone logs in. Asks for the administrator password."
+msgstr "重新启动后，其他计算机可以在任何人登录之前控制这台计算机。需要管理员密码。"
 
 #: rustinput-gtk/src/window/sound.rs:62
 msgid "Sound"
