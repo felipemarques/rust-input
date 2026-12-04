@@ -152,9 +152,11 @@ impl Emulation for WlrootsEmulation {
                     _ => {}
                 }
             }
-            virtual_input
-                .consume_event(event)
-                .unwrap_or_else(|_| panic!("failed to convert event: {event:?}"));
+            // a peer must never be able to take the daemon down
+            if virtual_input.consume_event(event).is_err() {
+                log::warn!("ignoring event that can not be converted: {event:?}");
+                return Ok(());
+            }
             match self.queue.flush() {
                 Err(WaylandError::Io(e)) if e.kind() == io::ErrorKind::WouldBlock => {
                     self.last_flush_failed = true;

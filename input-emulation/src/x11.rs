@@ -123,11 +123,20 @@ impl X11Emulation {
 
     #[allow(dead_code)]
     fn emulate_key(&self, key: u32, state: u8) {
-        let key = key + 8; // xorg keycodes are shifted by 8
+        let Some(keycode) = x11_keycode(key) else {
+            log::debug!("key {key} has no X11 keycode, ignoring");
+            return;
+        };
         unsafe {
-            xtest::XTestFakeKeyEvent(self.display, key, state as i32, 0);
+            xtest::XTestFakeKeyEvent(self.display, keycode, state as i32, 0);
         }
     }
+}
+
+/// xorg keycodes are the evdev codes shifted by 8 and must fit in 8 bits;
+/// anything else is a BadValue, which makes Xlib's default handler exit
+fn x11_keycode(key: u32) -> Option<u32> {
+    key.checked_add(8).filter(|k| (8..=255).contains(k))
 }
 
 impl Drop for X11Emulation {
@@ -211,6 +220,15 @@ impl Emulation for X11Emulation {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn keycode_must_fit_in_8_bits() {
+        assert_eq!(super::x11_keycode(30), Some(38));
+        assert_eq!(super::x11_keycode(247), Some(255));
+        assert_eq!(super::x11_keycode(248), None);
+        assert_eq!(super::x11_keycode(256), None);
+        assert_eq!(super::x11_keycode(u32::MAX), None);
+    }
+
     use super::*;
 
     #[test]
