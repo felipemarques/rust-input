@@ -4,7 +4,7 @@ use std::{
     fmt::Display,
 };
 
-use input_event::{Event, KeyboardEvent};
+use input_event::{Event, KeyboardEvent, PointerEvent};
 
 pub use self::error::{EmulationCreationError, EmulationError, InputEmulationError};
 
@@ -141,6 +141,10 @@ impl InputEmulation {
         event: Event,
         handle: EmulationHandle,
     ) -> Result<(), EmulationError> {
+        // everything a peer sends is untrusted: validate once, for all backends
+        let Some(event) = sanitize(event) else {
+            return Ok(());
+        };
         match event {
             Event::Keyboard(KeyboardEvent::Key { key, state, .. }) => {
                 // prevent double pressed / released keys
@@ -234,6 +238,57 @@ impl InputEmulation {
     }
 }
 
+/// highest key code a peer may send (evdev `KEY_MAX`)
+const KEY_MAX: u32 = 0x2ff;
+/// largest scroll accepted in one event: 100 notches of 120 units
+const MAX_SCROLL_DISCRETE120: i32 = 100 * 120;
+/// the same bound in pixels (120 units are 15 pixels)
+const MAX_SCROLL_PIXELS: f64 = 100.0 * 15.0;
+
+/// Validates an event received from a peer. Returns `None` for events that
+/// must be dropped and clamps scroll values to a sane range.
+fn sanitize(event: Event) -> Option<Event> {
+    match event {
+        Event::Pointer(e) => match e {
+            PointerEvent::Motion { dx, dy, .. } if !dx.is_finite() || !dy.is_finite() => {
+                log::debug!("dropping non finite motion event");
+                None
+            }
+            PointerEvent::Button { state, .. } if state > 1 => {
+                log::debug!("dropping button event with invalid state {state}");
+                None
+            }
+            PointerEvent::Axis { axis, .. } | PointerEvent::AxisDiscrete120 { axis, .. }
+                if axis > 1 =>
+            {
+                log::debug!("dropping scroll event with invalid axis {axis}");
+                None
+            }
+            PointerEvent::Axis { time, axis, value } => {
+                if !value.is_finite() {
+                    log::debug!("dropping non finite scroll event");
+                    return None;
+                }
+                let value = value.clamp(-MAX_SCROLL_PIXELS, MAX_SCROLL_PIXELS);
+                Some(Event::Pointer(PointerEvent::Axis { time, axis, value }))
+            }
+            PointerEvent::AxisDiscrete120 { axis, value } => {
+                let value = value.clamp(-MAX_SCROLL_DISCRETE120, MAX_SCROLL_DISCRETE120);
+                Some(Event::Pointer(PointerEvent::AxisDiscrete120 {
+                    axis,
+                    value,
+                }))
+            }
+            _ => Some(event),
+        },
+        Event::Keyboard(KeyboardEvent::Key { key, .. }) if key > KEY_MAX => {
+            log::debug!("dropping key event with invalid key code {key:#x}");
+            None
+        }
+        Event::Keyboard(_) => Some(event),
+    }
+}
+
 #[async_trait]
 trait Emulation: Send {
     async fn consume(
@@ -246,4 +301,102 @@ trait Emulation: Send {
     async fn terminate(&mut self);
     /// puts the pointer at `fraction` along `edge` of the desktop
     async fn warp(&mut self, _edge: input_event::edge::Edge, _fraction: f64) {}
+}
+
+#[cfg(test)]
+mod sanitize_tests {
+    use super::*;
+
+    fn ptr(e: PointerEvent) -> Option<Event> {
+        sanitize(Event::Pointer(e))
+    }
+
+    #[test]
+    fn invalid_button_state_and_axis_are_dropped() {
+        let b = |state| PointerEvent::Button {
+            time: 0,
+            button: 0x110,
+            state,
+        };
+        assert!(ptr(b(0)).is_some() && ptr(b(1)).is_some());
+        assert!(ptr(b(2)).is_none());
+        assert!(
+            ptr(PointerEvent::Axis {
+                time: 0,
+                axis: 2,
+                value: 1.0
+            })
+            .is_none()
+        );
+        assert!(
+            ptr(PointerEvent::AxisDiscrete120 {
+                axis: 2,
+                value: 120
+            })
+            .is_none()
+        );
+        assert!(
+            ptr(PointerEvent::AxisDiscrete120 {
+                axis: 1,
+                value: 120
+            })
+            .is_some()
+        );
+    }
+
+    #[test]
+    fn scroll_is_clamped() {
+        assert_eq!(
+            ptr(PointerEvent::AxisDiscrete120 {
+                axis: 0,
+                value: i32::MIN
+            }),
+            Some(Event::Pointer(PointerEvent::AxisDiscrete120 {
+                axis: 0,
+                value: -12000
+            }))
+        );
+        assert_eq!(
+            ptr(PointerEvent::Axis {
+                time: 1,
+                axis: 0,
+                value: 1e300
+            }),
+            Some(Event::Pointer(PointerEvent::Axis {
+                time: 1,
+                axis: 0,
+                value: 1500.0
+            }))
+        );
+        assert!(
+            ptr(PointerEvent::Axis {
+                time: 0,
+                axis: 0,
+                value: f64::NAN
+            })
+            .is_none()
+        );
+        assert!(
+            ptr(PointerEvent::Motion {
+                time: 0,
+                dx: f64::INFINITY,
+                dy: 0.0
+            })
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn key_codes_above_key_max_are_dropped() {
+        let k = |key| {
+            Event::Keyboard(KeyboardEvent::Key {
+                time: 0,
+                key,
+                state: 1,
+            })
+        };
+        assert!(sanitize(k(KEY_MAX)).is_some());
+        assert!(sanitize(k(KEY_MAX + 1)).is_none());
+        assert!(sanitize(k(u32::MAX)).is_none());
+    }
 }
