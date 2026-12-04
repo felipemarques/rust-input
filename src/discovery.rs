@@ -296,6 +296,17 @@ impl Discovery {
     }
 }
 
+/// how long to wait after a receive error, rather than read again at once
+const ERROR_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// the sockets are opened again at the next announcement after this many
+/// receive errors in a row
+const ERRORS_TO_REBIND: u32 = 20;
+
+fn rebind_after_errors(errors: u32) -> bool {
+    errors >= ERRORS_TO_REBIND
+}
+
 /// receives on `socket`, or waits forever without one
 async fn receive(socket: Option<&UdpSocket>, buffer: &mut [u8]) -> io::Result<(usize, SocketAddr)> {
     match socket {
@@ -330,6 +341,8 @@ async fn run(
     announce.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut query = tokio::time::interval(QUERY_EVERY);
     query.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    // receive errors in a row
+    let mut errors = 0u32;
     let (mut shared_buffer, mut own_buffer) = ([0; MAX_MESSAGE], [0; MAX_MESSAGE]);
     loop {
         tokio::select! {
@@ -361,19 +374,36 @@ async fn run(
             },
             received = receive(d.shared.as_ref(), &mut shared_buffer) => match received {
                 Ok((length, from)) => {
+                    errors = 0;
                     let bytes = shared_buffer[..length].to_vec();
                     d.heard(&bytes, from).await;
                 }
-                Err(e) => log::debug!("discovery: {e}"),
+                Err(e) => {
+                    log::debug!("discovery: {e}");
+                    errors = errors.saturating_add(1);
+                    tokio::time::sleep(ERROR_WAIT).await;
+                }
             },
             received = receive(d.own.as_ref(), &mut own_buffer) => match received {
                 Ok((length, from)) => {
+                    errors = 0;
                     let bytes = own_buffer[..length].to_vec();
                     d.heard(&bytes, from).await;
                 }
-                Err(e) => log::debug!("discovery: {e}"),
+                Err(e) => {
+                    log::debug!("discovery: {e}");
+                    errors = errors.saturating_add(1);
+                    tokio::time::sleep(ERROR_WAIT).await;
+                }
             },
             _ = announce.tick(), if d.enabled => {
+                if rebind_after_errors(errors) {
+                    log::info!("discovery: reading keeps failing, the sockets are opened again");
+                    errors = 0;
+                    d.shared = None;
+                    d.own = None;
+                    d.open();
+                }
                 d.send(Kind::Announce, d.broadcast()).await;
                 d.forget();
             }
@@ -390,6 +420,12 @@ async fn run(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn many_errors_in_a_row_rebind() {
+        assert!(!super::rebind_after_errors(super::ERRORS_TO_REBIND - 1));
+        assert!(super::rebind_after_errors(super::ERRORS_TO_REBIND));
+    }
+
     use super::*;
 
     fn me(name: &str, fingerprint: &str) -> Me {
