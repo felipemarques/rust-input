@@ -62,6 +62,8 @@ pub enum ServiceError {
 
 /// introductions of other computers waiting for the user, at most
 const MAX_INTRODUCTIONS: usize = 8;
+/// an introduction not answered by the user is dropped after this long
+const INTRODUCTION_LIFETIME: Duration = Duration::from_secs(10 * 60);
 
 /// the answer of a computer to a stream handed out: its handle, its
 /// fingerprint, the stream, whether it sends
@@ -161,7 +163,7 @@ pub struct Service {
     discovery_on: bool,
     /// computers an authorized one told about, waiting for the user: by
     /// fingerprint, who told and their name (0.41.0)
-    introductions: HashMap<String, (String, String)>,
+    introductions: HashMap<String, (String, String, std::time::Instant)>,
     /// those the user did not authorize, not asked about again in this run
     declined_introductions: HashSet<String>,
     /// bytes and pings of the input channel, reported once a second
@@ -1295,7 +1297,7 @@ impl Service {
         let introductions: Vec<FrontendEvent> = self
             .introductions
             .iter()
-            .map(|(fingerprint, (by, name))| FrontendEvent::Introduction {
+            .map(|(fingerprint, (by, name, _))| FrontendEvent::Introduction {
                 by: by.clone(),
                 name: name.clone(),
                 fingerprint: fingerprint.clone(),
@@ -1670,6 +1672,9 @@ impl Service {
             log::info!("an introduction from {from}, switched off in the list, is refused");
             return;
         }
+        // those the user did not answer in time make room for others
+        self.introductions
+            .retain(|_, (_, _, at)| at.elapsed() < INTRODUCTION_LIFETIME);
         let known = fingerprint == self.public_key_fingerprint
             || self
                 .authorized_keys
@@ -1678,7 +1683,7 @@ impl Service {
                 .contains_key(&fingerprint)
             || self.declined_introductions.contains(&fingerprint)
             || self.introductions.contains_key(&fingerprint);
-        if known || fingerprint.is_empty() {
+        if known || !is_fingerprint(&fingerprint) {
             return;
         }
         // each one waits for the user in a window of its own (0.59.0)
@@ -1694,8 +1699,10 @@ impl Service {
             .cloned()
             .unwrap_or_else(|| from.chars().take(11).collect());
         log::info!("{by} tells about {name}, paired with it: asking");
-        self.introductions
-            .insert(fingerprint.clone(), (by.clone(), name.clone()));
+        self.introductions.insert(
+            fingerprint.clone(),
+            (by.clone(), name.clone(), std::time::Instant::now()),
+        );
         self.notify_frontend(FrontendEvent::Introduction {
             by,
             name,
@@ -1704,7 +1711,7 @@ impl Service {
     }
 
     fn answer_introduction(&mut self, fingerprint: String, authorize: bool) {
-        let Some((by, name)) = self.introductions.remove(&fingerprint) else {
+        let Some((by, name, _)) = self.introductions.remove(&fingerprint) else {
             return;
         };
         if authorize {
