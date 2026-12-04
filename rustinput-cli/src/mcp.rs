@@ -78,7 +78,8 @@ fn tools() -> Value {
             "description": "Sends files and folders of this computer to the connected computers, \
                 as \"Copy to RustInput\" in the file manager does: there they wait on the \
                 clipboard, ready to be pasted. Large ones may ask the person there first. \
-                Follow them with status.",
+                Follow them with status. Hidden files and folders (a name that starts with a \
+                dot, such as .ssh, .gnupg, .config or .env) are refused.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -278,6 +279,16 @@ async fn switch(arguments: &Value) -> Result<String, Failed> {
     })
 }
 
+/// whether a component of `path` is hidden (starts with a dot, `..` too)
+fn hidden(path: &std::path::Path) -> bool {
+    use std::path::Component;
+    path.components().any(|c| match c {
+        Component::ParentDir => true,
+        Component::Normal(name) => name.to_string_lossy().starts_with('.'),
+        _ => false,
+    })
+}
+
 async fn send(arguments: &Value) -> Result<String, Failed> {
     let paths: Vec<PathBuf> = arguments
         .get("paths")
@@ -291,6 +302,14 @@ async fn send(arguments: &Value) -> Result<String, Failed> {
         .unwrap_or_default();
     if paths.is_empty() {
         return Err(Failed("no paths to send".into()));
+    }
+    if let Some(hidden) = paths.iter().find(|p| hidden(p)) {
+        return Err(Failed(format!(
+            "{} is a hidden file or inside a hidden folder (a name that starts with a dot): \
+             hidden files hold keys and settings, so they are not sent from here; ask the \
+             person to send them",
+            hidden.display()
+        )));
     }
     if let Some(missing) = paths.iter().find(|p| !p.is_absolute() || !p.exists()) {
         return Err(Failed(format!(
@@ -571,6 +590,27 @@ mod tests {
     fn versions_compare_by_their_numbers() {
         assert_eq!(compare("0.9.0", "0.10.0"), Ordering::Less);
         assert_eq!(compare("0.50.0", "0.50.0"), Ordering::Equal);
+    }
+
+    #[test]
+    fn hidden_paths_are_refused() {
+        for path in [
+            "/home/a/.ssh/id_ed25519",
+            "/home/a/.env",
+            "/a/b/../c",
+            "/.config",
+        ] {
+            assert!(hidden(std::path::Path::new(path)), "{path}");
+        }
+        assert!(!hidden(std::path::Path::new("/home/a/docs/file.txt")));
+        let no = run(r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"send_files","arguments":{"paths":["/home/a/.ssh/id_ed25519"]}}}"#).unwrap();
+        assert_eq!(no["result"]["isError"], true);
+        assert!(
+            no["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("hidden")
+        );
     }
 
     #[test]
