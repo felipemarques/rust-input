@@ -7,6 +7,15 @@ Writing an entry: a `- ` line per change people will notice, in plain words, und
 between backticks. Each change is translated like the texts of the program: `cargo run -p rustinput-i18n --example
 update-po` puts it in `po/` (context `changelog`), and the window shows it in the language of the windows.
 
+## 0.71.0
+
+- Scrolling from Windows into Linux follows the touchpad and the wheel: a light touchpad scroll no longer jumps a whole notch at every move, and a fast spin of the wheel scrolls as far as it should.
+- Scrolling with a touchpad from a Mac or from Wayland into Windows goes as far as it should; it went about 8 times too little.
+- Windows: a key or a button let go while many movements are coming at once is no longer lost, which left it held on the other computer.
+- `rustinput status --waybar` no longer prints without end when the service is newer than the command.
+- The configuration file is written in one step, so whoever reads it at that moment never finds it empty, and a change saved by an editor that replaces the file is noticed too.
+- Less processor while the mouse moves: on Linux the raw movements are read only while the pointer can leave for another computer, and on Windows the movements of the other computer are injected together.
+
 ## 0.70.0
 
 - When sending to another computer fails and a new connection to it is made right away, the end of the old connection no longer closes the new one, which made the mouse come back and the connection start over.

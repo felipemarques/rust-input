@@ -657,6 +657,26 @@ changes, and rebuilds its link rows only when the selection or the links changed
 updates the row in place, so the switch being clicked stays). The tray sends a new menu only when its summary
 changed.
 
+## Scrolling, releases and the configuration file (0.71.0)
+
+Scrolling into X11 (`input-emulation/src/x11.rs`) keeps a remainder per axis (`ScrollAccumulator`): an
+`AxisDiscrete120` adds its value and gives one button 4/5 (6/7) click per 120 it holds, keeping the rest and
+dropping it when the direction changes; an `Axis` is in pixels, 15 to a click (`value * 8`, as wlroots, the macOS
+and the layer-shell captures send them). Before, any value was one click: a Windows precision touchpad (15 or 30
+at a time) scrolled 4 to 8 times too far, a fast wheel (240 and more) too little. The Windows emulation reads
+`Axis` the same way (it took the pixels as wheel units, 1/8 of a click), injects what is queued with one
+`SendInput` (consecutive relative moves added up, a warp first sending what came before it) and, after Windows
+refused the input (the secure desktop), drops what comes for 250 ms before trying again. The Windows capture
+never drops a release: when the channel is full, key and button releases wait in a queue of their own (256)
+sent first at the next event or tick of the watchdog, while motion and presses may still be dropped.
+
+On X11 the capture selects `XI_RawMotion` only while a zone exists and the pointer is not grabbed
+(`update_raw_motion`), waits 100 ms after a grab another client refused (`GRAB_BACKOFF`) instead of asking at
+every motion, and asks XKB for the state of the modifiers only for a modifier or lock key (from
+`get_modifier_mapping`, again at `MappingNotify`) and at `begin`. `config.toml` is written to `config.toml.new` and
+renamed over the file (through a link to the file it points to, its permissions kept); `changed` waits 150 ms
+for a write to finish, ignores an empty file and also takes a rename (an editor that saves that way).
+
 ## status, go and home (0.46.0)
 
 `rustinput status`, `go` and `home` (`rustinput-cli`) connect to the service
