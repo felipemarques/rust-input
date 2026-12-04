@@ -377,36 +377,44 @@ impl Stream for InputCapture {
             self.update_pressed_keys(key, state);
         }
 
-        let ids = self.position_map.get(&pos).cloned().unwrap_or_default();
-        let Some(&first) = ids.first() else {
+        let this = &mut *self;
+        if this.position_map.get(&pos).is_none_or(|ids| ids.is_empty()) {
             // no client at that edge (any more): look at the next event
             cx.waker().wake_by_ref();
             return Poll::Pending;
-        };
-
-        let targets = match event {
-            CaptureEvent::Begin => {
-                let chosen = self.route(pos, &ids);
-                self.active.clone_from(&chosen);
-                if chosen.is_empty() {
-                    return Poll::Ready(Some(Ok((first, CaptureEvent::Outside))));
-                }
-                chosen
-            }
-            _ => {
-                let active: Vec<CaptureHandle> = self
-                    .active
-                    .iter()
-                    .copied()
-                    .filter(|id| ids.contains(id))
-                    .collect();
-                if active.is_empty() { ids } else { active }
-            }
-        };
-        for &id in &targets[1..] {
-            self.pending.push_back((id, event));
         }
-        Poll::Ready(Some(Ok((targets[0], event))))
+
+        if matches!(event, CaptureEvent::Begin) {
+            // the only event that needs the list of clients copied
+            let ids = this.position_map.get(&pos).cloned().unwrap_or_default();
+            let chosen = this.route(pos, &ids);
+            this.active.clone_from(&chosen);
+            let Some((&first, rest)) = chosen.split_first() else {
+                return Poll::Ready(Some(Ok((ids[0], CaptureEvent::Outside))));
+            };
+            this.pending.extend(rest.iter().map(|&id| (id, event)));
+            return Poll::Ready(Some(Ok((first, event))));
+        }
+
+        // the clients of the running capture that still have this edge, all
+        // of those at the edge when there are none; no allocation per event
+        let ids = &this.position_map[&pos];
+        let mut first = None;
+        for &id in this.active.iter().filter(|id| ids.contains(id)) {
+            if first.is_none() {
+                first = Some(id);
+            } else {
+                this.pending.push_back((id, event));
+            }
+        }
+        let first = match first {
+            Some(first) => first,
+            None => {
+                this.pending.extend(ids[1..].iter().map(|&id| (id, event)));
+                ids[0]
+            }
+        };
+        Poll::Ready(Some(Ok((first, event))))
     }
 }
 
@@ -686,5 +694,38 @@ mod tests {
             .unwrap();
         capture.enter_client(2).await.unwrap();
         assert_eq!(collect(&mut capture).await, vec![(2, CaptureEvent::Begin)]);
+    }
+
+    #[tokio::test]
+    async fn events_after_begin_go_to_the_active_subset() {
+        let (mut capture, _) = capture(vec![
+            (Position::Right, CaptureEvent::Begin, Some(0.75)),
+            (Position::Right, MOTION, None),
+            (Position::Right, MOTION, None),
+        ]);
+        capture
+            .create(1, Position::Right, Span::new(0.0, 0.5))
+            .await
+            .unwrap();
+        capture
+            .create(2, Position::Right, Span::new(0.5, 1.0))
+            .await
+            .unwrap();
+        capture
+            .create(3, Position::Right, Span::new(0.6, 1.0))
+            .await
+            .unwrap();
+        // 2 and 3 are active, 1 never sees the capture
+        assert_eq!(
+            collect(&mut capture).await,
+            vec![
+                (2, CaptureEvent::Begin),
+                (3, CaptureEvent::Begin),
+                (2, MOTION),
+                (3, MOTION),
+                (2, MOTION),
+                (3, MOTION),
+            ]
+        );
     }
 }
