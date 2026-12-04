@@ -34,6 +34,18 @@ impl Manifest {
     pub(crate) fn bytes(&self) -> u64 {
         self.entries.iter().map(|e| e.size).sum()
     }
+
+    /// notes what is not sent, up to what an offer carries
+    fn leave_out(&mut self, item: LeftOut) {
+        if self.left_out.len() < super::wire::MAX_LEFT_OUT {
+            self.left_out.push(item);
+        }
+    }
+
+    /// more items than the other side takes in one offer (0.58.0)
+    fn too_many(&self) -> bool {
+        self.entries.len() > super::wire::MAX_ENTRIES
+    }
 }
 
 pub(crate) fn modified(metadata: &Metadata) -> Option<u64> {
@@ -68,6 +80,9 @@ pub(crate) fn scan(paths: &[PathBuf]) -> io::Result<Manifest> {
     let mut manifest = Manifest::default();
     let mut taken = HashSet::new();
     for path in paths {
+        if manifest.too_many() {
+            break;
+        }
         let Some(name) = path.file_name() else {
             log::warn!("skipping {path:?}: no file name");
             continue;
@@ -75,24 +90,23 @@ pub(crate) fn scan(paths: &[PathBuf]) -> io::Result<Manifest> {
         let name = unique_name(&name.to_string_lossy(), &mut taken);
         if let Err(e) = add(&mut manifest, path, name.clone(), None) {
             log::warn!("skipping {path:?}: {e}");
-            manifest
-                .left_out
-                .push(LeftOut::new(name, LEFT_OUT_UNREADABLE, e.to_string()));
+            manifest.leave_out(LeftOut::new(name, LEFT_OUT_UNREADABLE, e.to_string()));
         }
+    }
+    // what the other side takes in one offer (0.58.0): the walk stops once
+    // it is exceeded
+    if manifest.too_many() {
+        return Err(io::Error::other(format!(
+            "{} items, more than the {} sent at once",
+            manifest.entries.len(),
+            super::wire::MAX_ENTRIES
+        )));
     }
     if manifest.entries.is_empty() {
         return Err(io::Error::new(
             io::ErrorKind::NotFound,
             "none of the copied files could be read",
         ));
-    }
-    // what the other side takes in one offer (0.58.0)
-    if manifest.entries.len() > super::wire::MAX_ENTRIES {
-        return Err(io::Error::other(format!(
-            "{} items, more than the {} sent at once",
-            manifest.entries.len(),
-            super::wire::MAX_ENTRIES
-        )));
     }
     manifest.left_out.truncate(super::wire::MAX_LEFT_OUT);
     Ok(manifest)
@@ -111,18 +125,14 @@ fn add(
         Ok(m) => m,
         Err(e) => {
             log::warn!("skipping {path:?}: {e}");
-            manifest
-                .left_out
-                .push(LeftOut::new(name, LEFT_OUT_UNREADABLE, e.to_string()));
+            manifest.leave_out(LeftOut::new(name, LEFT_OUT_UNREADABLE, e.to_string()));
             return Ok(());
         }
     };
     if metadata.is_dir() {
         if link.file_type().is_symlink() {
             log::warn!("skipping {path:?}: link to a folder");
-            manifest
-                .left_out
-                .push(LeftOut::new(name, LEFT_OUT_LINK, ""));
+            manifest.leave_out(LeftOut::new(name, LEFT_OUT_LINK, ""));
             return Ok(());
         }
         manifest.entries.push(Entry {
@@ -135,9 +145,7 @@ fn add(
             Ok(dir) => dir.filter_map(Result::ok).collect::<Vec<_>>(),
             Err(e) => {
                 log::warn!("can not read the folder {path:?}: {e}");
-                manifest
-                    .left_out
-                    .push(LeftOut::new(name, LEFT_OUT_UNREADABLE, e.to_string()));
+                manifest.leave_out(LeftOut::new(name, LEFT_OUT_UNREADABLE, e.to_string()));
                 return Ok(());
             }
         };
@@ -148,14 +156,13 @@ fn add(
             None => fs::canonicalize(path)?,
         };
         for child in children {
+            if manifest.too_many() {
+                break;
+            }
             let child_name = format!("{name}/{}", child.file_name().to_string_lossy());
             if let Err(e) = add(manifest, &child.path(), child_name.clone(), Some(&folder)) {
                 log::warn!("skipping {:?}: {e}", child.path());
-                manifest.left_out.push(LeftOut::new(
-                    child_name,
-                    LEFT_OUT_UNREADABLE,
-                    e.to_string(),
-                ));
+                manifest.leave_out(LeftOut::new(child_name, LEFT_OUT_UNREADABLE, e.to_string()));
             }
         }
     } else if metadata.is_file() {
@@ -163,7 +170,7 @@ fn add(
         if let (true, Some(folder)) = (link.file_type().is_symlink(), within) {
             if !fs::canonicalize(path).is_ok_and(|target| target.starts_with(folder)) {
                 log::warn!("skipping {path:?}: a link to a file outside the folder");
-                manifest.left_out.push(LeftOut::new(
+                manifest.leave_out(LeftOut::new(
                     name,
                     LEFT_OUT_LINK_OUTSIDE,
                     // what an older RustInput shows
@@ -181,9 +188,7 @@ fn add(
         manifest.sources.push(path.to_owned());
     } else {
         log::warn!("skipping {path:?}: not a regular file");
-        manifest
-            .left_out
-            .push(LeftOut::new(name, LEFT_OUT_SPECIAL, ""));
+        manifest.leave_out(LeftOut::new(name, LEFT_OUT_SPECIAL, ""));
     }
     Ok(())
 }
@@ -238,6 +243,38 @@ pub(crate) fn files_key(paths: &[PathBuf]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_left_out_is_capped_while_walking() {
+        let mut manifest = Manifest::default();
+        for i in 0..super::super::wire::MAX_LEFT_OUT + 50 {
+            manifest.leave_out(LeftOut::new(format!("f{i}"), LEFT_OUT_SPECIAL, ""));
+        }
+        assert_eq!(manifest.left_out.len(), super::super::wire::MAX_LEFT_OUT);
+    }
+
+    #[test]
+    fn the_walk_stops_once_there_are_too_many_items() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("Pasta");
+        fs::create_dir(&folder).unwrap();
+        let mut manifest = Manifest::default();
+        // as if the walk had got to the limit already
+        for i in 0..=super::super::wire::MAX_ENTRIES {
+            manifest.entries.push(Entry {
+                path: format!("{i}"),
+                dir: false,
+                size: 0,
+                modified: None,
+            });
+        }
+        assert!(manifest.too_many());
+        fs::write(folder.join("a.txt"), b"a").unwrap();
+        let before = manifest.entries.len();
+        add(&mut manifest, &folder, "Pasta".into(), None).unwrap();
+        // the folder itself, none of its children
+        assert_eq!(manifest.entries.len(), before + 1);
+    }
 
     fn tree() -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("tempdir");
