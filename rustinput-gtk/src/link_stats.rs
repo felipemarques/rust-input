@@ -361,4 +361,31 @@ mod tests {
         let data = surface.take_data().unwrap();
         assert!(data.chunks(4).any(|px| px[3] > 0), "something was drawn");
     }
+
+    #[test]
+    fn the_history_without_answers_and_after_clearing() {
+        let mut history = History::default();
+        assert_eq!(history.traffic_markup(), "");
+        history.push(&stats(None, 0));
+        assert!(!history.is_empty());
+        assert_eq!(history.latest_rtt(), None);
+        assert!(history.latency_text().starts_with("Latency: measured"));
+        history.clear();
+        assert!(history.is_empty());
+        assert_eq!(history.traffic_markup(), "");
+        // it starts again from nothing
+        history.push(&stats(Some(2_000), 0));
+        assert_eq!(history.points.len(), 1);
+    }
+
+    #[test]
+    fn the_average_is_over_the_answers_only() {
+        let mut history = History::default();
+        history.push(&stats(Some(1_000), 0));
+        history.push(&stats(None, 1));
+        history.push(&stats(Some(3_000), 0));
+        let text = history.latency_text();
+        assert!(text.contains("average 2.0 ms"), "{text}");
+        assert!(text.contains("1 ping lost"), "{text}");
+    }
 }

@@ -194,21 +194,34 @@ impl ClientRow {
                 None => history.clear(),
             }
         }
+        self.refresh_link_stats();
+    }
+
+    /// Shows the history in the labels. Nobody sees a row of a hidden
+    /// window, or the inside of a collapsed one: they wait until it shows.
+    pub fn refresh_link_stats(&self) {
+        if !self.is_mapped() {
+            return;
+        }
+        let imp = self.imp();
         let history = imp.history.borrow();
         let connected = !history.is_empty();
         imp.stats_row.set_visible(connected);
         match history.latest_rtt() {
             Some(rtt) => {
-                imp.latency_badge.set_label(&format_rtt(rtt));
+                set_label_if_changed(&imp.latency_badge, &format_rtt(rtt));
                 imp.latency_badge
                     .set_tooltip_text(Some(tr("Round trip time of the pings to this computer")));
                 imp.latency_badge.set_visible(true);
             }
             None => imp.latency_badge.set_visible(false),
         }
-        if connected {
-            imp.latency_label.set_label(&history.latency_text());
-            imp.traffic_label.set_markup(&history.traffic_markup());
+        if connected && self.is_expanded() {
+            set_label_if_changed(&imp.latency_label, &history.latency_text());
+            let markup = history.traffic_markup();
+            if imp.traffic_markup.replace(markup.clone()) != markup {
+                imp.traffic_label.set_markup(&markup);
+            }
             imp.latency_chart.queue_draw();
             imp.traffic_chart.queue_draw();
         }
@@ -331,5 +344,11 @@ impl ClientRow {
             None => self.add_css_class("peer-unknown"),
         };
         self.set_subtitle(&markup);
+    }
+}
+
+fn set_label_if_changed(label: &gtk::Label, text: &str) {
+    if label.label() != text {
+        label.set_label(text);
     }
 }

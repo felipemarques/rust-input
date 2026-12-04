@@ -4,7 +4,7 @@ pub(crate) mod network;
 pub(crate) mod shortcuts;
 pub(crate) mod sound;
 
-use std::collections::HashMap;
+use std::{cell::RefCell, collections::HashMap};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -20,7 +20,7 @@ use rustinput_ipc::{
 };
 
 use crate::{
-    arrangement::ArrangementArea,
+    arrangement::{ArrangementArea, LinkInfo},
     authorization_window::AuthorizationWindow,
     fingerprint_window::FingerprintWindow,
     i18n::{self, tr, trf},
@@ -43,6 +43,32 @@ pub struct ArrangementParts {
     details: gtk::Button,
     /// the client of the selected computer, none for this one
     selected: std::cell::Cell<Option<ClientHandle>>,
+    /// the rows of the links as built: the selected computer, its links and
+    /// the rows with their switches
+    shown_links: RefCell<Option<ShownLinks>>,
+}
+
+struct ShownLinks {
+    selected: String,
+    links: Vec<LinkInfo>,
+    rows: Vec<(adw::ActionRow, gtk::Switch, glib::SignalHandlerId)>,
+}
+
+/// the subtitle of the row of a link
+fn link_subtitle(link: &LinkInfo) -> String {
+    if link.whole && link.can_be_whole {
+        tr("The whole edge of both, the place along it in proportion").to_owned()
+    } else if link.can_be_whole {
+        trf(
+            "{part}, where they touch; switch on for the whole edge of both, in proportion",
+            &[("part", &link.part)],
+        )
+    } else {
+        trf(
+            "{part}, where they touch: the edge is shared",
+            &[("part", &link.part)],
+        )
+    }
 }
 
 use super::{client_object::ClientObject, client_row::ClientRow};
@@ -229,6 +255,7 @@ impl Window {
             hint,
             details,
             selected: Default::default(),
+            shown_links: RefCell::new(None),
         }));
         self.arrangement_changed_here();
     }
@@ -381,9 +408,6 @@ impl Window {
         parts.apply.set_sensitive(dirty && unreachable.is_empty());
         parts.undo.set_sensitive(dirty && !parts.area.is_proposal());
 
-        while let Some(row) = parts.links.first_child() {
-            parts.links.remove(&row);
-        }
         let selected = parts.area.selected_name();
         let links = parts.area.selected_links();
         parts.links_title.set_visible(selected.is_some());
@@ -393,12 +417,46 @@ impl Window {
             .details
             .set_visible(selected.is_some() && parts.selected.get().is_some());
         let Some(selected) = selected else {
+            self.clear_link_rows(parts);
             return;
         };
         parts.links_title.set_text(&trf(
             "Where the mouse leaves {name}",
             &[("name", &selected)],
         ));
+        // The rows stay while only the "whole edge" switches changed: the
+        // user may be toggling one right now.
+        let same_shape = |shown: &ShownLinks| {
+            shown.selected == selected
+                && shown.links.len() == links.len()
+                && shown.links.iter().zip(&links).all(|(a, b)| {
+                    a.other == b.other
+                        && a.other_name == b.other_name
+                        && a.pos == b.pos
+                        && a.part == b.part
+                        && a.can_be_whole == b.can_be_whole
+                })
+        };
+        if let Some(shown) = parts.shown_links.borrow_mut().as_mut() {
+            if same_shape(shown) {
+                for ((row, switch, handler), (old, link)) in
+                    shown.rows.iter().zip(shown.links.iter_mut().zip(&links))
+                {
+                    if old.whole != link.whole {
+                        row.set_subtitle(&link_subtitle(link));
+                        let active = link.whole && link.can_be_whole;
+                        if switch.is_active() != active {
+                            switch.block_signal(handler);
+                            switch.set_active(active);
+                            switch.unblock_signal(handler);
+                        }
+                        old.whole = link.whole;
+                    }
+                }
+                return;
+            }
+        }
+        self.clear_link_rows(parts);
         if links.is_empty() {
             let row = adw::ActionRow::builder()
                 .title(tr("Nowhere"))
@@ -406,7 +464,8 @@ impl Window {
                 .build();
             parts.links.append(&row);
         }
-        for link in links {
+        let mut rows = Vec::new();
+        for link in &links {
             let name = &link.other_name;
             let title = match link.pos {
                 Position::Left => trf("Left edge: {name}", &[("name", name)]),
@@ -414,22 +473,9 @@ impl Window {
                 Position::Top => trf("Top edge: {name}", &[("name", name)]),
                 Position::Bottom => trf("Bottom edge: {name}", &[("name", name)]),
             };
-            let subtitle = if link.whole && link.can_be_whole {
-                tr("The whole edge of both, the place along it in proportion").to_owned()
-            } else if link.can_be_whole {
-                trf(
-                    "{part}, where they touch; switch on for the whole edge of both, in proportion",
-                    &[("part", &link.part)],
-                )
-            } else {
-                trf(
-                    "{part}, where they touch: the edge is shared",
-                    &[("part", &link.part)],
-                )
-            };
             let row = adw::ActionRow::builder()
                 .title(title)
-                .subtitle(subtitle)
+                .subtitle(link_subtitle(link))
                 .build();
             let switch = gtk::Switch::builder()
                 .valign(gtk::Align::Center)
@@ -438,7 +484,7 @@ impl Window {
                 .tooltip_text(tr("Whole edge, in proportion"))
                 .build();
             let other = link.other.clone();
-            switch.connect_active_notify(clone!(
+            let handler = switch.connect_active_notify(clone!(
                 #[weak(rename_to = area)]
                 parts.area,
                 move |switch| area.set_whole(&other, switch.is_active())
@@ -446,6 +492,19 @@ impl Window {
             row.add_suffix(&switch);
             row.set_activatable_widget(Some(&switch));
             parts.links.append(&row);
+            rows.push((row, switch, handler));
+        }
+        parts.shown_links.replace(Some(ShownLinks {
+            selected,
+            links,
+            rows,
+        }));
+    }
+
+    fn clear_link_rows(&self, parts: &ArrangementParts) {
+        parts.shown_links.replace(None);
+        while let Some(row) = parts.links.first_child() {
+            parts.links.remove(&row);
         }
     }
 
@@ -1353,12 +1412,74 @@ impl Window {
         }));
     }
 
+    /// whether anyone can see the window: shown, on screen and not minimized
+    pub(super) fn in_sight(&self) -> bool {
+        if !self.is_visible() || !self.is_mapped() {
+            return false;
+        }
+        let minimized = self
+            .surface()
+            .and_then(|surface| surface.downcast::<gtk::gdk::Toplevel>().ok())
+            .is_some_and(|toplevel| {
+                toplevel
+                    .state()
+                    .contains(gtk::gdk::ToplevelState::MINIMIZED)
+            });
+        !minimized
+    }
+
+    /// calls `f` whenever the window may have come into sight or gone out of it
+    pub(super) fn watch_in_sight(&self, f: impl Fn(&Self) + Clone + 'static) {
+        let on_change = f.clone();
+        self.connect_visible_notify(move |window| on_change(window));
+        let on_change = f.clone();
+        self.connect_map(move |window| on_change(window));
+        let on_change = f.clone();
+        // still mapped while the signal runs: look again when it is done
+        self.connect_unmap(move |window| {
+            let on_change = on_change.clone();
+            glib::idle_add_local_once(clone!(
+                #[weak]
+                window,
+                move || on_change(&window)
+            ));
+        });
+        self.connect_realize(move |window| {
+            let Some(toplevel) = window
+                .surface()
+                .and_then(|surface| surface.downcast::<gtk::gdk::Toplevel>().ok())
+            else {
+                return;
+            };
+            let window = window.downgrade();
+            let f = f.clone();
+            // the handler goes with the surface
+            toplevel.connect_state_notify(move |_| {
+                if let Some(window) = window.upgrade() {
+                    f(&window);
+                }
+            });
+        });
+    }
+
     pub(crate) fn request(&self, request: FrontendRequest) {
-        let mut requester = self.imp().frontend_request_writer.borrow_mut();
-        let requester = requester.as_mut().unwrap();
-        if let Err(e) = requester.request(request) {
-            log::error!("error sending message: {e}");
+        let result = {
+            let mut requester = self.imp().frontend_request_writer.borrow_mut();
+            let Some(requester) = requester.as_mut() else {
+                log::warn!("no connection to the daemon, dropping {request:?}");
+                return;
+            };
+            requester.request(request)
         };
+        if let Err(e) = result {
+            log::error!("error sending message: {e}");
+            if e.kind() == std::io::ErrorKind::BrokenPipe {
+                // the daemon is gone: quit as when its connection ends
+                if let Some(app) = self.application() {
+                    app.quit();
+                }
+            }
+        }
     }
 
     pub(super) fn show_toast(&self, msg: &str) {

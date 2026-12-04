@@ -66,6 +66,9 @@ pub(crate) struct Tray {
     computers: RefCell<Vec<(u64, String)>>,
     /// the client the mouse and keyboard are on
     pointer_at: Cell<Option<u64>>,
+    /// what the icon shows now: the same again is not sent (every send makes
+    /// the panel read the menu and the icon again)
+    last: RefCell<Option<Summary>>,
 }
 
 impl Tray {
@@ -91,6 +94,7 @@ impl Tray {
                 log::info!("tray icon shown, closing the window keeps RustInput running");
                 self.on_screen.set(true);
                 self.handle.replace(Some(handle));
+                self.last.take();
                 self.refresh();
             }
             None => log::info!("the tray icon could not be shown"),
@@ -189,7 +193,10 @@ impl Tray {
                 .collect();
             }
             drop(computers);
-            handle.show(summary);
+            if self.last.borrow().as_ref() != Some(&summary) {
+                self.last.replace(Some(summary.clone()));
+                handle.show(summary);
+            }
         }
     }
 }
@@ -220,6 +227,7 @@ pub(crate) fn setup(
         paused: Default::default(),
         computers: Default::default(),
         pointer_at: Default::default(),
+        last: Default::default(),
     });
 
     if show_icon {
