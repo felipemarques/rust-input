@@ -1,6 +1,6 @@
 use futures::{Stream, StreamExt, future, stream::BoxStream, stream::SelectAll};
 #[cfg(unix)]
-use std::path::PathBuf;
+use std::{future::Future, path::PathBuf};
 use std::{
     pin::Pin,
     sync::Arc,
@@ -24,7 +24,15 @@ use crate::{FrontendEvent, FrontendRequest, IpcError, IpcListenerCreationError};
 /// what one frontend asked, tagged with its connection
 type Requests = BoxStream<'static, (u64, Result<FrontendRequest, IpcError>)>;
 
+/// how long accepting connections waits after an error (no file descriptors
+/// left, for one) before it tries again
+#[cfg(unix)]
+const ACCEPT_RETRY: std::time::Duration = std::time::Duration::from_millis(100);
+
 pub struct AsyncFrontendListener {
+    /// the wait after a failed accept, which also wakes the task again
+    #[cfg(unix)]
+    retry: Option<Pin<Box<tokio::time::Sleep>>>,
     #[cfg(unix)]
     listener: UnixListener,
     #[cfg(unix)]
@@ -140,6 +148,8 @@ impl AsyncFrontendListener {
 
         Ok(Self {
             #[cfg(unix)]
+            retry: None,
+            #[cfg(unix)]
             listener,
             #[cfg(unix)]
             socket_path,
@@ -153,6 +163,9 @@ impl AsyncFrontendListener {
 
     /// Queues `notify` for every frontend, without waiting for any of them.
     pub async fn broadcast(&mut self, notify: FrontendEvent) {
+        if self.tx_streams.is_empty() {
+            return;
+        }
         let mut json = serde_json::to_string(&notify).unwrap();
         json.push('\n');
         let json: Arc<str> = json.into();
@@ -210,14 +223,29 @@ impl Stream for AsyncFrontendListener {
         }
         let mut sync = false;
         #[cfg(unix)]
-        while let Poll::Ready(Ok((stream, _))) = self.listener.poll_accept(cx) {
-            match stream.peer_cred() {
-                Ok(peer) if peer.uid() == own_uid() => {
-                    self.add(stream);
-                    sync = true;
+        loop {
+            if let Some(retry) = self.retry.as_mut() {
+                if retry.as_mut().poll(cx).is_pending() {
+                    break;
                 }
-                Ok(peer) => log::warn!("refused a connection of the user {}", peer.uid()),
-                Err(e) => log::warn!("refused a connection of an unknown user: {e}"),
+                self.retry = None;
+            }
+            match self.listener.poll_accept(cx) {
+                Poll::Ready(Ok((stream, _))) => match stream.peer_cred() {
+                    Ok(peer) if peer.uid() == own_uid() => {
+                        self.add(stream);
+                        sync = true;
+                    }
+                    Ok(peer) => log::warn!("refused a connection of the user {}", peer.uid()),
+                    Err(e) => log::warn!("refused a connection of an unknown user: {e}"),
+                },
+                Poll::Ready(Err(e)) => {
+                    // keeps accepting afterwards: the next poll of the timer
+                    // registers the waker
+                    log::warn!("could not accept a connection: {e}");
+                    self.retry = Some(Box::pin(tokio::time::sleep(ACCEPT_RETRY)));
+                }
+                Poll::Pending => break,
             }
         }
         #[cfg(windows)]
