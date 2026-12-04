@@ -48,6 +48,8 @@ pub struct ClientRow {
     pub traffic_chart: TemplateChild<gtk::DrawingArea>,
     /// the last minute of the input channel, drawn by the charts
     pub(crate) history: Rc<RefCell<History>>,
+    /// the markup the traffic label shows, to skip setting the same again
+    pub(crate) traffic_markup: RefCell<String>,
     pub bindings: RefCell<Vec<Binding>>,
     hostname_change_handler: RefCell<Option<SignalHandlerId>>,
     port_change_handler: RefCell<Option<SignalHandlerId>>,
@@ -94,6 +96,11 @@ impl ObjectImpl for ClientRow {
             .set_draw_func(move |_, cr, width, height| {
                 history.borrow().draw_traffic(cr, width, height);
             });
+        // what was skipped while the row was out of sight shows when it is
+        // in sight again
+        let obj = self.obj();
+        obj.connect_map(|row| row.refresh_link_stats());
+        obj.connect_expanded_notify(|row| row.refresh_link_stats());
         self.delete_button.connect_clicked(clone!(
             #[weak(rename_to = row)]
             self,

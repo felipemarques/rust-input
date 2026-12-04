@@ -98,14 +98,14 @@ impl Window {
             self,
             move |_| window.update_looking()
         ));
-        self.connect_visible_notify(|window| window.update_looking());
+        self.watch_in_sight(|window| window.update_looking());
     }
 
     /// asks the service to look while the Computers tab shows
     fn update_looking(&self) {
         let imp = self.imp();
         let shown =
-            self.is_visible() && imp.stack.visible_child_name().as_deref() == Some("computers");
+            self.in_sight() && imp.stack.visible_child_name().as_deref() == Some("computers");
         let changed = imp
             .network
             .borrow()

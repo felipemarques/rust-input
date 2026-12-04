@@ -48,7 +48,7 @@ pub(crate) struct Item {
 
 /// what the editor shows about the selected computer: one row per computer
 /// next to it
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct LinkInfo {
     pub(crate) other: String,
     pub(crate) other_name: String,
@@ -310,6 +310,9 @@ mod imp {
     #[derive(Default)]
     pub struct ArrangementArea {
         pub(super) model: RefCell<Model>,
+        /// the layout and the computers the pointer can not reach from this
+        /// one, worked out when drawing after the model changed (`model_mut` clears it)
+        pub(super) unreachable: RefCell<Option<(Layout, Vec<String>)>>,
         /// called whenever the arrangement or the selection changes
         pub(super) changed: RefCell<Option<Box<dyn Fn()>>>,
         /// called when the user selects a computer
@@ -433,6 +436,7 @@ impl ArrangementArea {
     }
 
     fn model_mut(&self) -> std::cell::RefMut<'_, Model> {
+        self.imp().unreachable.take();
         self.imp().model.borrow_mut()
     }
 
@@ -874,9 +878,12 @@ impl ArrangementArea {
         let warning = self.color("warning_color", gdk::RGBA::new(0.8, 0.5, 0.0, 1.0));
         let success = self.color("success_color", gdk::RGBA::new(0.15, 0.64, 0.41, 1.0));
 
-        let layout = model.layout();
-        let own_id = model.items[0].machine.id.clone();
-        let unreachable = layout.unreachable_from(&own_id);
+        let mut cache = self.imp().unreachable.borrow_mut();
+        let (layout, unreachable) = cache.get_or_insert_with(|| {
+            let layout = model.layout();
+            let unreachable = layout.unreachable_from(&model.items[0].machine.id);
+            (layout, unreachable)
+        });
 
         for (index, item) in model.items.iter().enumerate() {
             let m = &item.machine;
@@ -1205,5 +1212,57 @@ mod tests {
         ];
         assert_eq!(place_at(&items, 1, Position::Right), (1920, 540));
         assert_eq!(place_at(&items, 1, Position::Top), (0, -1080));
+    }
+
+    #[test]
+    fn next_to_this_computer_on_the_other_edges() {
+        let items = vec![
+            item("linux", 0, 0, 1920, 1080),
+            item("win", 0, 0, 1280, 720),
+        ];
+        assert_eq!(place_at(&items, 1, Position::Left), (-1280, 180));
+        assert_eq!(place_at(&items, 1, Position::Bottom), (320, 1080));
+    }
+
+    #[test]
+    fn alignment_picks_the_nearest_target_within_the_tolerance() {
+        assert_eq!(align_to(95, &[0, 100, 300], 10.0), 100);
+        assert_eq!(align_to(150, &[0, 100, 300], 10.0), 150);
+        assert_eq!(align_to(5, &[], 10.0), 5);
+    }
+
+    #[test]
+    fn bounds_cover_every_computer() {
+        let items = [
+            item("a", 0, 0, 1920, 1080),
+            item("b", -1280, 200, 1280, 720),
+        ];
+        assert_eq!(
+            bounds(items.iter().map(|i| &i.machine)),
+            Some((-1280, 0, 1920, 1080))
+        );
+        assert_eq!(bounds(std::iter::empty()), None);
+    }
+
+    #[test]
+    fn the_snapshot_ignores_order_and_tells_what_changed() {
+        let mut model = Model {
+            items: vec![item("b", 1920, 0, 1920, 1080), item("a", 0, 0, 1920, 1080)],
+            ..Default::default()
+        };
+        model.applied = model.snapshot();
+        assert_eq!(model.snapshot(), model.applied);
+        assert_eq!(model.snapshot().places[0].0, "a");
+        // reordered: still what was applied
+        model.items.reverse();
+        assert_eq!(model.snapshot(), model.applied);
+        // moved: not applied yet
+        model.items[0].machine.y = 500;
+        assert_ne!(model.snapshot(), model.applied);
+        model.items[0].machine.y = 0;
+        assert_eq!(model.snapshot(), model.applied);
+        // a whole edge asked for
+        model.whole.push(["a".into(), "b".into()]);
+        assert_ne!(model.snapshot(), model.applied);
     }
 }
