@@ -75,8 +75,9 @@ pub(crate) fn show(name: String) {
     let spawned = std::thread::Builder::new()
         .name("identify-monitors".into())
         .spawn(move || {
+            // released also when `run` panics
+            let _showing = Showing;
             let result = run(&name);
-            SHOWING.store(false, Ordering::Release);
             if let Err(e) = result {
                 log::warn!("identify monitors: {e}");
             }
@@ -84,6 +85,15 @@ pub(crate) fn show(name: String) {
     if let Err(e) = spawned {
         SHOWING.store(false, Ordering::Release);
         log::warn!("identify monitors: {e}");
+    }
+}
+
+/// lets go of [`SHOWING`] when dropped
+struct Showing;
+
+impl Drop for Showing {
+    fn drop(&mut self) {
+        SHOWING.store(false, Ordering::Release);
     }
 }
 
