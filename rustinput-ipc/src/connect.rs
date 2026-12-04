@@ -1,5 +1,9 @@
 use crate::{ConnectionError, FrontendEvent, FrontendRequest, IpcError};
-use std::{cmp::min, io, thread, time::Duration};
+use std::{
+    cmp::min,
+    io, thread,
+    time::{Duration, Instant},
+};
 
 #[cfg(unix)]
 use std::{
@@ -68,9 +72,31 @@ pub fn try_connect() -> Result<(FrontendEventReader, FrontendRequestWriter), Con
 }
 
 pub fn connect() -> Result<(FrontendEventReader, FrontendRequestWriter), ConnectionError> {
+    connect_until(None)
+}
+
+/// Like [`connect`], but gives up with a `TimedOut` error when the service
+/// does not come online within `timeout`.
+pub fn connect_timeout(
+    timeout: Duration,
+) -> Result<(FrontendEventReader, FrontendRequestWriter), ConnectionError> {
+    connect_until(Some(Instant::now() + timeout))
+}
+
+fn timed_out() -> ConnectionError {
+    io::Error::new(
+        io::ErrorKind::TimedOut,
+        "the daemon did not come online in time",
+    )
+    .into()
+}
+
+fn connect_until(
+    deadline: Option<Instant>,
+) -> Result<(FrontendEventReader, FrontendRequestWriter), ConnectionError> {
     #[cfg(unix)]
     {
-        make_connection(wait_for_service()?)
+        make_connection(wait_for_service(deadline)?)
     }
     #[cfg(windows)]
     {
@@ -82,7 +108,12 @@ pub fn connect() -> Result<(FrontendEventReader, FrontendRequestWriter), Connect
                 Err(ConnectionError::Io(e)) if e.kind() == io::ErrorKind::PermissionDenied => {
                     break Err(e.into());
                 }
-                Err(_) => thread::sleep(exponential_back_off(&mut duration)),
+                Err(_) => {
+                    if deadline.is_some_and(|d| Instant::now() >= d) {
+                        break Err(timed_out());
+                    }
+                    thread::sleep(exponential_back_off(&mut duration));
+                }
             }
         }
     }
@@ -175,12 +206,15 @@ mod windows {
 
 /// wait for the rustinput socket to come online
 #[cfg(unix)]
-fn wait_for_service() -> Result<UnixStream, ConnectionError> {
+fn wait_for_service(deadline: Option<Instant>) -> Result<UnixStream, ConnectionError> {
     let socket_path = crate::default_socket_path()?;
     let mut duration = Duration::from_millis(10);
     loop {
         if let Ok(stream) = UnixStream::connect(&socket_path) {
             break Ok(stream);
+        }
+        if deadline.is_some_and(|d| Instant::now() >= d) {
+            break Err(timed_out());
         }
         // a signaling mechanism or inotify could be used to
         // improve this
