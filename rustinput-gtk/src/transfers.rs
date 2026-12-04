@@ -287,6 +287,8 @@ pub(crate) struct Transfers {
     rows: RefCell<HashMap<u64, Row>>,
     remove: gtk::Button,
     main: glib::WeakRef<Window>,
+    /// the last transfers that came while the window was hidden
+    pending: RefCell<Option<Vec<TransferInfo>>>,
     /// when running transfers were first seen
     first_seen: RefCell<HashMap<u64, Instant>>,
     /// transfers the window already opened for
@@ -392,6 +394,16 @@ impl Transfers {
             first_seen: Default::default(),
             opened_for: Default::default(),
             options: Default::default(),
+            pending: Default::default(),
+        });
+        // what came while the window was hidden shows when it does
+        let weak = Rc::downgrade(&transfers);
+        transfers.window.connect_map(move |_| {
+            if let Some(t) = weak.upgrade() {
+                if let Some(pending) = t.pending.take() {
+                    t.refresh_rows(&pending);
+                }
+            }
         });
         let weak = Rc::downgrade(&transfers);
         remove.connect_clicked(move |_| {
@@ -418,6 +430,21 @@ impl Transfers {
 
     /// shows `transfers`, opening the window for one that takes a while
     pub(crate) fn update(self: &Rc<Self>, transfers: &[TransferInfo]) {
+        if self.window.is_mapped() {
+            self.pending.take();
+            self.refresh_rows(transfers);
+        } else {
+            // nobody sees the rows: they are made when the window shows
+            self.pending.replace(Some(transfers.to_vec()));
+        }
+        // what arrived of interrupted transfers goes too
+        self.remove.set_sensitive(transfers.iter().any(|t| {
+            !t.sending && matches!(t.state, TransferState::Done | TransferState::Interrupted)
+        }));
+        self.open_for_long_transfers(transfers);
+    }
+
+    fn refresh_rows(self: &Rc<Self>, transfers: &[TransferInfo]) {
         let now = now_ms();
         let ids: HashSet<u64> = transfers.iter().map(|t| t.id).collect();
         self.rows.borrow_mut().retain(|id, row| {
@@ -451,11 +478,6 @@ impl Transfers {
                 row.location.replace(t.location.clone());
             }
         }
-        // what arrived of interrupted transfers goes too
-        self.remove.set_sensitive(transfers.iter().any(|t| {
-            !t.sending && matches!(t.state, TransferState::Done | TransferState::Interrupted)
-        }));
-        self.open_for_long_transfers(transfers);
     }
 
     fn open_for_long_transfers(&self, transfers: &[TransferInfo]) {

@@ -42,6 +42,11 @@ const HISTORY_THUMBNAIL_HEIGHT: i32 = 40;
 /// what a button of the history does: bring the copy with this hash
 type Bring = Rc<dyn Fn(u64, &gtk::Button)>;
 
+/// what decides how the history list looks: the note, whether it is a
+/// search, "Show all", the `(hash, when)` of the copies and how many there
+/// are before the search
+type HistoryShown = (Option<String>, bool, bool, Vec<(u64, u64)>, usize);
+
 /// the card of one computer
 pub struct Card {
     handle: Option<ClientHandle>,
@@ -64,6 +69,9 @@ pub struct Card {
     clear: gtk::Button,
     history: RefCell<Option<ClipboardHistory>>,
     show_all: Cell<bool>,
+    /// what the history list shows now, so that an update with the same
+    /// does not build every row again
+    shown: RefCell<Option<HistoryShown>>,
     bring: RefCell<Option<Bring>>,
     /// what the search asks for, in lower case; empty: no search (0.45.0)
     query: RefCell<String>,
@@ -93,7 +101,7 @@ impl Window {
             self,
             move |_| window.update_clipboard_polling()
         ));
-        self.connect_visible_notify(|window| window.update_clipboard_polling());
+        self.watch_in_sight(|window| window.update_clipboard_polling());
         imp.show_clipboard_switch.connect_active_notify(clone!(
             #[weak(rename_to = window)]
             self,
@@ -185,7 +193,7 @@ impl Window {
     fn update_clipboard_polling(&self) {
         let imp = self.imp();
         let shown =
-            self.is_visible() && imp.stack.visible_child_name().as_deref() == Some("clipboards");
+            self.in_sight() && imp.stack.visible_child_name().as_deref() == Some("clipboards");
         let running = imp.clipboard_timer.borrow().is_some();
         if shown && !running {
             self.request(FrontendRequest::PeekClipboards { all: true });
@@ -357,6 +365,8 @@ impl Window {
         for card in self.imp().clipboard_cards.borrow().iter() {
             card.button.set_sensitive(true);
             card.button.set_label(tr("Copy here"));
+            // the buttons of the rows (they said "Copying…") start again
+            card.shown.replace(None);
             card.show_history();
         }
         match error {
@@ -509,6 +519,7 @@ impl Card {
             clear,
             history: RefCell::new(None),
             show_all: Cell::new(false),
+            shown: RefCell::new(None),
             query: Default::default(),
             bring: RefCell::new(None),
         }
@@ -545,12 +556,10 @@ impl Card {
     /// The history under what it holds now; none while it can not be asked
     /// or does not show its clipboard.
     fn show_history(&self) {
-        while let Some(row) = self.history_list.first_child() {
-            self.history_list.remove(&row);
-        }
         let reachable = matches!(*self.seen.borrow(), Some(ClipboardSeen::Holds { .. }));
         let history = self.history.borrow();
         let (Some(history), true) = (history.as_ref(), reachable) else {
+            self.clear_history_rows();
             self.history_box.set_visible(false);
             return;
         };
@@ -585,8 +594,23 @@ impl Card {
         };
         if note.is_none() && items.is_empty() {
             // nothing copied before what it holds now
+            self.clear_history_rows();
             self.history_box.set_visible(false);
             return;
+        }
+        let shown_now: HistoryShown = (
+            note.map(str::to_owned),
+            searching,
+            self.show_all.get(),
+            items.iter().map(|i| (i.hash, i.when)).collect(),
+            all.len(),
+        );
+        if self.shown.borrow().as_ref() == Some(&shown_now) {
+            return;
+        }
+        self.shown.replace(Some(shown_now));
+        while let Some(row) = self.history_list.first_child() {
+            self.history_list.remove(&row);
         }
         self.history_box.set_visible(true);
         self.history_note.set_visible(note.is_some());
@@ -626,6 +650,13 @@ impl Card {
         } else {
             trf("Show all {count}", &[("count", &items.len())])
         });
+    }
+
+    fn clear_history_rows(&self) {
+        self.shown.replace(None);
+        while let Some(row) = self.history_list.first_child() {
+            self.history_list.remove(&row);
+        }
     }
 
     /// a copy of the history: what it was, when, and a button that brings it
@@ -892,7 +923,41 @@ fn when_label(when: u64) -> String {
 
 /// the thumbnail (a PNG) as something to show; GTK 4.2 can not read it
 /// itself (`Texture::from_bytes` came with 4.6)
+///
+/// Decoded once: the textures stay in a small cache, keyed by the hash of the
+/// bytes, as every change of the history shows the same thumbnails again.
 fn texture(png: &[u8]) -> Option<gdk::Texture> {
+    use std::hash::{Hash, Hasher};
+    thread_local! {
+        static CACHE: RefCell<std::collections::VecDeque<(u64, gdk::Texture)>> =
+            const { RefCell::new(std::collections::VecDeque::new()) };
+    }
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    png.hash(&mut hasher);
+    let key = hasher.finish();
+    if let Some(texture) = CACHE.with(|c| {
+        c.borrow()
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, t)| t.clone())
+    }) {
+        return Some(texture);
+    }
+    let texture = decode_texture(png)?;
+    CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.len() >= TEXTURE_CACHE {
+            c.pop_front();
+        }
+        c.push_back((key, texture.clone()));
+    });
+    Some(texture)
+}
+
+/// how many decoded thumbnails stay in memory
+const TEXTURE_CACHE: usize = 64;
+
+fn decode_texture(png: &[u8]) -> Option<gdk::Texture> {
     let loader = gtk::gdk_pixbuf::PixbufLoader::new();
     loader.write(png).ok()?;
     loader.close().ok()?;
