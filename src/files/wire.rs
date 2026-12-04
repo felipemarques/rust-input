@@ -292,10 +292,20 @@ pub(crate) async fn read_frame<R: AsyncRead + Unpin>(reader: &mut R) -> io::Resu
     if !(4..=MAX_FRAME_SIZE).contains(&length) {
         return Err(invalid(format!("invalid frame length {length}")));
     }
-    let mut payload = vec![0; length];
-    reader.read_exact(&mut payload).await?;
-    let id = u32::from_be_bytes(payload[..4].try_into().expect("4 bytes"));
-    let rest = payload.split_off(4);
+    // the id first, then the rest straight into its own buffer: no second
+    // allocation and copy for the (large) data frames
+    let mut id = [0; 4];
+    reader.read_exact(&mut id).await?;
+    let id = u32::from_be_bytes(id);
+    let rest_length = length - 4;
+    let mut rest = Vec::with_capacity(rest_length);
+    let read = (&mut *reader)
+        .take(rest_length as u64)
+        .read_to_end(&mut rest)
+        .await?;
+    if read != rest_length {
+        return Err(io::ErrorKind::UnexpectedEof.into());
+    }
     let frame = match kind {
         OFFER => Frame::Offer {
             id,
@@ -391,6 +401,28 @@ mod tests {
             size,
             modified: None,
         }
+    }
+
+    #[tokio::test]
+    async fn data_frames_round_trip_and_truncated_ones_fail() {
+        for size in [0, 1, 4096, 256 * 1024] {
+            let bytes: Vec<u8> = (0..size).map(|i| (i % 251) as u8).collect();
+            let frame = Frame::Data {
+                id: 0x0102_0304,
+                bytes: bytes.clone(),
+            };
+            assert_eq!(roundtrip(frame.clone()).await, frame);
+        }
+        // the length says more than arrives
+        let (mut a, mut b) = tokio::io::duplex(1024);
+        let mut raw = vec![DATA];
+        raw.extend_from_slice(&10u32.to_be_bytes());
+        raw.extend_from_slice(&7u32.to_be_bytes());
+        raw.extend_from_slice(b"ab");
+        a.write_all(&raw).await.unwrap();
+        drop(a);
+        let e = read_frame(&mut b).await.unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::UnexpectedEof);
     }
 
     #[tokio::test]
