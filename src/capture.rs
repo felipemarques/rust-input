@@ -426,12 +426,11 @@ impl CaptureTask {
                             continue;
                         }
                     };
-                    if let Some(active) = self.active_client {
-                        if handle != active {
-                            // we only care about events coming from the client we are currently connected to
-                            // only `Ack` and `Leave` are relevant
-                            continue
-                        }
+                    // we only care about events coming from the client we are
+                    // currently connected to: `Ack`, `Leave` and `LeaveAt` of
+                    // any other one, or with none active, are ignored
+                    if self.active_client != Some(handle) {
+                        continue;
                     }
 
                     match event {

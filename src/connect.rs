@@ -19,6 +19,9 @@ use std::{
     time::Duration,
 };
 use thiserror::Error;
+
+/// events of the peers waiting for the capture to read them, at most
+const RECV_QUEUE: usize = 1024;
 use tokio::{
     net::UdpSocket,
     sync::Mutex,
@@ -143,7 +146,7 @@ impl OutgoingLinks {
 struct Shared {
     client_manager: ClientManager,
     conns: Conns,
-    tx: Sender<(ClientHandle, ProtoEvent)>,
+    tx: tokio::sync::mpsc::Sender<(ClientHandle, ProtoEvent)>,
     ping_response: Rc<RefCell<HashSet<SocketAddr>>>,
     /// clients that answered with a certificate not authorized here
     refused: Sender<(ClientHandle, String)>,
@@ -162,8 +165,8 @@ pub(crate) struct RustInputConnection {
     client_manager: ClientManager,
     conns: Conns,
     connecting: Rc<Mutex<HashSet<ClientHandle>>>,
-    recv_rx: Receiver<(ClientHandle, ProtoEvent)>,
-    recv_tx: Sender<(ClientHandle, ProtoEvent)>,
+    recv_rx: tokio::sync::mpsc::Receiver<(ClientHandle, ProtoEvent)>,
+    recv_tx: tokio::sync::mpsc::Sender<(ClientHandle, ProtoEvent)>,
     ping_response: Rc<RefCell<HashSet<SocketAddr>>>,
     clipboard: ClipboardContext,
     netstats: NetStats,
@@ -179,7 +182,7 @@ impl RustInputConnection {
         clipboard: ClipboardHandle,
         netstats: NetStats,
     ) -> Self {
-        let (recv_tx, recv_rx) = channel();
+        let (recv_tx, recv_rx) = tokio::sync::mpsc::channel(RECV_QUEUE);
         let (refused_tx, refused_rx) = channel();
         Self {
             cert,
@@ -525,7 +528,12 @@ async fn receive_loop(
                             });
                         }
                     }
-                    event => tx.send((handle, event)).expect("channel closed"),
+                    // The only reader runs while a capture session does: with
+                    // none (capture down) a peer could make the queue grow
+                    // for as long as it is connected. Full: dropped.
+                    event => {
+                        let _ = tx.try_send((handle, event));
+                    }
                 }
             }
             Ok(Datagram::Clipboard(frame)) => {
