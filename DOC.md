@@ -1820,7 +1820,8 @@ What stays as it is, on purpose:
 - The numbers of the sound streams are kept in memory: after its service
   starts again, a sender begins at 0, and a listener older than 0.56.0 hands
   out the same stream and key again. Update such a listener.
-- The GitHub Actions are pinned by version, not by commit.
+- The actions of GitHub itself (`actions/*`) are pinned by version; the
+  others (rust-cache, rs-clippy-check, action-gh-release, SignPath) by commit.
 
 ## The Windows installer
 
