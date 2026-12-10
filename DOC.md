@@ -1823,6 +1823,26 @@ What stays as it is, on purpose:
 - The actions of GitHub itself (`actions/*`) are pinned by version; the
   others (rust-cache, rs-clippy-check, action-gh-release, SignPath) by commit.
 
+## The pointer on Windows without a mouse (1.1.1)
+
+Windows hides the pointer when no mouse is plugged in, and it does so also while RustInput moves it. With the mouse and the keyboard on the other computer (Linux controlling a Windows PC that has none), you could click and type on Windows but not see the pointer.
+
+### What RustInput does
+
+While another computer controls this one, and the pointer would be hidden, the daemon turns on **Mouse Keys**, the Windows accessibility feature. Windows counts it as a mouse, so it draws the pointer. When the control goes back, the settings are put back as they were. The code is in `input-emulation/src/windows/cursor.rs`.
+
+* **Only while another computer controls this one**, and turned off again when it leaves.
+* **Only when needed**: `GetSystemMetrics(SM_MOUSEPRESENT)` is 0, or the pointer is hidden. If the user turned on Mouse Keys already, RustInput leaves it alone and does not turn it off.
+* **Nothing is saved.** `SystemParametersInfoW(SPI_SETMOUSEKEYS)` is called without `SPIF_UPDATEINIFILE`, so the user profile is not written, and nothing is broadcast. There is no icon in the notification area.
+
+### The numeric keypad
+
+The numeric keypad never moves the pointer. Mouse Keys is set to answer only in the Num Lock state *not* in use, and that is checked again after Num Lock is pressed and every second, so the keypad keeps typing numbers.
+
+### The marker, after a TerminateProcess
+
+The service ends the daemon with `TerminateProcess` (for example when someone logs on from the logon screen), so the daemon cannot put the settings back itself. A global atom `RustInput.MouseKeys.<bits>` in the window station remembers that RustInput turned Mouse Keys on, and the original bits of the user. The next daemon finds it and puts those bits back. The atom is gone at logoff.
+
 ## The screen to log on, on Linux (1.1.0)
 
 On Windows the service runs the daemon as SYSTEM, so the lock screen and the screen to log on work (see above). On Linux the daemon is a program of the user and starts with the session, so after a reboot the other computers could not reach this one at the greeter. `rustinput login-screen enable` fixes that for **LightDM on X11** (Linux Mint, Ubuntu with LightDM, and so on). GDM and SDDM, and Wayland, are for later.

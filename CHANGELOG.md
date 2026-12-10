@@ -7,6 +7,10 @@ Writing an entry: a `- ` line per change people will notice, in plain words, und
 between backticks. Each change is translated like the texts of the program: `cargo run -p rustinput-i18n --example
 update-po` puts it in `po/` (context `changelog`), and the window shows it in the language of the windows.
 
+## 1.1.1
+
+- Windows without a mouse plugged in: the pointer now shows while another computer controls it. RustInput turns on Mouse Keys for that time, which Windows counts as a mouse, and puts it back as it was afterwards.
+
 ## 1.1.0
 
 - Linux with LightDM, such as Linux Mint: RustInput can now work at the screen to log on. Turn on "Also at the login screen" in Preferences, which asks for the administrator password once: after a restart, the other computers move the pointer and type the password here before anyone logs on. There only the mouse and the keyboard are shared, and your own RustInput takes over when you log on.
