@@ -677,8 +677,9 @@ Most current desktop environments and operating systems are fully supported, thi
 > - **Wayfire**: If you are using [Wayfire](https://github.com/WayfireWM/wayfire), make sure to use a recent version (must be newer than October 23rd) and **add `shortcuts-inhibit` to the list of plugins in your wayfire config!**
 > Otherwise input capture will not work.
 >
-> - **Windows**: The mouse cursor will be invisible when sending input to a Windows system if
-> there is no real mouse connected to the machine.
+> - **Windows**: Windows hides the pointer when no mouse is plugged in. From 1.1.1, RustInput turns on Mouse Keys
+> (which Windows counts as a mouse) while another computer controls the PC, and puts it back afterwards, so the
+> pointer shows. Before 1.1.1, or if it still does not show, plug in a mouse.
 >
 > - **Windows, programs run as administrator**: Windows keeps the input going to a program run as administrator
 > (Task Manager is one, so is a terminal whose title starts with "Administrator:") from programs that are not.

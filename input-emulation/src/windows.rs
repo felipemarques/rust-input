@@ -1,3 +1,6 @@
+mod cursor;
+
+use self::cursor::{Cursor, CursorCommand};
 use super::error::{EmulationError, WindowsEmulationCreationError};
 use input_event::{
     BTN_BACK, BTN_FORWARD, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, Event, KeyboardEvent, PointerEvent,
@@ -7,10 +10,11 @@ use input_event::{
 
 use async_trait::async_trait;
 use std::cell::Cell;
+use std::collections::HashSet;
 use std::ops::BitOrAssign;
 use std::sync::{
     OnceLock,
-    mpsc::{Receiver, Sender, channel},
+    mpsc::{Receiver, RecvTimeoutError, Sender, channel},
 };
 use std::time::{Duration, Instant};
 use tokio::task::AbortHandle;
@@ -55,11 +59,18 @@ const REFUSED_RETRY: Duration = Duration::from_millis(250);
 
 pub(crate) struct WindowsEmulation {
     repeat_task: Option<AbortHandle>,
+    /// the computers that control this one now
+    handles: HashSet<EmulationHandle>,
 }
 
 impl WindowsEmulation {
     pub(crate) fn new() -> Result<Self, WindowsEmulationCreationError> {
-        Ok(Self { repeat_task: None })
+        // puts back what a RustInput that was killed left on
+        inject(Injection::Cursor(CursorCommand::Restore));
+        Ok(Self {
+            repeat_task: None,
+            handles: HashSet::new(),
+        })
     }
 }
 
@@ -105,11 +116,24 @@ impl Emulation for WindowsEmulation {
         Ok(())
     }
 
-    async fn create(&mut self, _handle: EmulationHandle) {}
+    /// the first computer to control this one makes the pointer show
+    async fn create(&mut self, handle: EmulationHandle) {
+        if self.handles.insert(handle) && self.handles.len() == 1 {
+            inject(Injection::Cursor(CursorCommand::Show));
+        }
+    }
 
-    async fn destroy(&mut self, _handle: EmulationHandle) {}
+    /// the last one to let go puts the settings of the user back
+    async fn destroy(&mut self, handle: EmulationHandle) {
+        if self.handles.remove(&handle) && self.handles.is_empty() {
+            inject(Injection::Cursor(CursorCommand::Restore));
+        }
+    }
 
-    async fn terminate(&mut self) {}
+    async fn terminate(&mut self) {
+        self.handles.clear();
+        inject(Injection::Cursor(CursorCommand::Restore));
+    }
 
     async fn warp(&mut self, edge: Edge, fraction: f64) {
         inject(Injection::Warp(edge, fraction));
@@ -146,6 +170,8 @@ fn warp_now(edge: Edge, fraction: f64) {
 enum Injection {
     Input(INPUT),
     Warp(Edge, f64),
+    /// Mouse Keys, to keep the pointer visible
+    Cursor(CursorCommand),
 }
 
 /// The thread that hands the input to Windows, in order. The lock screen,
@@ -171,7 +197,22 @@ fn inject(injection: Injection) {
 
 fn run_injector(rx: Receiver<Injection>) {
     let mut batch: Vec<INPUT> = Vec::with_capacity(MAX_BATCH);
-    while let Ok(first) = rx.recv() {
+    let mut cursor = Cursor::default();
+    loop {
+        // while Mouse Keys is forced, the keypad is looked at from time to time
+        let first = match cursor.wait() {
+            None => rx.recv().ok(),
+            Some(wait) => match rx.recv_timeout(wait) {
+                Ok(first) => Some(first),
+                Err(RecvTimeoutError::Timeout) => {
+                    cursor.timed_out();
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => None,
+            },
+        };
+        let Some(first) = first else { break };
+        cursor.before_batch();
         // what is queued already goes out with one call; the order stays
         let mut next = Some(first);
         while let Some(injection) = next.take() {
@@ -187,6 +228,13 @@ fn run_injector(rx: Receiver<Injection>) {
                     send_input_safe(&batch);
                     batch.clear();
                     warp_now(edge, fraction);
+                }
+                Injection::Cursor(command) => {
+                    // what came before goes out first: Show before the motion
+                    // that follows it, Num Lock before the check of the keypad
+                    send_input_safe(&batch);
+                    batch.clear();
+                    cursor.handle(command);
                 }
             }
             next = rx.try_recv().ok();
@@ -489,10 +537,12 @@ fn key_event(key: u32, state: u8) {
     }
     if let Some(vk) = scancode::windows_virtual_key(linux) {
         virtual_key_event(vk, linux, state);
-        return;
-    }
-    if let Some(code) = linux_keycode_to_windows_scancode(linux) {
+    } else if let Some(code) = linux_keycode_to_windows_scancode(linux) {
         scancode_event(code, state);
+    }
+    // Num Lock changes what Mouse Keys does with the keypad
+    if linux == scancode::Linux::KeyNumlock {
+        inject(Injection::Cursor(CursorCommand::NumLock));
     }
 }
 
