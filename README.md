@@ -818,7 +818,7 @@ Or by hand:
 
 First make sure to [install the necessary dependencies](#installing-dependencies-for-development--compiling-from-source).
 
-Precompiled release binaries for Windows, MacOS and Linux are available in the [releases section](https://github.com/felipemarques/rust-input/releases).
+Precompiled release binaries for Windows and Linux are available in the [releases section](https://github.com/felipemarques/rust-input/releases). From 1.1.1 the releases have no build for macOS for now (see [DOC.md](DOC.md), "Builds for macOS, off for now"): on a Mac, compile from source.
 For Windows, the depenedencies are included in the .zip file, for other operating systems see [Installing Dependencies](#installing-dependencies-for-development--compiling-from-source).
 
 Alternatively, the `rustinput` binary can be compiled from source (see below).
@@ -937,7 +937,7 @@ The `pre-commit` script runs `cargo fmt --all` (and fails if files were modified
 
 ### Releases
 
-Releases are published by the [Release workflow](.github/workflows/release.yml), which builds the Linux, Windows and macOS binaries on every push to `main`:
+Releases are published by the [Release workflow](.github/workflows/release.yml), which builds the Linux and Windows binaries (and the macOS ones when the repository variable `MACOS_BUILDS` is `on`) on every push to `main`:
 
 - If the `version` in the root [Cargo.toml](./Cargo.toml) has no `v<version>` tag yet, the workflow creates that tag and a release for it. To publish a new version, bump `version` in the pull request.
 - Otherwise it publishes a pre-release named `main-<short commit>`.
