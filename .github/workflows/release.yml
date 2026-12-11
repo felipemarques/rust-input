@@ -12,6 +12,10 @@ on:
         description: 'Development release name'
         required: false
         default: ''
+      macos:
+        description: 'Also build for macOS (on Intel it can take hours: Homebrew compiles GTK)'
+        type: boolean
+        default: false
 
 env:
   CARGO_TERM_COLOR: always
@@ -137,11 +141,12 @@ jobs:
   # for hours. The Intel build gets 45 minutes and the release goes out
   # without it when it does not make it, rather than wait for it.
   # Both builds for macOS run only when the repository variable MACOS_BUILDS
-  # is "on" (DOC.md, "Builds for macOS, off for now").
+  # is "on", or in a run by hand that asks for them (DOC.md, "Builds for
+  # macOS, off for now"); asked for by hand, the one for Intel gets 5 hours.
   macos-release-build:
-    if: ${{ vars.MACOS_BUILDS == 'on' }}
+    if: ${{ vars.MACOS_BUILDS == 'on' || inputs.macos }}
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.macos && 300 || 45 }}
     steps:
     - uses: actions/checkout@v6
     - name: install dependencies
@@ -170,7 +175,7 @@ jobs:
         path: target/release/bundle/osx/rustinput-macos-intel.zip
 
   macos-arm64-release-build:
-    if: ${{ vars.MACOS_BUILDS == 'on' }}
+    if: ${{ vars.MACOS_BUILDS == 'on' || inputs.macos }}
     runs-on: macos-15
     steps:
     - uses: actions/checkout@v6
@@ -209,7 +214,7 @@ jobs:
       && needs.windows-release-build.result == 'success'
       && needs.linux-release-build.result == 'success'
       && needs.linux-arm64-release-build.result == 'success'
-      && (vars.MACOS_BUILDS != 'on' || needs.macos-arm64-release-build.result == 'success') }}
+      && ((vars.MACOS_BUILDS != 'on' && !inputs.macos) || needs.macos-arm64-release-build.result == 'success') }}
     runs-on: "ubuntu-latest"
     permissions:
       contents: write

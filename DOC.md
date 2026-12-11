@@ -1834,6 +1834,12 @@ macOS. The repository variable `MACOS_BUILDS` set to `on` brings both back
 (`gh variable set MACOS_BUILDS --body on`); the build for Intel then gets 45
 minutes, and the release goes out without it when it does not make it.
 
+For a Mac now and then (a virtual machine on a PC is a Mac on Intel), run the
+Release workflow by hand with "Also build for macOS"
+(`gh workflow run release.yml -f macos=true`): it publishes a pre-release,
+not the latest release, with the zips for macOS, and the build for Intel gets
+5 hours.
+
 ## The pointer on Windows without a mouse (1.1.1)
 
 Windows hides the pointer when no mouse is plugged in, and it does so also while RustInput moves it. With the mouse and the keyboard on the other computer (Linux controlling a Windows PC that has none), you could click and type on Windows but not see the pointer.
