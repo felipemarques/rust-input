@@ -1823,6 +1823,17 @@ What stays as it is, on purpose:
 - The actions of GitHub itself (`actions/*`) are pinned by version; the
   others (rust-cache, rs-clippy-check, action-gh-release, SignPath) by commit.
 
+### Builds for macOS, off for now
+
+The runners of GitHub for macOS queue for long, and Homebrew no longer has
+bottles for macOS on Intel: `brew install gtk4 libadwaita` then compiles some
+50 formulae from source, for hours (the release of 1.1.1 waited six hours on
+it). Until a Mac uses RustInput, the checks (`rust.yml`) and the releases
+(`release.yml`) build only Linux and Windows, and a release has no zip for
+macOS. The repository variable `MACOS_BUILDS` set to `on` brings both back
+(`gh variable set MACOS_BUILDS --body on`); the build for Intel then gets 45
+minutes, and the release goes out without it when it does not make it.
+
 ## The pointer on Windows without a mouse (1.1.1)
 
 Windows hides the pointer when no mouse is plugged in, and it does so also while RustInput moves it. With the mouse and the keyboard on the other computer (Linux controlling a Windows PC that has none), you could click and type on Windows but not see the pointer.

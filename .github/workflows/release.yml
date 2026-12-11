@@ -136,7 +136,10 @@ jobs:
   # lacks a current GTK, `brew install` compiles some 50 formulae from source,
   # for hours. The Intel build gets 45 minutes and the release goes out
   # without it when it does not make it, rather than wait for it.
+  # Both builds for macOS run only when the repository variable MACOS_BUILDS
+  # is "on" (DOC.md, "Builds for macOS, off for now").
   macos-release-build:
+    if: ${{ vars.MACOS_BUILDS == 'on' }}
     runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
@@ -167,6 +170,7 @@ jobs:
         path: target/release/bundle/osx/rustinput-macos-intel.zip
 
   macos-arm64-release-build:
+    if: ${{ vars.MACOS_BUILDS == 'on' }}
     runs-on: macos-15
     steps:
     - uses: actions/checkout@v6
@@ -198,13 +202,14 @@ jobs:
   release:
     name: "Release"
     needs: [windows-release-build, linux-release-build, linux-arm64-release-build, macos-release-build, macos-arm64-release-build]
-    # every build but the one for macOS on Intel is required (see above)
+    # every build but the one for macOS on Intel is required (see above), and
+    # the one for macOS on arm64 only when the builds for macOS are on
     if: >-
       ${{ !cancelled()
       && needs.windows-release-build.result == 'success'
       && needs.linux-release-build.result == 'success'
       && needs.linux-arm64-release-build.result == 'success'
-      && needs.macos-arm64-release-build.result == 'success' }}
+      && (vars.MACOS_BUILDS != 'on' || needs.macos-arm64-release-build.result == 'success') }}
     runs-on: "ubuntu-latest"
     permissions:
       contents: write
@@ -290,7 +295,7 @@ jobs:
                  rustinput-linux-arm64/target/release/bundle/appimage/rustinput_*.AppImage \
                  rustinput-macos-intel/rustinput-macos-intel.zip \
                  rustinput-macos-arm64/rustinput-macos-arm64.zip; do
-          # the build for macOS on Intel may be missing (see macos-release-build)
+          # the builds for macOS may be missing (see macos-release-build)
           if [ ! -e "$f" ]; then
             echo "::warning::$f is missing: it is not published" >&2
             continue
