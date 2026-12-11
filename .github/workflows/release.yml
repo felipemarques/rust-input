@@ -132,8 +132,13 @@ jobs:
           rustinput-windows-x86_64.zip
           rustinput-windows-x86_64-setup.exe
 
+  # Homebrew no longer builds bottles for macOS on Intel: when the runner
+  # lacks a current GTK, `brew install` compiles some 50 formulae from source,
+  # for hours. The Intel build gets 45 minutes and the release goes out
+  # without it when it does not make it, rather than wait for it.
   macos-release-build:
     runs-on: macos-15-intel
+    timeout-minutes: 45
     steps:
     - uses: actions/checkout@v6
     - name: install dependencies
@@ -193,6 +198,13 @@ jobs:
   release:
     name: "Release"
     needs: [windows-release-build, linux-release-build, linux-arm64-release-build, macos-release-build, macos-arm64-release-build]
+    # every build but the one for macOS on Intel is required (see above)
+    if: >-
+      ${{ !cancelled()
+      && needs.windows-release-build.result == 'success'
+      && needs.linux-release-build.result == 'success'
+      && needs.linux-arm64-release-build.result == 'success'
+      && needs.macos-arm64-release-build.result == 'success' }}
     runs-on: "ubuntu-latest"
     permissions:
       contents: write
@@ -278,6 +290,11 @@ jobs:
                  rustinput-linux-arm64/target/release/bundle/appimage/rustinput_*.AppImage \
                  rustinput-macos-intel/rustinput-macos-intel.zip \
                  rustinput-macos-arm64/rustinput-macos-arm64.zip; do
+          # the build for macOS on Intel may be missing (see macos-release-build)
+          if [ ! -e "$f" ]; then
+            echo "::warning::$f is missing: it is not published" >&2
+            continue
+          fi
           (cd "$(dirname "$f")" && sha256sum "$(basename "$f")")
         done > checksums/SHA256SUMS
         if [ -z "$SIGNPATH" ]; then
@@ -345,7 +362,7 @@ jobs:
   windows-sign:
     name: "Sign the Windows files"
     needs: [release]
-    if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && needs.release.outputs.prerelease == 'false' }}
+    if: ${{ !cancelled() && needs.release.result == 'success' && vars.SIGNPATH_ORGANIZATION_ID != '' && needs.release.outputs.prerelease == 'false' }}
     runs-on: windows-latest
     timeout-minutes: 350
     permissions:
