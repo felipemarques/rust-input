@@ -13,7 +13,7 @@ members = [
 [package]
 name = "rustinput"
 description = "Software KVM Switch / mouse & keyboard sharing software for Local Area Networks"
-version = "1.1.1"
+version = "1.2.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/felipemarques/rust-input"
@@ -108,6 +108,8 @@ x11rb = { version = "0.14.0", features = ["xinput", "shape", "randr", "xfixes"] 
 # PipeWire both answer and every desktop has
 libpulse-binding = "2.30"
 libpulse-simple-binding = "2.29"
+# asks RealtimeKit for a higher priority (src/priority.rs); already in the build through ashpd
+zbus = { version = "5", default-features = false, features = ["tokio"] }
 
 [target.'cfg(windows)'.dependencies]
 # received files go to the clipboard as cut files (arboard can only copy)

@@ -294,6 +294,7 @@ fn start_service() -> Result<Child, io::Error> {
 }
 
 async fn run_service(config: Config) -> Result<(), ServiceError> {
+    rustinput::priority::raise().await;
     let release_bind = config.release_bind();
     let config_path = config.config_path().to_owned();
     #[cfg(windows)]

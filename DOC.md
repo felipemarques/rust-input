@@ -2006,4 +2006,10 @@ Setting it up, once SignPath Foundation accepted the project
 Deleting the variable `SIGNPATH_ORGANIZATION_ID` turns signing off: releases
 are published unsigned again, as before, with nothing else to change.
 
+## Priority of the daemon (1.2.0)
 
+The daemon runs ahead of ordinary programs, so the pointer and the keys stay quick when the computer is busy.
+
+- **Windows**: the process gets the High priority class, and is taken out of power throttling (EcoQoS), which Windows 11 applies to background programs without a window.
+- **Linux**: the main thread gets nice -10. The whole input path runs on it (the daemon has a tokio runtime of one thread: capture, emulation and the network). When the user has no right to lower nice (the usual case), RustInput asks RealtimeKit (`rtkit-daemon`) on the system D-Bus, which allows it for a process in a session; RealtimeKit also sets `SCHED_RESET_ON_FORK`, so threads started later (file transfers, clipboard) keep the normal priority. With the right to lower nice, they inherit -10. At the screen to log on there is no session, so the request is refused and the daemon keeps its normal priority. The log line that starts with `priority:` tells which way it went.
+- **macOS**: nothing changes.
