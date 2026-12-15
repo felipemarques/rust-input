@@ -20,6 +20,7 @@ mod lock;
 pub mod login_screen;
 mod netstats;
 mod pairing;
+pub mod priority;
 mod radial;
 mod ratelog;
 pub mod self_update;

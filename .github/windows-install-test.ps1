@@ -155,6 +155,11 @@ function Test-Daemon([string]$Label, [string]$Expected) {
         Get-Content -LiteralPath $log -ErrorAction SilentlyContinue | Out-Host
         Fail "${Label}: no '$line' in $log"
     }
+    if ([version]$Expected -ge [version]'1.2.0') {
+        $priority = (Get-Process -Id $daemon[0].ProcessId).PriorityClass
+        if ($priority -ne 'High') { Fail "${Label}: the daemon runs with priority $priority, not High" }
+        Write-Host '  [ok] the daemon runs with High priority'
+    }
     # taskkill: a daemon of SYSTEM takes the right to debug, which it turns on
     cmd /c "taskkill.exe /F /PID $($daemon[0].ProcessId) 2>&1" | Out-Host
     $deadline = (Get-Date).AddSeconds(15)

@@ -7,6 +7,10 @@ Writing an entry: a `- ` line per change people will notice, in plain words, und
 between backticks. Each change is translated like the texts of the program: `cargo run -p rustinput-i18n --example
 update-po` puts it in `po/` (context `changelog`), and the window shows it in the language of the windows.
 
+## 1.2.0
+
+- Mouse and keyboard stay quick when the computer is busy: RustInput now runs with high priority on Windows and Linux.
+
 ## 1.1.1
 
 - Windows without a mouse plugged in: the pointer now shows while another computer controls it. RustInput turns on Mouse Keys for that time, which Windows counts as a mouse, and puts it back as it was afterwards.
